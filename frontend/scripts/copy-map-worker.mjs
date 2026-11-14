@@ -1,0 +1,15 @@
+// MapLibre GL v6 loads its web worker from a URL at runtime, which bundlers
+// can't follow. Serve the worker from /vendor so it always matches the
+// installed maplibre-gl version.
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const root = process.cwd();
+// Resolved through Node so it works whether npm hoisted maplibre-gl to the
+// monorepo root or installed it under frontend/node_modules.
+const pkgDir = path.dirname(createRequire(path.join(root, "package.json")).resolve("maplibre-gl/package.json"));
+const from = path.join(pkgDir, "dist", "maplibre-gl-worker.mjs");
+const toDir = path.join(root, "public", "vendor");
+fs.mkdirSync(toDir, { recursive: true });
+fs.copyFileSync(from, path.join(toDir, "maplibre-gl-worker.mjs"));

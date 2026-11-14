@@ -1,0 +1,770 @@
+@import "tailwindcss";
+
+/*
+ * PawMap PH design tokens: "Forest & Sand".
+ * Warm sand pages, ivory cards, deep forest navigation with mint highlights and
+ * terracotta accents. Components use semantic tokens (bg-surface,
+ * text-muted-foreground, ...) so light and dark themes swap in one place. The
+ * theme is "system" unless the viewer picks one; the server renders data-theme
+ * on <html>, so there is no flash.
+ */
+:root {
+  color-scheme: light;
+  --background: #f2ece1;
+  --surface: #fffcf6;
+  --surface-muted: #f7f1e6;
+  --surface-sunken: #ebe3d4;
+  --border: #e4dccb;
+  --border-strong: #cdc2ad;
+  --foreground: #1d1b16;
+  --muted-foreground: #5d574b;
+  --subtle-foreground: #7f7767;
+
+  --primary: #1d5c4d;
+  --primary-hover: #164a3e;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e2ede5;
+  --primary-soft-foreground: #154537;
+
+  --accent: #b4532f;
+  --accent-hover: #9c4526;
+  --accent-foreground: #ffffff;
+  --accent-soft: #f6e5db;
+
+  /* Navigation bars, their menus, drawers and the footer (see .on-nav). */
+  --nav: #12372c;
+  --nav-deep: #0e2c23;
+  --nav-foreground: #f2f5f1;
+  --nav-muted: #b5c9bf;
+  --nav-subtle: #8fa99c;
+  --nav-active: #8fdcb8;
+
+  --focus: #2a78d6;
+
+  --success: #0ca30c;
+  --success-soft: #e5f3e6;
+  --success-foreground: #18632a;
+  --warning: #fab219;
+  --warning-soft: #fcf1d8;
+  --warning-foreground: #7c5000;
+  --serious: #ec835a;
+  --serious-soft: #fbe9e0;
+  --serious-foreground: #8f3a16;
+  --danger: #d03b3b;
+  --danger-soft: #fbe8e8;
+  --danger-foreground: #9b2626;
+  --info: #2a78d6;
+  --info-soft: #e6eefa;
+  --info-foreground: #1c5cab;
+
+  /* Charts (dataviz reference palette, validated) */
+  --chart-surface: #fffcf6;
+  --chart-grid: #e6dfd0;
+  --chart-axis: #c9bfaa;
+  --chart-muted: #898781;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+
+  --shadow-color: 56 42 20;
+
+  /* Motion: quick feedback 150ms, normal transitions ~240ms, page entrances 320ms. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0d1412;
+    --surface: #141c19;
+    --surface-muted: #1a2420;
+    --surface-sunken: #0a0f0d;
+    --border: #24302b;
+    --border-strong: #34433c;
+    --foreground: #eef2ee;
+    --muted-foreground: #a8b4ad;
+    --subtle-foreground: #7e8b84;
+    --primary: #5cbc9c;
+    --primary-hover: #74c9ac;
+    --primary-foreground: #0a1f18;
+    --primary-soft: #17322a;
+    --primary-soft-foreground: #9ad9c3;
+    --accent: #e0774f;
+    --accent-hover: #ea8c67;
+    --accent-foreground: #1c0d07;
+    --accent-soft: #3a1f15;
+    --nav: #0f241d;
+    --nav-deep: #0b1b16;
+    --nav-foreground: #eef2ee;
+    --nav-muted: #a3baae;
+    --nav-subtle: #7f988c;
+    --nav-active: #8fdcb8;
+    --focus: #5598e7;
+    --success-soft: #16301a;
+    --success-foreground: #7fd88a;
+    --warning-soft: #33280f;
+    --warning-foreground: #f6c860;
+    --serious-soft: #36211a;
+    --serious-foreground: #f2a684;
+    --danger-soft: #3a1b1b;
+    --danger-foreground: #f19a9a;
+    --info-soft: #172a42;
+    --info-foreground: #8fbcf2;
+    --chart-surface: #141c19;
+    --chart-grid: #24302b;
+    --chart-axis: #34433c;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+    --series-6: #008300;
+    --series-7: #9085e9;
+    --series-8: #e66767;
+    --shadow-color: 0 0 0;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0d1412;
+  --surface: #141c19;
+  --surface-muted: #1a2420;
+  --surface-sunken: #0a0f0d;
+  --border: #24302b;
+  --border-strong: #34433c;
+  --foreground: #eef2ee;
+  --muted-foreground: #a8b4ad;
+  --subtle-foreground: #7e8b84;
+  --primary: #5cbc9c;
+  --primary-hover: #74c9ac;
+  --primary-foreground: #0a1f18;
+  --primary-soft: #17322a;
+  --primary-soft-foreground: #9ad9c3;
+  --accent: #e0774f;
+  --accent-hover: #ea8c67;
+  --accent-foreground: #1c0d07;
+  --accent-soft: #3a1f15;
+  --nav: #0f241d;
+  --nav-deep: #0b1b16;
+  --nav-foreground: #eef2ee;
+  --nav-muted: #a3baae;
+  --nav-subtle: #7f988c;
+  --nav-active: #8fdcb8;
+  --focus: #5598e7;
+  --success-soft: #16301a;
+  --success-foreground: #7fd88a;
+  --warning-soft: #33280f;
+  --warning-foreground: #f6c860;
+  --serious-soft: #36211a;
+  --serious-foreground: #f2a684;
+  --danger-soft: #3a1b1b;
+  --danger-foreground: #f19a9a;
+  --info-soft: #172a42;
+  --info-foreground: #8fbcf2;
+  --chart-surface: #141c19;
+  --chart-grid: #24302b;
+  --chart-axis: #34433c;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #008300;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --shadow-color: 0 0 0;
+}
+
+/*
+ * Surfaces drawn in navigation colors: the top bars, their section menus, the
+ * mobile drawers and the footer. Components inside keep using the usual tokens,
+ * re-pointed here to light-on-forest values.
+ */
+.on-nav {
+  color-scheme: dark;
+  --foreground: var(--nav-foreground);
+  --muted-foreground: var(--nav-muted);
+  --subtle-foreground: var(--nav-subtle);
+  --surface: rgb(255 255 255 / 0.06);
+  --surface-muted: rgb(255 255 255 / 0.09);
+  --surface-sunken: rgb(255 255 255 / 0.14);
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.22);
+  --primary: var(--nav-active);
+  --primary-hover: #a8e6c9;
+  --primary-foreground: var(--nav-deep);
+  --primary-soft: rgb(143 220 184 / 0.15);
+  --primary-soft-foreground: #c4f0da;
+  --focus: #8cc4ff;
+  --shadow-color: 0 0 0;
+  color: var(--foreground);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-serious: var(--serious);
+  --color-serious-soft: var(--serious-soft);
+  --color-serious-foreground: var(--serious-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-foreground: var(--info-foreground);
+  --color-nav: var(--nav);
+  --color-nav-deep: var(--nav-deep);
+  --color-nav-active: var(--nav-active);
+
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  /* Headings and big numbers. */
+  --font-display: var(--font-bricolage), var(--font-public-sans), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+
+  /*
+   * Type scale. The small sizes sit one step above Tailwind's defaults so
+   * labels, hints and table text stay comfortable to read, and nothing in the
+   * interface goes below 12px:
+   *   2xs 12px  eyebrow labels, counters      sm   15px  interface text
+   *   xs  13px  hints, timestamps, captions   base 16px  body copy
+   */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.35;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.05);
+  --shadow-sm: 0 1px 3px rgb(var(--shadow-color) / 0.08), 0 1px 2px rgb(var(--shadow-color) / 0.04);
+  --shadow-md: 0 4px 12px rgb(var(--shadow-color) / 0.08), 0 2px 4px rgb(var(--shadow-color) / 0.04);
+  --shadow-lg: 0 12px 32px rgb(var(--shadow-color) / 0.12), 0 4px 8px rgb(var(--shadow-color) / 0.05);
+
+  /* Entrances ease out; exits are shorter and ease in. */
+  --animate-fade-in: fade-in 180ms var(--ease-soft);
+  --animate-fade-out: fade-out 140ms var(--ease-exit) forwards;
+  --animate-fade-up: fade-up 240ms var(--ease-soft);
+  --animate-scale-in: scale-in 180ms var(--ease-soft);
+  --animate-scale-out: scale-out 140ms var(--ease-exit) forwards;
+  --animate-dropdown-in: dropdown-in 180ms var(--ease-soft);
+  --animate-dropdown-out: dropdown-out 120ms var(--ease-exit) forwards;
+  --animate-slide-in-left: slide-in-left 280ms var(--ease-soft);
+  --animate-slide-out-left: slide-out-left 200ms var(--ease-exit) forwards;
+  --animate-slide-in-right: slide-in-right 280ms var(--ease-soft);
+  --animate-slide-out-right: slide-out-right 200ms var(--ease-exit) forwards;
+  --animate-sheet-up: sheet-up 280ms var(--ease-soft);
+  --animate-sheet-down: sheet-down 200ms var(--ease-exit) forwards;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-skeleton: skeleton 1.6s ease-in-out infinite;
+  /* Feedback: a refused form shakes once, a success mark pops, the bell rings. */
+  --animate-shake: shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  --animate-pop: pop 300ms cubic-bezier(0.34, 1.3, 0.64, 1) backwards;
+  --animate-ring: ring 700ms ease-in-out;
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-beacon: beacon 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-draw: draw 700ms var(--ease-soft) forwards;
+  --animate-confirm: confirm 1.6s var(--ease-soft) forwards;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes scale-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.97); }
+}
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dropdown-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px) scale(0.99); }
+}
+@keyframes slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+@keyframes slide-out-left {
+  from { transform: none; }
+  to { transform: translateX(-100%); }
+}
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes slide-out-right {
+  from { transform: none; }
+  to { transform: translateX(100%); }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes sheet-down {
+  from { transform: none; }
+  to { transform: translateY(100%); }
+}
+@keyframes shimmer {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+/* A soft light band sweeping across loading placeholders. */
+@keyframes skeleton {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-5px); }
+  40%, 60% { transform: translateX(5px); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+/* A ring that expands and fades around a live or urgent dot. */
+@keyframes beacon {
+  0% { transform: scale(1); opacity: 0.65; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
+}
+/* A mark that pops in to confirm something finished, holds, then fades away. */
+@keyframes confirm {
+  0% { opacity: 0; scale: 0.5; }
+  15% { opacity: 1; scale: 1.1; }
+  25% { scale: 1; }
+  75% { opacity: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+/* Line art drawing itself (paths need pathLength="1" and a dash array of 1). */
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/*
+ * Page content fades and slides up as it appears: on navigation, and when a
+ * page's data replaces its loading skeleton. Only newly mounted elements
+ * animate, so filters and live updates don't replay it.
+ */
+/* Deliberately outside the layers: it replaces the simple fade-in some pages
+   still put on their outermost element, so every page enters the same way. */
+.page-enter > * {
+  animation: page-enter 320ms var(--ease-soft) backwards;
+}
+
+@layer components {
+  /* Children appear one after another (stat tiles, short lists). */
+  .stagger > * {
+    animation: fade-up 300ms var(--ease-soft) backwards;
+  }
+  .stagger > :nth-child(2) { animation-delay: 40ms; }
+  .stagger > :nth-child(3) { animation-delay: 80ms; }
+  .stagger > :nth-child(4) { animation-delay: 120ms; }
+  .stagger > :nth-child(5) { animation-delay: 160ms; }
+  .stagger > :nth-child(6) { animation-delay: 200ms; }
+  .stagger > :nth-child(7) { animation-delay: 240ms; }
+  .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
+
+  /* Table rows arrive in quick sequence whenever a page of results appears. */
+  :is(.rows-enter, .data-table > tbody) > * {
+    animation: fade-in 260ms var(--ease-soft) backwards;
+  }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(2) { animation-delay: 18ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(3) { animation-delay: 36ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(4) { animation-delay: 54ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(5) { animation-delay: 72ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(6) { animation-delay: 90ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(7) { animation-delay: 108ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(8) { animation-delay: 126ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(9) { animation-delay: 144ms; }
+  :is(.rows-enter, .data-table > tbody) > :nth-child(n + 10) { animation-delay: 162ms; }
+
+  /* The light band that sweeps across anything still loading (skeletons, photos). */
+  .shimmer {
+    background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: skeleton 1.6s ease-in-out infinite;
+  }
+
+  /* A link whose underline grows from the left on hover. */
+  .link-grow {
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1.5px;
+    transition: background-size 220ms var(--ease-soft);
+  }
+  .link-grow:hover,
+  .link-grow:focus-visible {
+    background-size: 100% 1.5px;
+  }
+
+  /* An arrow (or any trailing icon) that nudges forward when its row or button is hovered. */
+  .nudge {
+    transition: transform 200ms var(--ease-soft);
+  }
+  :is(a, button, .group):hover > .nudge,
+  .group:hover .nudge {
+    transform: translateX(3px);
+  }
+}
+
+/* The thin bar at the top of the window while a page is loading (nav-progress.tsx). */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 100;
+  height: 3px;
+  pointer-events: none;
+}
+.nav-progress > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, var(--nav-active), var(--accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--nav-active) 60%, transparent);
+  opacity: 0;
+}
+.nav-progress[data-state="loading"] > span {
+  width: 88%;
+  opacity: 1;
+  transition: width 10s cubic-bezier(0.08, 0.7, 0.2, 1), opacity 120ms linear;
+  /* The bar is mounted fresh for each load and grows from the left edge. */
+  @starting-style {
+    width: 0;
+    opacity: 0;
+  }
+}
+.nav-progress[data-state="done"] > span {
+  width: 100%;
+  opacity: 0;
+  transition: width 200ms ease-out, opacity 280ms ease-out 160ms;
+}
+
+/* Expandable <details> sections open and close smoothly where supported. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition: height 240ms var(--ease-soft), content-visibility 240ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+  }
+}
+
+/* --- Public site motion ------------------------------------------------------ */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+/* Entrance for content that is on screen when a page opens. */
+.rise {
+  animation: rise 400ms var(--ease-soft) backwards;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+/* Scroll reveal (see components/shared/reveal.tsx). */
+[data-reveal] {
+  transition: opacity 400ms var(--ease-soft), transform 400ms var(--ease-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+[data-reveal="hidden"] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+/* Printing and full-page captures show everything, revealed or not. */
+@media print {
+  [data-reveal="hidden"] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Forest-green shade over the home hero's photo: deepest behind the text (the top on
+ * phones, the left from lg up) so it reads clearly, lightest behind the map card so the
+ * bay shows through, and slightly deeper along the bottom edge.
+ */
+.hero-shade {
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--nav-deep) 90%, transparent) 0%,
+      color-mix(in srgb, var(--nav-deep) 78%, transparent) 50%,
+      color-mix(in srgb, var(--nav-deep) 58%, transparent) 78%,
+      color-mix(in srgb, var(--nav-deep) 80%, transparent) 100%);
+}
+
+@media (width >= 64rem) {
+  .hero-shade {
+    background:
+      linear-gradient(180deg, transparent 62%, color-mix(in srgb, var(--nav-deep) 50%, transparent) 100%),
+      linear-gradient(100deg,
+        color-mix(in srgb, var(--nav-deep) 95%, transparent) 0%,
+        color-mix(in srgb, var(--nav-deep) 86%, transparent) 36%,
+        color-mix(in srgb, var(--nav-deep) 46%, transparent) 64%,
+        color-mix(in srgb, var(--nav-deep) 22%, transparent) 100%);
+  }
+}
+
+/* Soft color wash behind the status screens (404, errors). */
+.hero-glow {
+  background:
+    radial-gradient(60rem 26rem at 88% -12%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 70%),
+    radial-gradient(38rem 22rem at -6% 112%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
+}
+
+/* A faint dot grid, fading out toward the bottom (status screens and the sign-in backdrop). */
+.dot-grid {
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 16%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, black, transparent 85%);
+}
+
+/*
+ * Height of the public site's top bar (header-frame.tsx), not counting the
+ * phone's safe area. Full-height pages, such as the map, are sized to it.
+ */
+:root {
+  --site-header: 3.5rem;
+}
+
+@media (width >= 64rem) {
+  :root {
+    --site-header: 4rem;
+  }
+}
+
+/*
+ * The public site's tab bar on phones and tablets (site-nav.tsx). Pages leave
+ * room for it at the bottom, and toasts sit above it (toaster.tsx).
+ */
+@media (width < 64rem) {
+  :root:has(.mobile-tab-bar) {
+    --mobile-bottom-ui: 5.5rem;
+  }
+}
+
+@layer components {
+  /* Cards that answer the pointer: lift, deepen the shadow, tint the edge. */
+  .card-lift {
+    transition:
+      transform 240ms var(--ease-soft),
+      box-shadow 240ms var(--ease-soft),
+      border-color 240ms var(--ease-soft),
+      background-color 240ms var(--ease-soft);
+  }
+  .card-media {
+    transition: transform 400ms var(--ease-soft), opacity 300ms var(--ease-soft);
+  }
+  @media (hover: hover) {
+    .card-lift:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-lg);
+      border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+    }
+    .card-lift:hover .card-media {
+      transform: scale(1.05);
+    }
+  }
+  .card-lift:active {
+    transform: translateY(-1px);
+    transition-duration: 120ms;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Grid items may shrink below their content, so truncated text can't widen a column past the screen. */
+  :where(.grid) > * {
+    min-width: 0;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "ss01" 0;
+  }
+  h1,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--subtle-foreground);
+  }
+  /* Numbers that align in columns */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Route transitions: a short cross-fade of the content area only. */
+::view-transition-old(page),
+::view-transition-new(page) {
+  animation-duration: 160ms;
+  animation-timing-function: ease-out;
+}
+::view-transition-group(*) {
+  animation-duration: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* MapLibre popups and controls follow the app theme. Popups ease in; only
+   opacity on the outer element, whose transform MapLibre uses to position it. */
+.maplibregl-popup {
+  animation: fade-in 160ms var(--ease-soft);
+}
+.maplibregl-popup-content {
+  animation: scale-in 180ms var(--ease-soft);
+}
+.maplibregl-popup-content {
+  background: var(--surface) !important;
+  color: var(--foreground);
+  border-radius: 10px !important;
+  padding: 0 !important;
+  box-shadow: var(--shadow-lg) !important;
+  border: 1px solid var(--border);
+  font-family: inherit;
+}
+.maplibregl-popup-tip {
+  border-top-color: var(--surface) !important;
+  border-bottom-color: var(--surface) !important;
+}
+.maplibregl-popup-close-button {
+  font-size: 18px;
+  width: 28px;
+  height: 28px;
+  color: var(--muted-foreground);
+  border-radius: 6px;
+  right: 2px !important;
+  top: 2px !important;
+}
+.maplibregl-popup-close-button:hover {
+  background: var(--surface-muted) !important;
+}
+.maplibregl-ctrl-group {
+  background: var(--surface) !important;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm) !important;
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--border) !important;
+}
+:root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+    filter: invert(1);
+  }
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+
+/* Print: reports render cleanly on paper. */
+@media print {
+  :root {
+    --background: #ffffff;
+    --surface: #ffffff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}

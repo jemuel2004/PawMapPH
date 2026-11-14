@@ -1,0 +1,98 @@
+# Frontend (Next.js web app): check and build, then publish the image to GitHub Container
+# Registry and optionally trigger a deploy. The build needs no database or running API.
+# Runs only when the frontend, the shared package or the lockfile change.
+name: Frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".dockerignore"
+      - ".github/workflows/frontend-deploy.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "shared/**"
+      - "package-lock.json"
+      - ".github/workflows/frontend-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w shared
+      - run: npm run typecheck -w frontend
+      - run: npm run lint -w frontend
+      - run: npm run build -w frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  image:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-frontend
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_MAP_STYLE_LIGHT=${{ vars.NEXT_PUBLIC_MAP_STYLE_LIGHT }}
+            NEXT_PUBLIC_MAP_STYLE_DARK=${{ vars.NEXT_PUBLIC_MAP_STYLE_DARK }}
+            NEXT_PUBLIC_MAP_STYLE_STREETS=${{ vars.NEXT_PUBLIC_MAP_STYLE_STREETS }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      # A deploy hook URL from your host. Without it the image is published and you pull it
+      # yourself (see docs/DEPLOYMENT_GUIDE.md).
+      DEPLOY_HOOK: ${{ secrets.FRONTEND_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Trigger deploy
+        if: env.DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error -X POST "$DEPLOY_HOOK"
+      - name: No deploy hook configured
+        if: env.DEPLOY_HOOK == ''
+        run: echo "Published ${{ needs.image.outputs.tags }}. Set the FRONTEND_DEPLOY_HOOK_URL secret to deploy automatically."

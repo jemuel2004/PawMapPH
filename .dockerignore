@@ -1,0 +1,23 @@
+# Both images build from the repository root; keep the context small and secret-free.
+**/node_modules
+**/.env*
+!**/.env.example
+**/*.tsbuildinfo
+**/.DS_Store
+
+.git
+.github
+.local
+.snapshots
+docs
+
+backend/dist
+backend/storage
+backend/backups
+backend/data
+
+frontend/.next
+frontend/public/vendor
+frontend/tests
+frontend/test-results
+frontend/playwright-report

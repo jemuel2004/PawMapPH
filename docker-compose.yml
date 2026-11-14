@@ -1,0 +1,91 @@
+# PawMap PH — full stack on one machine: database, API, worker and web app.
+#
+#   cp .env.docker.example .env      # then change the passwords
+#   docker compose up -d --build
+#   docker compose run --rm backend node dist/load-geography.js   # first time: PSGC areas and boundaries
+#   docker compose run --rm backend node dist/seed.js             # optional: demo data (needs backend/data/raw)
+#
+# Open http://localhost:3000. The frontend and backend images are independent, so in
+# production each can run on its own host; only BACKEND_URL ties them together.
+
+name: pawmap
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pawmap
+      POSTGRES_USER: pawmap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pawmap -d pawmap"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Applies pending migrations, then exits. The API and worker wait for it.
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: ${BACKEND_IMAGE:-pawmap-backend}
+    command: ["node", "dist/migrate.js"]
+    environment: &backend-env
+      DATABASE_URL: postgres://pawmap:${POSTGRES_PASSWORD}@db:5432/pawmap
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      # Empty = the public OpenStreetMap services (fair use only).
+      PHOTON_URL: ${PHOTON_URL:-}
+      NOMINATIM_URL: ${NOMINATIM_URL:-}
+      OSRM_URL: ${OSRM_URL:-}
+    depends_on:
+      db: { condition: service_healthy }
+
+  backend:
+    image: ${BACKEND_IMAGE:-pawmap-backend}
+    restart: unless-stopped
+    environment: *backend-env
+    volumes: &backend-volumes
+      - storage:/app/backend/storage
+      - backups:/app/backend/backups
+      - ./backend/data:/app/backend/data
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # Not published: only the frontend talks to the API. Uncomment to call it directly.
+    # ports: ["4000:4000"]
+
+  worker:
+    image: ${BACKEND_IMAGE:-pawmap-backend}
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment: *backend-env
+    volumes: *backend-volumes
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_MAP_STYLE_LIGHT: ${NEXT_PUBLIC_MAP_STYLE_LIGHT:-}
+        NEXT_PUBLIC_MAP_STYLE_DARK: ${NEXT_PUBLIC_MAP_STYLE_DARK:-}
+        NEXT_PUBLIC_MAP_STYLE_STREETS: ${NEXT_PUBLIC_MAP_STYLE_STREETS:-}
+    image: ${FRONTEND_IMAGE:-pawmap-frontend}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:4000
+      # The public address: shared-link previews, the sitemap and robots.txt use it.
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      PAWMAP_DEMO: ${PAWMAP_DEMO:-}
+    # On a public server, publish this only to the reverse proxy ("127.0.0.1:3000:3000"): a visitor who
+    # reaches it directly can fake X-Forwarded-For (see "HTTPS" in the deployment guide).
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend: { condition: service_healthy }
+
+volumes:
+  db-data:
+  storage:
+  backups:
