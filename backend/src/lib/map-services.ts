@@ -7,7 +7,6 @@
  * self-hosted instances (see docs/DEPLOYMENT_GUIDE.md).
  */
 import { env } from "@/config/environment";
-import { getSettings } from "@/lib/settings";
 import { HttpError } from "@/utils/http-error";
 
 // `||`, not `??`: Docker Compose passes unset variables through as empty strings.
@@ -49,14 +48,16 @@ function pacer(gapMs: number, maxWaitMs: number) {
   };
 }
 
-/** The providers ask callers to identify themselves with a contact address. */
-async function headers() {
-  const contact = (await getSettings())["site.contact_email"];
-  return { "User-Agent": `PawMapPH/0.2 (${env.APP_URL}; ${contact})`, Accept: "application/json", "Accept-Language": "en" };
-}
+/**
+ * The providers ask which application is calling. The public site address answers
+ * that; an email goes out only when MAP_CONTACT is set on purpose, never the
+ * contact address from Settings, which may be someone's own.
+ */
+const IDENTITY = [env.APP_URL.startsWith("https://") && env.APP_URL, process.env.MAP_CONTACT].filter(Boolean).join("; ");
+const HEADERS = { "User-Agent": `PawMapPH/0.2${IDENTITY && ` (${IDENTITY})`}`, Accept: "application/json", "Accept-Language": "en" };
 
 async function getJson<T>(url: string, timeoutMs: number): Promise<T> {
-  const res = await fetch(url, { headers: await headers(), signal: AbortSignal.timeout(timeoutMs) });
+  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
   return (await res.json()) as T;
 }

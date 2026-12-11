@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import type { CodeChallenge } from "@pawmap/shared/types";
+import { api } from "@/services/api-client";
+import { getCurrentUser } from "@/services/auth";
+import { VerifyForm } from "./verify-form";
+
+export const metadata: Metadata = { title: "Enter your code" };
+
+/** Second step of signing in: the code from the email. Only shown after the right password. */
+export default async function VerifyPage() {
+  if (await getCurrentUser()) redirect("/account");
+  const { challenge } = await api<{ challenge: CodeChallenge | null }>("/api/auth/challenge");
+  if (!challenge) redirect("/login");
+
+  return (
+    <div className="rise relative overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-md sm:p-8">
+      <h1 className="text-[1.75rem] font-bold leading-9">Check your email</h1>
+      <p className="mt-1.5 text-muted-foreground">One more step: enter the code we just sent, so we know it&apos;s you.</p>
+      <VerifyForm challenge={challenge} />
+    </div>
+  );
+}

@@ -25,5 +25,13 @@ function createClient() {
 export const sql: postgres.Sql = globalThis.__pawmapSql ?? createClient();
 if (process.env.NODE_ENV !== "production") globalThis.__pawmapSql = sql;
 
+/**
+ * Inside a transaction: makes requests with the same key wait for each other until this one
+ * ends. Used before "is there one already?" checks, so a double tap can't get past them.
+ */
+export async function takeTurns(tx: postgres.TransactionSql, key: string) {
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
 export type Tx = postgres.TransactionSql;
 export type Db = postgres.Sql | postgres.TransactionSql;

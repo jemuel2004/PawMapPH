@@ -18,11 +18,11 @@ export async function DashboardShell({ area, user, children }: { area: NavArea; 
 
   return (
     <div className="min-h-dvh">
-      {/* A floating forest bar on a frosted strip, lined up with the page content: sections as
-          menus on desktop, a drawer on phones and tablets. Total height 4.5rem, 5.25rem from lg up
-          (the admin map page fills the screen below it). */}
-      <header className="no-print sticky top-0 z-30 bg-background/80 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur-md sm:px-6 lg:px-8 lg:pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <div className="on-nav mx-auto flex h-14 max-w-[1336px] items-center gap-2 rounded-2xl bg-nav bg-[linear-gradient(100deg,var(--nav-deep),var(--nav)_60%)] px-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_16px_32px_-16px_rgb(9_33_26/0.6),0_4px_10px_-4px_rgb(0_0_0/0.22)] ring-1 ring-border sm:px-3 lg:h-16 lg:gap-4 lg:px-4 xl:gap-6">
+      {/* A forest bar across the full width of the screen, like the public site's: sections as
+          menus on desktop, a drawer on phones and tablets. Height 3.5rem, 4rem from lg up, plus the
+          phone's safe area (the admin map page fills the screen below it). */}
+      <header className="on-nav no-print sticky top-0 z-30 bg-nav bg-[linear-gradient(100deg,var(--nav-deep),var(--nav)_60%)] pt-[env(safe-area-inset-top)] shadow-[inset_0_-1px_0_rgb(255_255_255/0.07),0_14px_30px_-16px_rgb(9_33_26/0.65)]">
+        <div className="flex h-14 items-center gap-2 px-3 sm:px-5 lg:h-16 lg:gap-4 lg:px-8 xl:gap-6">
           <MobileNav area={area} counts={counts} logoUrl={logoUrl} />
           <DashboardBrand area={area} logoUrl={logoUrl} />
           <span className="hidden h-7 w-px shrink-0 bg-border lg:block" aria-hidden />

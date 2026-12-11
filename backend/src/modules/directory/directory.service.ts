@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { conflict, fail, parseInput, refuse, Refusal, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { can } from "@pawmap/shared/permissions";
 import { audit } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
-import { SERVICE_TYPE_LABELS, VERIFICATION_LABELS, type VerificationStatus, ORG_TYPE_LABELS } from "@pawmap/shared/constants";
-import { sql } from "@/config/database";
+import { requirePermission, type SessionUser } from "@/lib/auth";
+import { ROLE_LABELS, SERVICE_TYPE_LABELS, VERIFICATION_LABELS, type Role, type VerificationStatus, ORG_TYPE_LABELS } from "@pawmap/shared/constants";
+import { sql, takeTurns } from "@/config/database";
+import { openCasesProblem } from "@/database/queries/rescuer";
 import { locateAdminArea, listProvinces } from "@/lib/geo";
 import { notify, shelterManagerIds } from "@/lib/notify";
 import { findDuplicateListing } from "@/lib/duplicates";
@@ -17,90 +19,124 @@ import { likePattern, readListParams } from "@pawmap/shared/list-params";
 // --- Shelters ----------------------------------------------------------------
 
 export async function saveShelter(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission(input.id ? "shelters.edit" : "shelters.create");
   const parsed = parseInput(shelterSchema, input);
   if (!parsed.success) return parsed.result;
-  const duplicate = await duplicateShelterProblem(parsed.data, parsed.data.id);
-  if (duplicate) return duplicate;
+  const d = parsed.data;
+  // Someone who may not verify shelters can still add one; it then waits for verification.
+  const verified = can(user, "shelters.approve");
   try {
-    const id = await writeShelter(parsed.data, admin.id, true);
-    await audit({ actor: admin, action: parsed.data.id ? "shelter.updated" : "shelter.created", entityType: "shelter", entityId: id, summary: `${parsed.data.id ? "Updated" : "Registered"} shelter ${parsed.data.name}` });
-    return { ok: true, message: parsed.data.id ? "Shelter saved." : `${parsed.data.name} registered and verified.`, redirect: parsed.data.id ? undefined : `/admin/shelters/${id}` };
+    const id = await sql.begin(async (tx) => {
+      const duplicate = await duplicateShelterProblem(d, d.id ?? null, tx);
+      if (duplicate) throw new Refusal(duplicate);
+      return writeShelter(d, user.id, verified, tx);
+    });
+    await audit({ actor: user, action: d.id ? "shelter.updated" : "shelter.created", entityType: "shelter", entityId: id, summary: `${d.id ? "Updated" : "Registered"} shelter ${d.name}` });
+    return d.id
+      ? { ok: true, message: "Shelter saved." }
+      : { ok: true, message: verified ? `${d.name} registered and verified.` : `${d.name} registered. It still has to be verified.`, redirect: `/admin/shelters/${id}` };
   } catch (err) {
     return unexpected(err, "saveShelter");
   }
 }
 
-export async function setShelterVerification(id: string, status: VerificationStatus, note: string | null): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  if ((status === "rejected" || status === "suspended") && !note?.trim()) return fail("Add a reason so the shelter's managers know what to fix.");
-  const [s] = await sql<{ id: string; name: string }[]>`
-    UPDATE shelters SET verification_status = ${status}, verification_note = ${note?.trim() || null},
-           verified_by = ${admin.id}, verified_at = CASE WHEN ${status} = 'verified' THEN now() ELSE verified_at END
-     WHERE id = ${id} RETURNING id, name`;
-  if (!s) return fail("Shelter not found.");
-  await notify("shelter.verification", await shelterManagerIds(s.id), {
-    shelter: s.name, status: VERIFICATION_LABELS[status].toLowerCase(),
-    note: note?.trim() || (status === "verified" ? "Your listings are now public." : ""),
-  }, "/shelter/profile");
-  await audit({ actor: admin, action: `shelter.${status}`, entityType: "shelter", entityId: s.id, summary: `Set ${s.name} to ${VERIFICATION_LABELS[status].toLowerCase()}`, details: { note } });
-  return { ok: true, message: `${s.name} is now ${VERIFICATION_LABELS[status].toLowerCase()}.` };
+export async function setShelterVerification(id: string, status: VerificationStatus, reason: string | null): Promise<ActionResult> {
+  const user = await requirePermission("shelters.approve");
+  const note = reason?.trim() || null;
+  if ((status === "rejected" || status === "suspended") && !note) return fail("Add a reason so the shelter's managers know what to fix.");
+  const label = VERIFICATION_LABELS[status].toLowerCase();
+  const s = await sql.begin(async (tx) => {
+    const [s] = await tx<{ id: string; name: string; verification_status: string; verification_note: string | null }[]>`
+      SELECT id, name, verification_status, verification_note FROM shelters WHERE id = ${id} FOR UPDATE`;
+    if (!s) throw refuse("Shelter not found.");
+    if (s.verification_status === status && s.verification_note === note) throw conflict(`${s.name} is already ${label}.`);
+    await tx`
+      UPDATE shelters SET verification_status = ${status}, verification_note = ${note}, verified_by = ${user.id},
+             verified_at = CASE WHEN ${status} = 'verified' THEN now() ELSE verified_at END
+       WHERE id = ${s.id}`;
+    await notify("shelter.verification", await shelterManagerIds(s.id, null, tx), {
+      shelter: s.name, status: label, note: note ?? (status === "verified" ? "Your listings are now public." : ""),
+    }, "/shelter/profile", tx);
+    return s;
+  });
+  await audit({ actor: user, action: `shelter.${status}`, entityType: "shelter", entityId: s.id, summary: `Set ${s.name} to ${label}`, details: { note } });
+  return { ok: true, message: `${s.name} is now ${label}.` };
 }
 
 export async function linkShelterManager(shelterId: string, email: string): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [user] = await sql<{ id: string; full_name: string; role: string }[]>`SELECT id, full_name, role FROM users WHERE email = ${email.trim().toLowerCase()}`;
-  if (!user) return fail("No account uses that email. Create the account first under Users.");
-  if (user.role === "admin") return fail("Administrators can't be shelter managers.");
-  await sql`UPDATE users SET role = 'shelter_manager', shelter_id = ${shelterId} WHERE id = ${user.id}`;
-  await audit({ actor: admin, action: "shelter.manager_linked", entityType: "shelter", entityId: shelterId, summary: `Made ${user.full_name} a manager of shelter ${shelterId}` });
-  return { ok: true, message: `${user.full_name} can now manage this shelter.` };
+  const actor = await requirePermission("shelters.manage");
+  const { person, shelter } = await sql.begin(async (tx) => {
+    const [shelter] = await tx<{ id: string; name: string }[]>`SELECT id, name FROM shelters WHERE id = ${shelterId}`;
+    if (!shelter) throw refuse("Shelter not found.");
+    const [person] = await tx<{ id: string; full_name: string; role: Role; shelter_id: string | null }[]>`
+      SELECT id, full_name, role, shelter_id FROM users WHERE email = ${email.trim().toLowerCase()} FOR UPDATE`;
+    if (!person) throw refuse("No account uses that email. Create the account first under Users.");
+    if (person.role === "admin" || person.role === "staff") throw refuse("Administrators and staff can't be shelter managers.");
+    if (person.shelter_id === shelter.id) throw conflict(`${person.full_name} already manages ${shelter.name}.`);
+    const problem = await openCasesProblem(person.id, person.full_name, tx);
+    if (problem) throw refuse(problem);
+    await tx`
+      UPDATE users SET role = 'shelter_manager', shelter_id = ${shelter.id},
+             access_role_id = CASE WHEN role = 'shelter_manager' THEN access_role_id END
+       WHERE id = ${person.id}`;
+    await notify("account.role_changed", [person.id], { role: `${ROLE_LABELS.shelter_manager} of ${shelter.name}` }, "/shelter", tx);
+    return { person, shelter };
+  });
+  await audit({ actor, action: "shelter.manager_linked", entityType: "shelter", entityId: shelter.id, summary: `Made ${person.full_name} a manager of ${shelter.name}` });
+  return { ok: true, message: `${person.full_name} can now manage ${shelter.name}.` };
 }
 
 export async function unlinkShelterManager(userId: string): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [u] = await sql<{ full_name: string }[]>`UPDATE users SET shelter_id = NULL WHERE id = ${userId} RETURNING full_name`;
-  if (!u) return fail("Account not found.");
-  await audit({ actor: admin, action: "shelter.manager_unlinked", entityType: "user", entityId: userId, summary: `Removed ${u.full_name} from their shelter` });
+  const actor = await requirePermission("shelters.manage");
+  const [u] = await sql<{ full_name: string }[]>`
+    UPDATE users SET shelter_id = NULL WHERE id = ${userId} AND role = 'shelter_manager' AND shelter_id IS NOT NULL RETURNING full_name`;
+  if (!u) return fail("That account doesn't manage a shelter.", undefined, { code: "conflict" });
+  await audit({ actor, action: "shelter.manager_unlinked", entityType: "user", entityId: userId, summary: `Removed ${u.full_name} from their shelter` });
   return { ok: true, message: `${u.full_name} no longer manages this shelter.` };
 }
 
 // --- Veterinary and welfare services -------------------------------------------
 
 export async function saveService(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission(input.id ? "services.edit" : "services.create");
   const parsed = parseInput(serviceSchema, input);
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
-  const other = await findDuplicateListing("vet_services", { name: d.name, latitude: d.latitude, longitude: d.longitude, exceptId: d.id });
-  if (other) return fail(`"${other.name}" is already listed at this location.`, { name: "A listing with this name is already here" });
+  const verified = can(user, "services.approve");
   try {
     const area = await locateAdminArea(d.latitude, d.longitude);
-    let id = d.id;
-    if (id) {
-      await sql`
-        UPDATE vet_services SET name = ${d.name}, service_type = ${d.serviceType}, description = ${d.description}, address = ${d.address},
-               latitude = ${d.latitude}, longitude = ${d.longitude}, region_code = ${area.regionCode}, province_code = ${area.provinceCode},
-               city_code = ${area.cityCode}, barangay_code = ${area.barangayCode}, phone = ${d.phone}, email = ${d.email},
-               website = ${d.website}, facebook_url = ${d.facebookUrl}, operating_hours = ${d.operatingHours},
-               is_24_hours = ${d.is24Hours}, emergency_services = ${d.emergency}, services_offered = ${d.servicesOffered},
-               is_active = ${d.isActive}, last_confirmed_at = now()
-         WHERE id = ${id}`;
-    } else {
-      const [src] = await sql<{ id: number }[]>`SELECT id FROM data_sources WHERE slug = 'pawmap-community'`;
-      const [row] = await sql<{ id: number }[]>`
+    const id = await sql.begin(async (tx) => {
+      await takeTurns(tx, "service-listing");
+      const other = await findDuplicateListing("vet_services", { name: d.name, latitude: d.latitude, longitude: d.longitude, exceptId: d.id }, undefined, tx);
+      if (other) throw refuse(`"${other.name}" is already listed at this location.`, { name: "A listing with this name is already here" });
+      if (d.id) {
+        const saved = await tx`
+          UPDATE vet_services SET name = ${d.name}, service_type = ${d.serviceType}, description = ${d.description}, address = ${d.address},
+                 latitude = ${d.latitude}, longitude = ${d.longitude}, region_code = ${area.regionCode}, province_code = ${area.provinceCode},
+                 city_code = ${area.cityCode}, barangay_code = ${area.barangayCode}, phone = ${d.phone}, email = ${d.email},
+                 website = ${d.website}, facebook_url = ${d.facebookUrl}, operating_hours = ${d.operatingHours},
+                 is_24_hours = ${d.is24Hours}, emergency_services = ${d.emergency}, services_offered = ${d.servicesOffered},
+                 is_active = ${d.isActive}, last_confirmed_at = now()
+           WHERE id = ${d.id}`;
+        if (!saved.count) throw refuse("Listing not found.");
+        return d.id;
+      }
+      const [src] = await tx<{ id: number }[]>`SELECT id FROM data_sources WHERE slug = 'pawmap-community'`;
+      const [row] = await tx<{ id: number }[]>`
         INSERT INTO vet_services (slug, name, service_type, description, address, latitude, longitude, region_code, province_code,
           city_code, barangay_code, phone, email, website, facebook_url, operating_hours, is_24_hours, emergency_services,
           services_offered, is_active, verification_status, verified_by, verified_at, source_id, created_by, last_confirmed_at)
-        VALUES (${await uniqueSlug("vet_services", d.name)}, ${d.name}, ${d.serviceType}, ${d.description}, ${d.address}, ${d.latitude},
+        VALUES (${await uniqueSlug("vet_services", d.name, tx)}, ${d.name}, ${d.serviceType}, ${d.description}, ${d.address}, ${d.latitude},
           ${d.longitude}, ${area.regionCode}, ${area.provinceCode}, ${area.cityCode}, ${area.barangayCode}, ${d.phone}, ${d.email},
           ${d.website}, ${d.facebookUrl}, ${d.operatingHours}, ${d.is24Hours}, ${d.emergency}, ${d.servicesOffered}, ${d.isActive},
-          'verified', ${admin.id}, now(), ${src?.id ?? null}, ${admin.id}, now())
+          ${verified ? "verified" : "pending"}, ${verified ? user.id : null}, ${verified ? new Date() : null}, ${src?.id ?? null}, ${user.id}, now())
         RETURNING id`;
-      id = row.id;
-    }
-    await audit({ actor: admin, action: d.id ? "service.updated" : "service.created", entityType: "vet_service", entityId: id, summary: `${d.id ? "Updated" : "Added"} ${SERVICE_TYPE_LABELS[d.serviceType].toLowerCase()} ${d.name}` });
-    return { ok: true, message: d.id ? "Listing saved." : `${d.name} added.`, redirect: d.id ? undefined : `/admin/services/${id}` };
+      return row.id;
+    });
+    await audit({ actor: user, action: d.id ? "service.updated" : "service.created", entityType: "vet_service", entityId: id, summary: `${d.id ? "Updated" : "Added"} ${SERVICE_TYPE_LABELS[d.serviceType].toLowerCase()} ${d.name}` });
+    return d.id
+      ? { ok: true, message: "Listing saved." }
+      : { ok: true, message: verified ? `${d.name} added.` : `${d.name} added. It still has to be verified.`, redirect: `/admin/services/${id}` };
   } catch (err) {
     return unexpected(err, "saveService");
   }
@@ -108,7 +144,7 @@ export async function saveService(input: Record<string, unknown>): Promise<Actio
 
 /** Single or bulk verification of veterinary and welfare listings. */
 export async function setServiceVerification(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("services.approve");
   const parsed = parseInput(
     z.object({
       ids: z.preprocess(listOf, z.array(z.string().regex(/^\d+$/)).min(1, "Select at least one listing")),
@@ -124,11 +160,12 @@ export async function setServiceVerification(input: Record<string, unknown>): Pr
   }
   const result = await sql`
     UPDATE vet_services SET verification_status = ${d.status}, verification_note = coalesce(${d.note}, verification_note),
-           verified_by = ${admin.id}, verified_at = CASE WHEN ${d.status} = 'verified' THEN now() ELSE verified_at END,
+           verified_by = ${user.id}, verified_at = CASE WHEN ${d.status} = 'verified' THEN now() ELSE verified_at END,
            last_confirmed_at = CASE WHEN ${d.status} = 'verified' THEN now() ELSE last_confirmed_at END
-     WHERE id = ANY(${d.ids}::int[])`;
+     WHERE id = ANY(${d.ids}::int[]) AND (verification_status <> ${d.status} OR ${d.note}::text IS DISTINCT FROM verification_note)`;
+  if (!result.count) return fail("Nothing changed. These listings are already up to date.", undefined, { code: "conflict" });
   await audit({
-    actor: admin, action: `service.${d.status}`, entityType: "vet_service", entityId: d.ids.length === 1 ? d.ids[0] : null,
+    actor: user, action: `service.${d.status}`, entityType: "vet_service", entityId: d.ids.length === 1 ? d.ids[0] : null,
     summary: `Set ${result.count} veterinary listing${result.count === 1 ? "" : "s"} to ${VERIFICATION_LABELS[d.status].toLowerCase()}`,
     details: { ids: d.ids.slice(0, 50), note: d.note },
   });
@@ -290,15 +327,16 @@ export async function adminShelters(sp: Record<string, string | undefined>) {
   return { rows, total, counts, provinces };
 }
 
-/** Data for /admin/shelters/[id]. */
-export async function adminShelter(id: string) {
+/** Data for /admin/shelters/[id]. The managers' email addresses are for people who can change them. */
+export async function adminShelter(id: string, user: SessionUser) {
   type ShelterFormValues = { [key: string]: unknown };
   const [s] = await sql<(ShelterFormValues & { id: string; slug: string; name: string; verification_status: VerificationStatus; verification_note: string | null; verified_at: Date | null; created_at: Date; source_name: string | null; source_url: string | null })[]>`
     SELECT s.*, ds.name AS source_name FROM shelters s LEFT JOIN data_sources ds ON ds.id = s.source_id WHERE s.id = ${id}`;
   if (!s) throw notFound();
   const [managers, [stats]] = await Promise.all([
-    sql<{ id: string; full_name: string; email: string; last_login_at: Date | null }[]>`
-      SELECT id, full_name, email, last_login_at FROM users WHERE shelter_id = ${id} ORDER BY full_name`,
+    sql<{ id: string; full_name: string; email: string | null; last_login_at: Date | null }[]>`
+      SELECT id, full_name, CASE WHEN ${can(user, "shelters.manage", "users.view")} THEN email::text END AS email, last_login_at
+        FROM users WHERE shelter_id = ${id} ORDER BY full_name`,
     sql<{ in_care: number; listed: number; adoptions: number; apps_open: number; rescued_in: number }[]>`
       SELECT (SELECT count(*)::int FROM shelter_animals WHERE shelter_id = ${id} AND status IN ('in_care', 'available', 'reserved')) AS in_care,
              (SELECT count(*)::int FROM adoption_listings WHERE shelter_id = ${id} AND status = 'published') AS listed,
@@ -337,13 +375,13 @@ export async function adminServices(sp: Record<string, string | undefined>) {
 }
 
 /** Data for /admin/services/[id]. */
-export async function adminService(id: number) {
+export async function adminService(id: number, user: SessionUser) {
   type ServiceFormValues = { [key: string]: unknown };
   const [v] = await sql<(ServiceFormValues & { id: number; slug: string; name: string; verification_status: string; verification_note: string | null; verified_at: Date | null; created_at: Date; source_name: string | null; source_url: string | null; source_record_id: string | null; last_confirmed_at: Date | null })[]>`
     SELECT v.*, ds.name AS source_name FROM vet_services v LEFT JOIN data_sources ds ON ds.id = v.source_id WHERE v.id = ${id}`;
   if (!v) throw notFound();
   const feedback = await sql<{ id: number; reference_code: string; issue_type: string; message: string; status: string; created_at: Date }[]>`
     SELECT id, reference_code, issue_type, message, status, created_at FROM feedback_reports
-     WHERE target_type = 'vet_service' AND target_id = ${id} ORDER BY created_at DESC`;
+     WHERE ${can(user, "feedback.view")} AND target_type = 'vet_service' AND target_id = ${id} ORDER BY created_at DESC`;
   return { v, feedback };
 }

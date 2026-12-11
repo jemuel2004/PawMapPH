@@ -14,14 +14,14 @@ export function RegisterForm({ next }: { next?: string }) {
   const { onSubmit, pending, errors, field } = useActionForm(registerAction, {
     // As on the sign-in form: one navigation (by the hook), replacing this page.
     replace: true,
-    onSuccess: () => setDone(true),
+    onSuccess: (result) => setDone(!result.redirect?.startsWith("/login")),
   });
   const passwordField = field("password");
 
   return (
     <>
       {done && <AuthSuccess title="Account created" text="Opening your account…" />}
-      <form onSubmit={onSubmit} className="stagger mt-6 space-y-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="stagger mt-6 space-y-4" noValidate>
         <input type="hidden" name="next" value={next ?? ""} />
         <Field label="Full name" htmlFor="fullName" error={errors.fullName}>
           <Input {...field("fullName")} autoComplete="name" required autoFocus />

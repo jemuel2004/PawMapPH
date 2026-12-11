@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { conflict, fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { can } from "@pawmap/shared/permissions";
 import { claimAttachments } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
-import { requireRole, requireUser, type SessionUser } from "@/lib/auth";
+import { requirePermission, requireUser, type SessionUser } from "@/lib/auth";
 import { RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_STATUS_LABELS, URGENCY_LABELS, type RescueStatus } from "@pawmap/shared/constants";
-import { sql, type Db } from "@/config/database";
+import { sql, takeTurns, type Db, type Tx } from "@/config/database";
 import { detectRescueDuplicates, findRepeatRescueReport } from "@/lib/duplicates";
 import { locateAdminArea, listProvinces } from "@/lib/geo";
-import { adminIds, notify } from "@/lib/notify";
+import { notify, teamIds } from "@/lib/notify";
 import { getSettings } from "@/lib/settings";
 import { enumOf, idList, optionalText, requiredText } from "@pawmap/shared/validation";
 import { reportSchema } from "./rescues.validation";
@@ -37,6 +38,19 @@ async function loadReport(id: number, db: Db = sql) {
   return r ?? null;
 }
 
+/**
+ * The report as it is now, held until the transaction ends. Two people deciding on one report
+ * at the same moment take turns, so the second one sees what the first one did.
+ */
+async function holdReport(tx: Tx, id: number) {
+  await tx`SELECT 1 FROM rescue_reports WHERE id = ${id} FOR UPDATE`;
+  const r = await loadReport(id, tx);
+  if (!r) throw refuse("Report not found.");
+  return r;
+}
+
+const statusLabel = (status: RescueStatus) => RESCUE_STATUS_LABELS[status].toLowerCase();
+
 async function addUpdate(
   db: Db,
   u: { reportId: number; authorId: string; kind: string; from?: string | null; to?: string | null; body?: string | null; internal?: boolean },
@@ -48,12 +62,19 @@ async function addUpdate(
   return row.id;
 }
 
-function tellReporter(r: ReportRow, status: RescueStatus, note: string | null) {
+function tellReporter(tx: Tx, r: ReportRow, status: RescueStatus, note: string | null) {
   return notify("rescue.status_changed", [r.reporter_id], {
     ref: r.reference_code,
     status: RESCUE_STATUS_LABELS[status],
     note: note ?? defaultNote(status),
-  }, `/account/reports/${r.id}`);
+  }, `/account/reports/${r.id}`, tx);
+}
+
+/** Tells the people who look after rescue reports what a rescuer did. */
+async function tellTeam(tx: Tx, r: ReportRow, status: string, rescuer: SessionUser) {
+  await notify("rescue.rescuer_update", await teamIds("rescues.view", tx), {
+    ref: r.reference_code, status, rescuer: rescuer.fullName,
+  }, `/admin/rescues/${r.id}`, tx);
 }
 
 function defaultNote(status: RescueStatus) {
@@ -73,7 +94,7 @@ function defaultNote(status: RescueStatus) {
 // ---------------------------------------------------------------------------
 
 export async function submitRescueReport(input: Record<string, unknown>): Promise<ActionResult<{ id: number; ref: string }>> {
-  const user = await requireUser();
+  const user = await requirePermission("reporting.create");
   const parsed = parseInput(reportSchema, input);
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
@@ -85,17 +106,19 @@ export async function submitRescueReport(input: Record<string, unknown>): Promis
         latitude: "Choose a location inside the Philippines",
       });
     }
-    const already = await findRepeatRescueReport({ reporterId: user.id, animalType: d.animalType, situation: d.situation, latitude: d.latitude, longitude: d.longitude });
-    if (already) {
-      return fail(`You already reported this animal (${already}). Open it from My rescue reports to add details or photos instead of reporting it again.`);
-    }
     const settings = await getSettings();
     const status: RescueStatus = settings["rescue.auto_approve"] ? "approved" : "pending";
     // Keep the barangay the user corrected, if it belongs to the detected city.
     const barangay =
       d.barangayCode && area.cityCode && d.barangayCode.startsWith(area.cityCode.slice(0, 7)) ? d.barangayCode : area.barangayCode;
 
+    const place = [area.cityName, area.provinceName].filter(Boolean).join(", ");
     const report = await sql.begin(async (tx) => {
+      await takeTurns(tx, `rescue-report:${user.id}`);
+      const already = await findRepeatRescueReport({ reporterId: user.id, animalType: d.animalType, situation: d.situation, latitude: d.latitude, longitude: d.longitude }, tx);
+      if (already) {
+        throw refuse(`You already reported this animal (${already}). Open it from My rescue reports to add details or photos instead of reporting it again.`);
+      }
       const [r] = await tx<{ id: number; reference_code: string }[]>`
         INSERT INTO rescue_reports (reporter_id, animal_type, species_id, situation, urgency, animal_count, description,
           latitude, longitude, address, landmark, region_code, province_code, city_code, barangay_code,
@@ -106,21 +129,20 @@ export async function submitRescueReport(input: Record<string, unknown>): Promis
         RETURNING id, reference_code`;
       await addUpdate(tx, { reportId: r.id, authorId: user.id, kind: "created", to: status, body: "Report submitted." });
       await claimAttachments(d.photoIds, "rescue_report", r.id, user.id, tx);
+      await detectRescueDuplicates({
+        reportId: r.id,
+        radiusM: settings["duplicates.rescue_radius_m"],
+        hours: settings["duplicates.rescue_hours"],
+      }, tx);
+      await notify("rescue.submitted", await teamIds("rescues.view", tx), {
+        ref: r.reference_code,
+        animal: RESCUE_ANIMAL_TYPES[d.animalType],
+        place,
+        urgency: URGENCY_LABELS[d.urgency],
+      }, `/admin/rescues/${r.id}`, tx);
       return r;
     });
 
-    const place = [area.cityName, area.provinceName].filter(Boolean).join(", ");
-    await notify("rescue.submitted", await adminIds(), {
-      ref: report.reference_code,
-      animal: RESCUE_ANIMAL_TYPES[d.animalType],
-      place,
-      urgency: URGENCY_LABELS[d.urgency],
-    }, `/admin/rescues/${report.id}`);
-    await detectRescueDuplicates({
-      reportId: report.id,
-      radiusM: settings["duplicates.rescue_radius_m"],
-      hours: settings["duplicates.rescue_hours"],
-    });
     await audit({
       actor: user,
       action: "rescue.submitted",
@@ -141,15 +163,18 @@ export async function submitRescueReport(input: Record<string, unknown>): Promis
 
 export async function cancelRescueReport(reportId: number, reason: string): Promise<ActionResult> {
   const user = await requireUser();
-  const r = await loadReport(reportId);
-  if (!r || r.reporter_id !== user.id) return fail("Report not found.");
-  if (!["pending", "approved"].includes(r.status)) {
-    return fail("This report can no longer be cancelled because a rescuer is already handling it. Add a note instead.");
-  }
   const note = reason.trim().slice(0, 500) || "Cancelled by the reporter.";
-  await sql.begin(async (tx) => {
+  const r = await sql.begin(async (tx) => {
+    const r = await holdReport(tx, reportId);
+    if (r.reporter_id !== user.id) throw refuse("Report not found.");
+    if (r.status === "cancelled") throw conflict("This report is already cancelled.");
+    if (["assigned", "accepted", "in_progress"].includes(r.status)) {
+      throw conflict("This report can no longer be cancelled because a rescuer is already handling it. Add a note instead.");
+    }
+    if (!["pending", "approved"].includes(r.status)) throw conflict(`This report is already ${statusLabel(r.status)}, so it can't be cancelled.`);
     await tx`UPDATE rescue_reports SET status = 'cancelled', status_reason = ${note} WHERE id = ${r.id}`;
     await addUpdate(tx, { reportId: r.id, authorId: user.id, kind: "status", from: r.status, to: "cancelled", body: note });
+    return r;
   });
   await audit({ actor: user, action: "rescue.cancelled", entityType: "rescue_report", entityId: r.id, summary: `Cancelled rescue report ${r.reference_code}` });
   return { ok: true, message: `Report ${r.reference_code} was cancelled.` };
@@ -172,7 +197,7 @@ export async function addRescueNote(input: Record<string, unknown>): Promise<Act
   const r = await loadReport(d.reportId);
   if (!r) return fail("Report not found.");
   const isReporter = r.reporter_id === user.id;
-  const isHandler = user.role === "admin" || (user.role === "rescuer" && r.assigned_rescuer_id === user.id);
+  const isHandler = can(user, "rescues.edit") || (can(user, "cases.edit") && r.assigned_rescuer_id === user.id);
   if (!isReporter && !isHandler) return fail("You can't add notes to this report.");
   if (["rejected", "cancelled"].includes(r.status) && !isHandler) return fail("This report is closed.");
 
@@ -183,12 +208,12 @@ export async function addRescueNote(input: Record<string, unknown>): Promise<Act
       });
       await claimAttachments(d.photoIds, "rescue_update", updateId, user.id, tx);
       await tx`UPDATE rescue_reports SET updated_at = now() WHERE id = ${r.id}`;
+      if (isReporter && r.assigned_rescuer_id) {
+        await notify("rescue.status_changed", [r.assigned_rescuer_id], {
+          ref: r.reference_code, status: "new information from the reporter", note: d.body.slice(0, 140),
+        }, `/rescuer/cases/${r.id}`, tx);
+      }
     });
-    if (isReporter && r.assigned_rescuer_id) {
-      await notify("rescue.status_changed", [r.assigned_rescuer_id], {
-        ref: r.reference_code, status: "new information from the reporter", note: d.body.slice(0, 140),
-      }, `/rescuer/cases/${r.id}`);
-    }
     return { ok: true, message: "Note added to the case." };
   } catch (err) {
     return unexpected(err, "addRescueNote");
@@ -196,11 +221,11 @@ export async function addRescueNote(input: Record<string, unknown>): Promise<Act
 }
 
 // ---------------------------------------------------------------------------
-// Administrator
+// Administration
 // ---------------------------------------------------------------------------
 
 export async function reviewRescueReport(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const admin = await requirePermission("rescues.approve");
   const parsed = parseInput(
     z.object({
       reportId: z.coerce.number().int().positive(),
@@ -213,42 +238,41 @@ export async function reviewRescueReport(input: Record<string, unknown>): Promis
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   if (d.decision === "reject" && !d.note) return fail("Explain why the report is rejected so the reporter can fix it.", { note: "A reason is required" });
-  const r = await loadReport(d.reportId);
-  if (!r) return fail("Report not found.");
-  if (r.status !== "pending") return fail(`This report is already ${RESCUE_STATUS_LABELS[r.status].toLowerCase()}.`);
 
   const to: RescueStatus = d.decision === "approve" ? "approved" : "rejected";
-  await sql.begin(async (tx) => {
+  const r = await sql.begin(async (tx) => {
+    const r = await holdReport(tx, d.reportId);
+    if (r.status !== "pending") throw conflict(`${r.reference_code} is already ${statusLabel(r.status)}.`);
     await tx`
       UPDATE rescue_reports SET status = ${to}, status_reason = ${to === "rejected" ? d.note : null},
              urgency = coalesce(${d.urgency ?? null}, urgency), reviewed_by = ${admin.id}, reviewed_at = now()
        WHERE id = ${r.id}`;
     await addUpdate(tx, { reportId: r.id, authorId: admin.id, kind: "status", from: r.status, to, body: d.note });
+    await tellReporter(tx, r, to, d.note);
+    return r;
   });
-  await tellReporter(r, to, d.note);
   await audit({ actor: admin, action: `rescue.${to}`, entityType: "rescue_report", entityId: r.id, summary: `${to === "approved" ? "Approved" : "Rejected"} rescue report ${r.reference_code}`, details: { note: d.note } });
   return { ok: true, message: to === "approved" ? `${r.reference_code} approved. Assign a rescuer next.` : `${r.reference_code} rejected. The reporter was notified.` };
 }
 
 export async function assignRescuer(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const admin = await requirePermission("rescues.approve");
   const parsed = parseInput(
     z.object({ reportId: z.coerce.number().int().positive(), rescuerId: z.string().uuid("Choose a rescuer"), note: optionalText(500) }),
     input,
   );
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
-  const r = await loadReport(d.reportId);
-  if (!r) return fail("Report not found.");
-  if (!["pending", "approved", "assigned", "accepted"].includes(r.status)) {
-    return fail(`A ${RESCUE_STATUS_LABELS[r.status].toLowerCase()} case can't be reassigned.`);
-  }
-  const [rescuer] = await sql<{ id: string; full_name: string }[]>`
-    SELECT id, full_name FROM users WHERE id = ${d.rescuerId} AND role = 'rescuer' AND status = 'active'`;
-  if (!rescuer) return fail("That rescuer account isn't active.", { rescuerId: "Choose an active rescuer" });
-
-  const previous = r.assigned_rescuer_id;
-  await sql.begin(async (tx) => {
+  const { r, rescuer } = await sql.begin(async (tx) => {
+    const r = await holdReport(tx, d.reportId);
+    if (!["pending", "approved", "assigned", "accepted"].includes(r.status)) {
+      throw conflict(`${r.reference_code} is ${statusLabel(r.status)}, so it can't be given to another rescuer.`);
+    }
+    const [rescuer] = await tx<{ id: string; full_name: string }[]>`
+      SELECT id, full_name FROM users WHERE id = ${d.rescuerId} AND role = 'rescuer' AND status = 'active'`;
+    if (!rescuer) throw refuse("That rescuer account isn't active.", { rescuerId: "Choose an active rescuer" });
+    const previous = r.assigned_rescuer_id;
+    if (previous === rescuer.id) throw conflict(`${r.reference_code} is already assigned to ${rescuer.full_name}.`);
     await tx`
       UPDATE rescue_reports SET status = 'assigned', assigned_rescuer_id = ${rescuer.id}, assigned_by = ${admin.id},
              assigned_at = now(), accepted_at = NULL, started_at = NULL,
@@ -256,19 +280,20 @@ export async function assignRescuer(input: Record<string, unknown>): Promise<Act
        WHERE id = ${r.id}`;
     await addUpdate(tx, {
       reportId: r.id, authorId: admin.id, kind: "assignment", from: r.status, to: "assigned",
-      body: `${previous && previous !== rescuer.id ? "Reassigned" : "Assigned"} to ${rescuer.full_name}.${d.note ? ` ${d.note}` : ""}`,
+      body: `${previous ? "Reassigned" : "Assigned"} to ${rescuer.full_name}.${d.note ? ` ${d.note}` : ""}`,
     });
+    await notify("rescue.assigned", [rescuer.id], {
+      ref: r.reference_code, animal: RESCUE_ANIMAL_TYPES[r.animal_type], place: r.place, urgency: URGENCY_LABELS[r.urgency as keyof typeof URGENCY_LABELS],
+    }, `/rescuer/cases/${r.id}`, tx);
+    if (r.status !== "assigned") await tellReporter(tx, r, "assigned", null);
+    return { r, rescuer };
   });
-  await notify("rescue.assigned", [rescuer.id], {
-    ref: r.reference_code, animal: RESCUE_ANIMAL_TYPES[r.animal_type], place: r.place, urgency: URGENCY_LABELS[r.urgency as keyof typeof URGENCY_LABELS],
-  }, `/rescuer/cases/${r.id}`);
-  if (r.status !== "assigned") await tellReporter(r, "assigned", null);
   await audit({ actor: admin, action: "rescue.assigned", entityType: "rescue_report", entityId: r.id, summary: `Assigned ${r.reference_code} to ${rescuer.full_name}` });
   return { ok: true, message: `${r.reference_code} assigned to ${rescuer.full_name}.` };
 }
 
 export async function adminSetRescueStatus(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const admin = await requirePermission("rescues.edit");
   const parsed = parseInput(
     z.object({
       reportId: z.coerce.number().int().positive(),
@@ -279,20 +304,21 @@ export async function adminSetRescueStatus(input: Record<string, unknown>): Prom
   );
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
-  const r = await loadReport(d.reportId);
-  if (!r) return fail("Report not found.");
   const reopen = d.status === "approved";
-  await sql.begin(async (tx) => {
+  const r = await sql.begin(async (tx) => {
+    const r = await holdReport(tx, d.reportId);
+    if (r.status === d.status) throw conflict(`${r.reference_code} is already ${statusLabel(r.status)}.`);
     await tx`
       UPDATE rescue_reports SET status = ${d.status}, status_reason = ${d.note},
              assigned_rescuer_id = CASE WHEN ${reopen} THEN NULL ELSE assigned_rescuer_id END,
              resolved_at = CASE WHEN ${d.status} IN ('resolved', 'unable_to_locate') THEN now() WHEN ${reopen} THEN NULL ELSE resolved_at END
        WHERE id = ${r.id}`;
     await addUpdate(tx, { reportId: r.id, authorId: admin.id, kind: "status", from: r.status, to: d.status, body: d.note });
+    await tellReporter(tx, r, d.status, d.note);
+    return r;
   });
-  await tellReporter(r, d.status, d.note);
   await audit({ actor: admin, action: "rescue.status_set", entityType: "rescue_report", entityId: r.id, summary: `Set ${r.reference_code} to ${RESCUE_STATUS_LABELS[d.status]}`, details: { from: r.status, note: d.note } });
-  return { ok: true, message: `${r.reference_code} is now ${RESCUE_STATUS_LABELS[d.status].toLowerCase()}.` };
+  return { ok: true, message: `${r.reference_code} is now ${statusLabel(d.status)}.` };
 }
 
 // ---------------------------------------------------------------------------
@@ -306,14 +332,15 @@ const RESPONSES = {
   unable: { from: ["accepted", "in_progress"], to: "unable_to_locate" },
 } as const;
 
-async function requireAssigned(rescuer: SessionUser, reportId: number) {
-  const r = await loadReport(reportId);
-  if (!r || r.assigned_rescuer_id !== rescuer.id) return null;
+/** The report, held for this change, if it is still this rescuer's case. */
+async function holdOwnCase(tx: Tx, rescuer: SessionUser, reportId: number) {
+  const r = await holdReport(tx, reportId);
+  if (r.assigned_rescuer_id !== rescuer.id) throw conflict("This case isn't assigned to you.");
   return r;
 }
 
 export async function rescuerRespond(input: Record<string, unknown>): Promise<ActionResult> {
-  const rescuer = await requireRole("rescuer");
+  const rescuer = await requirePermission("cases.edit");
   const parsed = parseInput(
     z.object({
       reportId: z.coerce.number().int().positive(),
@@ -324,17 +351,16 @@ export async function rescuerRespond(input: Record<string, unknown>): Promise<Ac
   );
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
-  const r = await requireAssigned(rescuer, d.reportId);
-  if (!r) return fail("This case isn't assigned to you.");
-  const rule = RESPONSES[d.response];
-  if (!(rule.from as readonly string[]).includes(r.status)) {
-    return fail(`You can't do that while the case is ${RESCUE_STATUS_LABELS[r.status].toLowerCase()}.`);
-  }
   if ((d.response === "decline" || d.response === "unable") && !d.note) {
     return fail("Add a short note so the team knows what happened.", { note: "A note is required" });
   }
+  const rule = RESPONSES[d.response];
   const to = rule.to as RescueStatus;
-  await sql.begin(async (tx) => {
+  const r = await sql.begin(async (tx) => {
+    const r = await holdOwnCase(tx, rescuer, d.reportId);
+    if (!(rule.from as readonly string[]).includes(r.status)) {
+      throw conflict(`You can't do that while the case is ${statusLabel(r.status)}.`);
+    }
     await tx`
       UPDATE rescue_reports SET status = ${to},
         accepted_at = CASE WHEN ${to} = 'accepted' THEN now() ELSE accepted_at END,
@@ -347,12 +373,11 @@ export async function rescuerRespond(input: Record<string, unknown>): Promise<Ac
       reportId: r.id, authorId: rescuer.id, kind: "status", from: r.status, to,
       body: d.response === "decline" ? `Declined by ${rescuer.fullName}: ${d.note}` : d.note,
     });
+    if (d.response !== "decline") await tellReporter(tx, r, to, d.response === "unable" ? d.note : null);
+    await tellTeam(tx, r, d.response === "decline" ? "back in the queue (declined)" : statusLabel(to), rescuer);
+    return r;
   });
-  if (d.response !== "decline") await tellReporter(r, to, d.response === "unable" ? d.note : null);
-  await notify("rescue.rescuer_update", await adminIds(), {
-    ref: r.reference_code, status: d.response === "decline" ? "back in the queue (declined)" : RESCUE_STATUS_LABELS[to].toLowerCase(), rescuer: rescuer.fullName,
-  }, `/admin/rescues/${r.id}`);
-  await audit({ actor: rescuer, action: `rescue.${d.response}`, entityType: "rescue_report", entityId: r.id, summary: `${rescuer.fullName} marked ${r.reference_code} as ${d.response === "decline" ? "declined" : RESCUE_STATUS_LABELS[to].toLowerCase()}` });
+  await audit({ actor: rescuer, action: `rescue.${d.response}`, entityType: "rescue_report", entityId: r.id, summary: `${rescuer.fullName} marked ${r.reference_code} as ${d.response === "decline" ? "declined" : statusLabel(to)}` });
   const messages = {
     accept: "Case accepted. The reporter has been told help is coming.",
     decline: "Case returned to the queue for reassignment.",
@@ -363,7 +388,7 @@ export async function rescuerRespond(input: Record<string, unknown>): Promise<Ac
 }
 
 export async function rescuerResolve(input: Record<string, unknown>): Promise<ActionResult> {
-  const rescuer = await requireRole("rescuer");
+  const rescuer = await requirePermission("cases.edit");
   const parsed = parseInput(
     z.object({
       reportId: z.coerce.number().int().positive(),
@@ -379,13 +404,10 @@ export async function rescuerResolve(input: Record<string, unknown>): Promise<Ac
   const d = parsed.data;
   if (d.outcome === "taken_to_shelter" && !d.shelterId) return fail("Choose the shelter the animal was taken to.", { shelterId: "Choose a shelter" });
   if (d.outcome === "referred_to_vet" && !d.serviceId) return fail("Choose the clinic the animal was referred to.", { serviceId: "Choose a clinic" });
-  const r = await requireAssigned(rescuer, d.reportId);
-  if (!r) return fail("This case isn't assigned to you.");
-  if (!["accepted", "in_progress", "assigned"].includes(r.status)) {
-    return fail(`This case is already ${RESCUE_STATUS_LABELS[r.status].toLowerCase()}.`);
-  }
   try {
-    await sql.begin(async (tx) => {
+    const r = await sql.begin(async (tx) => {
+      const r = await holdOwnCase(tx, rescuer, d.reportId);
+      if (!["accepted", "in_progress", "assigned"].includes(r.status)) throw conflict(`This case is already ${statusLabel(r.status)}.`);
       await tx`
         UPDATE rescue_reports SET status = 'resolved', outcome = ${d.outcome}, outcome_notes = ${d.notes},
                outcome_shelter_id = ${d.shelterId ?? null}, outcome_service_id = ${d.serviceId ?? null},
@@ -396,9 +418,10 @@ export async function rescuerResolve(input: Record<string, unknown>): Promise<Ac
         body: `Outcome: ${RESCUE_OUTCOME_LABELS[d.outcome]}. ${d.notes}`,
       });
       await claimAttachments(d.photoIds, "rescue_update", updateId, rescuer.id, tx);
+      await tellReporter(tx, r, "resolved", `Outcome: ${RESCUE_OUTCOME_LABELS[d.outcome]}.`);
+      await tellTeam(tx, r, "resolved", rescuer);
+      return r;
     });
-    await tellReporter(r, "resolved", `Outcome: ${RESCUE_OUTCOME_LABELS[d.outcome]}.`);
-    await notify("rescue.rescuer_update", await adminIds(), { ref: r.reference_code, status: "resolved", rescuer: rescuer.fullName }, `/admin/rescues/${r.id}`);
     await audit({ actor: rescuer, action: "rescue.resolved", entityType: "rescue_report", entityId: r.id, summary: `${rescuer.fullName} resolved ${r.reference_code}: ${RESCUE_OUTCOME_LABELS[d.outcome]}` });
     return { ok: true, message: `${r.reference_code} resolved. Thank you for the rescue!` };
   } catch (err) {
@@ -408,11 +431,17 @@ export async function rescuerResolve(input: Record<string, unknown>): Promise<Ac
 
 /** Duplicate review: point one report at the original and close it. */
 export async function markRescueDuplicate(reportId: number, originalId: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const r = await loadReport(reportId);
-  const original = await loadReport(originalId);
-  if (!r || !original || r.id === original.id) return fail("Report not found.");
-  await sql.begin(async (tx) => {
+  const admin = await requirePermission("rescues.approve");
+  if (reportId === originalId) return fail("Choose a different report as the original.");
+  const { r, original } = await sql.begin(async (tx) => {
+    // Always in the same order, so merging A into B and B into A at once can't block each other.
+    await tx`SELECT 1 FROM rescue_reports WHERE id IN (${reportId}, ${originalId}) ORDER BY id FOR UPDATE`;
+    const [r, original] = [await loadReport(reportId, tx), await loadReport(originalId, tx)];
+    if (!r || !original) throw refuse("Report not found.");
+    if (["cancelled", "rejected"].includes(r.status)) throw conflict(`${r.reference_code} is already ${statusLabel(r.status)}.`);
+    if (["cancelled", "rejected"].includes(original.status)) {
+      throw conflict(`${original.reference_code} is ${statusLabel(original.status)}, so it can't take over another report.`);
+    }
     await tx`
       UPDATE rescue_reports SET duplicate_of = ${original.id}, status = 'cancelled',
              status_reason = ${`Duplicate of ${original.reference_code}`}
@@ -421,8 +450,9 @@ export async function markRescueDuplicate(reportId: number, originalId: number):
     await tx`
       UPDATE duplicate_candidates SET status = 'merged', resolved_by = ${admin.id}, resolved_at = now()
        WHERE entity_type = 'rescue_report' AND record_a = ${Math.min(r.id, original.id)} AND record_b = ${Math.max(r.id, original.id)}`;
+    await tellReporter(tx, r, "cancelled", `Another person reported the same animal (${original.reference_code}). Rescuers are handling it there.`);
+    return { r, original };
   });
-  await tellReporter(r, "cancelled", `Another person reported the same animal (${original.reference_code}). Rescuers are handling it there.`);
   await audit({ actor: admin, action: "rescue.merged", entityType: "rescue_report", entityId: r.id, summary: `Merged ${r.reference_code} into ${original.reference_code}` });
   return { ok: true, message: `${r.reference_code} merged into ${original.reference_code}.` };
 }

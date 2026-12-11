@@ -1,4 +1,6 @@
+import type { Permission } from "@pawmap/shared/permissions";
 import { sql, type Db } from "@/config/database";
+import { queueNotificationEmails } from "@/lib/email/outbox";
 
 type EventRow = { key: string; enabled: boolean; title_template: string; body_template: string };
 
@@ -23,10 +25,21 @@ export function renderTemplate(template: string, vars: Record<string, string | n
   });
 }
 
+/** People per NOTIFY: PostgreSQL refuses payloads over 8,000 bytes, and an id takes 39. */
+const NOTIFY_BATCH = 150;
+
+/** Tells open browser tabs of these users to reload their notifications. */
+export async function wakeTabs(users: string[], db: Db = sql) {
+  for (let i = 0; i < users.length; i += NOTIFY_BATCH) {
+    await db`SELECT pg_notify('pawmap_notifications', ${JSON.stringify({ users: users.slice(i, i + NOTIFY_BATCH) })})`;
+  }
+}
+
 /**
  * Sends an in-app notification for a configured event to the given users.
  * Respects the admin's on/off switch and templates in notification_events.
- * A Postgres NOTIFY lets open browser tabs update in real time.
+ * A Postgres NOTIFY lets open browser tabs update in real time, and people who
+ * asked for email updates on their profile get the same text by email.
  */
 export async function notify(
   eventKey: string,
@@ -44,17 +57,24 @@ export async function notify(
   await db`
     INSERT INTO notifications (user_id, event_key, title, body, link)
     SELECT u, ${eventKey}, ${title}, ${body}, ${link ?? null} FROM unnest(${users}::uuid[]) AS u`;
-  await db`SELECT pg_notify('pawmap_notifications', ${JSON.stringify({ users })})`;
+  await wakeTabs(users, db);
+  await queueNotificationEmails(users, { title, body, link: link ?? null }, db);
   return users.length;
 }
 
-export async function adminIds(db: Db = sql) {
-  const rows = await db<{ id: string }[]>`SELECT id FROM users WHERE role = 'admin' AND status = 'active'`;
+/** Administrators, and the staff whose role includes this permission. */
+export async function teamIds(permission: Permission, db: Db = sql) {
+  const rows = await db<{ id: string }[]>`
+    SELECT u.id FROM users u LEFT JOIN user_access access ON access.user_id = u.id
+     WHERE u.status = 'active' AND (u.role = 'admin' OR (u.role = 'staff' AND ${permission} = ANY(access.permissions)))`;
   return rows.map((r) => r.id);
 }
 
-export async function shelterManagerIds(shelterId: string, db: Db = sql) {
+/** People who manage this shelter, limited to those whose role includes the permission when one is given. */
+export async function shelterManagerIds(shelterId: string, permission: Permission | null = null, db: Db = sql) {
   const rows = await db<{ id: string }[]>`
-    SELECT id FROM users WHERE role = 'shelter_manager' AND status = 'active' AND shelter_id = ${shelterId}`;
+    SELECT u.id FROM users u JOIN user_access access ON access.user_id = u.id
+     WHERE u.role = 'shelter_manager' AND u.status = 'active' AND u.shelter_id = ${shelterId}
+       AND (${permission}::text IS NULL OR ${permission} = ANY(access.permissions))`;
   return rows.map((r) => r.id);
 }

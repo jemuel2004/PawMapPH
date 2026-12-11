@@ -1,8 +1,9 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, TimerReset } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { Input } from "@/components/ui/form-controls";
+import { formatClock } from "@/hooks/use-countdown";
 import { cn } from "@/utils";
 
 /** A password field with a show/hide button. */
@@ -56,6 +57,21 @@ export function PasswordStrength({ password }: { password: string }) {
         ))}
       </div>
       <span className={cn("w-16 text-right text-xs font-medium", text)}>{label}</span>
+    </div>
+  );
+}
+
+/** Signing in is paused after too many wrong tries. The server keeps the real clock; this one only shows it. */
+export function CooldownNotice({ seconds, className }: { seconds: number; className?: string }) {
+  return (
+    <div role="alert" className={cn("flex animate-fade-up items-start gap-3 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-foreground", className)}>
+      <TimerReset className="mt-0.5 size-[18px] shrink-0" aria-hidden />
+      <div>
+        <p className="font-medium">Signing in is paused after too many wrong tries.</p>
+        <p className="mt-0.5">
+          You can try again in <span role="timer" className="font-semibold tabular-nums">{formatClock(seconds)}</span>.
+        </p>
+      </div>
     </div>
   );
 }

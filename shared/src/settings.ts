@@ -1,3 +1,11 @@
+/** Who enters an emailed code after their password. Anyone else can still choose it on their profile. */
+export const TWO_FACTOR_POLICIES = {
+  optional: "Each person decides",
+  staff: "Required for administrators",
+  everyone: "Required for everyone",
+} as const;
+export type TwoFactorPolicy = keyof typeof TWO_FACTOR_POLICIES;
+
 /** System settings and their defaults (stored overrides live in system_settings). */
 export const DEFAULT_SETTINGS = {
   "site.name": "PawMap PH",
@@ -20,6 +28,12 @@ export const DEFAULT_SETTINGS = {
   /** The worker writes a backup every day when this is on. */
   "backups.daily": true,
   "backups.keep": 14,
+  /** Wrong sign-in tries before a pause, and how many minutes the pause lasts. */
+  "security.login_max_attempts": 5,
+  "security.login_cooldown_minutes": 15,
+  "security.two_factor": "optional" as TwoFactorPolicy,
+  /** Email people when their account signs in. */
+  "security.login_alerts": true,
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;

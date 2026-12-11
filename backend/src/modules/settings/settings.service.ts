@@ -1,8 +1,12 @@
 import fs from "node:fs";
 import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { env } from "@/config/environment";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth";
+import { codeProblem } from "@/lib/auth/challenge";
 import { BACKUP_DIR, queueBackup, workerStatus } from "@/lib/backup";
+import { canDeliverTo, mailMode, MailError, sendMail } from "@/lib/email/mailer";
+import { testEmail } from "@/lib/email/templates";
 import { sql } from "@/config/database";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { clearTileCache } from "@/lib/map-tiles";
@@ -13,7 +17,7 @@ import { slugify } from "@pawmap/shared/text";
 import { notFound } from "@/utils/http-error";
 import type { SessionUser } from "@/lib/auth";
 import { deleteAttachment, saveSquareImage } from "../files/files.service";
-import { systemSettingsSchema, backupSchema, categorySchema } from "./settings.validation";
+import { systemSettingsSchema, backupSchema, categorySchema, securitySchema } from "./settings.validation";
 
 const LABELS: Partial<Record<keyof Settings, string>> = {
   "site.name": "site name",
@@ -31,6 +35,10 @@ const LABELS: Partial<Record<keyof Settings, string>> = {
   "imports.max_file_mb": "import file limit",
   "backups.daily": "daily backups",
   "backups.keep": "backups kept",
+  "security.login_max_attempts": "sign-in tries before a pause",
+  "security.login_cooldown_minutes": "length of the sign-in pause",
+  "security.two_factor": "who needs sign-in codes",
+  "security.login_alerts": "sign-in alerts",
 };
 
 export async function saveSystemSettings(input: Record<string, unknown>): Promise<ActionResult> {
@@ -61,6 +69,74 @@ export async function saveBackupSettings(input: Record<string, unknown>): Promis
   const parsed = parseInput(backupSchema, input);
   if (!parsed.success) return parsed.result;
   return applySettings(admin, { "backups.daily": parsed.data.daily, "backups.keep": parsed.data.keep });
+}
+
+/**
+ * Sign-in protection. Codes can only be made compulsory by someone who has shown that
+ * codes reach them, so an administrator can't lock themselves out.
+ */
+export async function saveSecuritySettings(input: Record<string, unknown>): Promise<ActionResult> {
+  const admin = await requireRole("admin");
+  const parsed = parseInput(securitySchema, input);
+  if (!parsed.success) return parsed.result;
+  const d = parsed.data;
+  if (d.twoFactor !== "optional") {
+    const problem = codeProblem(admin.email);
+    if (problem) return fail(problem, { twoFactor: "Not possible yet" });
+    const [me] = await sql<{ verified: boolean }[]>`SELECT email_verified_at IS NOT NULL AS verified FROM users WHERE id = ${admin.id}`;
+    if (!me?.verified) {
+      return fail("Turn on sign-in codes for your own account first (on your profile). That proves codes reach you, so this can't lock you out.", { twoFactor: "Confirm your own email first" });
+    }
+  }
+  return applySettings(admin, {
+    "security.login_max_attempts": d.maxAttempts,
+    "security.login_cooldown_minutes": d.cooldownMinutes,
+    "security.two_factor": d.twoFactor,
+    "security.login_alerts": d.loginAlerts,
+  });
+}
+
+/** Sends the signed-in administrator a test message, to check the mail server's settings. */
+export async function sendTestEmail(): Promise<ActionResult> {
+  const admin = await requireRole("admin");
+  const problem = codeProblem(admin.email);
+  if (problem) return fail(problem);
+  try {
+    await sendMail(admin.email, testEmail({ site: (await getSettings())["site.name"], name: admin.fullName }), { kind: "test" });
+  } catch (err) {
+    return fail(err instanceof MailError ? err.message : "The message couldn't be sent.");
+  }
+  await audit({ actor: admin, action: "settings.test_email", entityType: "settings", summary: "Sent a test email" });
+  return { ok: true, message: mailMode === "smtp" ? `Sent to ${admin.email}. Check your inbox, and the spam folder.` : "Saved as a file in backend/storage/outbox. No mail server is set up yet." };
+}
+
+/** Data for /admin/settings/security. */
+export async function adminSecurity() {
+  const admin = await requireRole("admin");
+  const [settings, [me], [people], [outbox]] = await Promise.all([
+    getSettings(),
+    sql<{ verified: boolean }[]>`SELECT email_verified_at IS NOT NULL AS verified FROM users WHERE id = ${admin.id}`,
+    sql<{ active: number; codes: number; undeliverable: number }[]>`
+      SELECT count(*)::int AS active, count(*) FILTER (WHERE two_factor)::int AS codes,
+             count(*) FILTER (WHERE email::text ~* '(\.|@)(test|invalid|example)$')::int AS undeliverable
+        FROM users WHERE status = 'active'`,
+    sql<{ sent: number; waiting: number; failed: number; last_error: string | null }[]>`
+      SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, count(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS waiting,
+             count(*) FILTER (WHERE status = 'failed')::int AS failed,
+             (SELECT last_error FROM email_outbox WHERE last_error IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS last_error
+        FROM email_outbox WHERE created_at > now() - interval '7 days'`,
+  ]);
+  return {
+    settings,
+    confirmed: me?.verified ?? false,
+    people,
+    mail: {
+      mode: mailMode,
+      server: env.SMTP_HOST ? `${env.SMTP_HOST}:${env.SMTP_PORT}` : null,
+      myAddressWorks: canDeliverTo(admin.email),
+      ...outbox,
+    },
+  };
 }
 
 async function applySettings(admin: { id: string; fullName: string; role: string }, next: Partial<Settings>): Promise<ActionResult> {

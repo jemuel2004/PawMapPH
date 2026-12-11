@@ -1,7 +1,14 @@
+import { sql, type Db } from "@/config/database";
 import type { RescuerProfile, RescuerCase } from "@pawmap/shared/types";
 
 export type { RescuerProfile, RescuerCase };
-import { sql } from "@/config/database";
+
+/** Why someone can't stop being a rescuer yet: their open cases would have nobody looking after them. */
+export async function openCasesProblem(userId: string, name: string, db: Db = sql) {
+  const [{ n }] = await db<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM rescue_reports WHERE assigned_rescuer_id = ${userId} AND status IN ('assigned', 'accepted', 'in_progress')`;
+  return n ? `${name} still has ${n} open rescue case${n === 1 ? "" : "s"}. Assign ${n === 1 ? "it" : "them"} to another rescuer first.` : null;
+}
 
 
 export async function getRescuerProfile(userId: string) {

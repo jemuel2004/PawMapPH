@@ -1,15 +1,19 @@
 /**
- * Background worker: imports, duplicate scans, backups, statistics refresh and
- * species enrichment. Jobs are claimed with FOR UPDATE SKIP LOCKED, and the
- * worker wakes immediately on NOTIFY pawmap_jobs (or polls every 5 seconds).
+ * Background worker: imports, duplicate scans, backups, statistics refresh,
+ * species enrichment and outgoing email. Jobs are claimed with FOR UPDATE SKIP
+ * LOCKED, and the worker wakes immediately on NOTIFY pawmap_jobs (or polls every
+ * 5 seconds). Email is sent beside the jobs, so a long import doesn't hold it up.
  *
  *   npm run worker      (npm run dev starts it alongside Next.js)
  */
 process.env.PAWMAP_PROCESS ??= "pawmap-worker";
 
 import os from "node:os";
+import { pruneChallenges } from "@/lib/auth/challenge";
+import { pruneAttempts } from "@/lib/auth/throttle";
 import { pruneBackups, queueBackup, WORKER_HEARTBEAT_KEY } from "@/lib/backup";
 import { sql } from "@/config/database";
+import { pruneOutbox, startOutbox } from "@/lib/email/outbox";
 import { runJob, type JobRecord } from "@/lib/jobs/handlers";
 import { getSettings } from "@/lib/settings";
 import { storage } from "@/lib/storage";
@@ -17,6 +21,7 @@ import { storage } from "@/lib/storage";
 const WORKER_ID = `${os.hostname()}:${process.pid}`;
 let stopping = false;
 let wake: (() => void) | null = null;
+let stopOutbox = () => {};
 
 async function claim() {
   const [job] = await sql<JobRecord[]>`
@@ -34,7 +39,9 @@ async function claim() {
 
 async function maintenance() {
   await sql`DELETE FROM sessions WHERE expires_at < now()`;
-  await sql`DELETE FROM login_attempts WHERE created_at < now() - interval '7 days'`;
+  await pruneAttempts();
+  await pruneChallenges();
+  await pruneOutbox();
   const orphans = await sql<{ id: string; storage_key: string }[]>`
     SELECT id, storage_key FROM attachments WHERE entity_id IS NULL AND created_at < now() - interval '1 day'`;
   for (const o of orphans) {
@@ -103,6 +110,7 @@ async function main() {
   if (interrupted.count) console.log(`[worker] marked ${interrupted.count} interrupted job(s) as failed`);
 
   await sql.listen("pawmap_jobs", () => wake?.());
+  stopOutbox = await startOutbox();
   console.log(`[worker] ready (${WORKER_ID})`);
 
   let lastMaintenance = 0;
@@ -137,6 +145,7 @@ async function main() {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     stopping = true;
+    stopOutbox();
     wake?.();
     await sql.end({ timeout: 5 }).catch(() => {});
     process.exit(0);

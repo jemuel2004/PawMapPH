@@ -17,16 +17,18 @@ export function allow(...roles: Role[]) {
   };
 }
 
-/** Route guard: the signed-in user's role must hold this permission. */
-export function permit(permission: Permission) {
+/** Route guard: the signed-in user must hold this permission (or any one of several). */
+export function permit(...anyOf: Permission[]) {
   return async (_req: Request, _res: Response, next: NextFunction) => {
-    await requirePermission(permission);
+    await requirePermission(...anyOf);
     next();
   };
 }
 
-/** Route guard: a shelter manager linked to a shelter. */
-export async function shelterManager(_req: Request, _res: Response, next: NextFunction) {
-  await requireShelterManager();
-  next();
+/** Route guard: a shelter manager linked to a shelter, holding this permission when one is given. */
+export function shelterManager(...anyOf: Permission[]) {
+  return async (_req: Request, _res: Response, next: NextFunction) => {
+    await requireShelterManager(...anyOf);
+    next();
+  };
 }

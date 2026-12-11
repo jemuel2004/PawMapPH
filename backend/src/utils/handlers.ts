@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { z } from "zod";
-import type { ActionResult } from "@pawmap/shared/action";
+import { Refusal, type ActionResult } from "@pawmap/shared/action";
 import { badRequest } from "@/utils/http-error";
 
 /**
@@ -11,8 +11,12 @@ import { badRequest } from "@/utils/http-error";
  */
 export function action<T>(fn: (req: Request, res: Response) => Promise<ActionResult<T>>) {
   return async (req: Request, res: Response) => {
-    const result = await fn(req, res);
-    res.status(result.ok ? 200 : result.fieldErrors ? 422 : 400).json(result);
+    const result = await fn(req, res).catch((err): ActionResult<T> => {
+      if (err instanceof Refusal) return err.result;
+      throw err;
+    });
+    if (!result.ok && result.retryAfter) res.setHeader("Retry-After", String(result.retryAfter));
+    res.status(result.ok ? 200 : result.retryAfter ? 429 : result.code === "conflict" ? 409 : result.fieldErrors ? 422 : 400).json(result);
   };
 }
 

@@ -9,6 +9,16 @@ export async function loginAction(fd: FormData) {
 export async function registerAction(fd: FormData) {
   return act("POST", "/api/auth/register", fd);
 }
+export async function verifyCodeAction(fd: FormData) {
+  return act("POST", "/api/auth/verify", fd);
+}
+export async function resendCodeAction() {
+  return act<{ resendIn: number }>("POST", "/api/auth/resend");
+}
+export async function cancelSignInAction() {
+  await act("POST", "/api/auth/cancel");
+  redirect("/login");
+}
 export async function logoutAction() {
   await act("POST", "/api/auth/logout");
   redirect("/");

@@ -5,6 +5,12 @@ import { act } from "@/services/actions";
 export async function saveSystemSettings(fd: FormData) {
   return act("PUT", "/api/admin/settings", fd);
 }
+export async function saveSecuritySettings(fd: FormData) {
+  return act("PUT", "/api/admin/settings/security", fd);
+}
+export async function sendTestEmail() {
+  return act("POST", "/api/admin/settings/security/test-email");
+}
 export async function saveBackupSettings(fd: FormData) {
   return act("PUT", "/api/admin/settings/backups", fd);
 }

@@ -1,33 +1,287 @@
 import type { Role } from "./constants";
 
 /**
- * Role-based access control matrix. Each permission lists the roles that hold
- * it; checks happen on the server in pages, actions and route handlers.
+ * What people may do, written as `module.action`. Which permissions a role holds is stored in
+ * the database (access_roles) and changed under Users > Roles and permissions, with no code
+ * change. This file says which permissions exist, what each one means and which kinds of
+ * account can hold it. The API checks them on every request; the website uses the same list
+ * to show only the menus, pages and buttons someone can use.
  */
-export const PERMISSIONS = {
-  "map.view": { label: "View the public map and directories", roles: ["admin", "client", "rescuer", "shelter_manager"] },
-  "map.precise_locations": { label: "See exact rescue locations", roles: ["admin", "rescuer"] },
-  "records.sensitive_coordinates": { label: "See exact coordinates of sensitive species", roles: ["admin"] },
-  "rescue.report": { label: "Submit rescue reports", roles: ["admin", "client", "rescuer", "shelter_manager"] },
-  "rescue.review": { label: "Review, approve and assign rescue reports", roles: ["admin"] },
-  "rescue.respond": { label: "Update assigned rescue cases", roles: ["rescuer"] },
-  "lostfound.post": { label: "Post lost and found reports", roles: ["admin", "client", "rescuer", "shelter_manager"] },
-  "lostfound.moderate": { label: "Moderate lost and found reports", roles: ["admin"] },
-  "adoption.apply": { label: "Apply to adopt", roles: ["client"] },
-  "shelter.manage": { label: "Manage own shelter, animals and listings", roles: ["shelter_manager"] },
-  "adoption.monitor": { label: "Monitor all adoption listings and applications", roles: ["admin"] },
-  "directory.manage": { label: "Manage shelters and veterinary services", roles: ["admin"] },
-  "records.manage": { label: "Manage animal records and species", roles: ["admin"] },
-  "datasets.manage": { label: "Import, validate and export datasets", roles: ["admin"] },
-  "users.manage": { label: "Manage accounts and roles", roles: ["admin"] },
-  "reports.export": { label: "Export data and print reports", roles: ["admin", "shelter_manager"] },
-  "audit.view": { label: "View audit logs", roles: ["admin"] },
-  "settings.manage": { label: "Change system settings", roles: ["admin"] },
-} as const satisfies Record<string, { label: string; roles: Role[] }>;
+export const PERMISSION_ACTIONS = {
+  view: "View",
+  create: "Create",
+  edit: "Edit",
+  delete: "Delete",
+  approve: "Approve",
+  manage: "Manage",
+  export: "Export",
+} as const;
+export type PermissionAction = keyof typeof PERMISSION_ACTIONS;
 
-export type Permission = keyof typeof PERMISSIONS;
+type ModuleDefinition = {
+  label: string;
+  /** Kinds of account that can hold these permissions. Administrators always hold all of theirs. */
+  roles: readonly Role[];
+  actions: Partial<Record<PermissionAction, string>>;
+};
 
-export function can(role: Role | null | undefined, permission: Permission) {
-  if (!role) return false;
-  return (PERMISSIONS[permission].roles as readonly Role[]).includes(role);
+const ADMINISTRATION = ["admin", "staff"] as const;
+const EVERYONE = ["admin", "staff", "client", "rescuer", "shelter_manager"] as const;
+
+export const PERMISSION_MODULES = {
+  // --- Administration area -------------------------------------------------
+  rescues: {
+    label: "Rescue reports",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See every rescue report, with exact locations, photos and contact details",
+      edit: "Change a report's status and add notes to it",
+      approve: "Approve or reject reports, assign rescuers and settle duplicates",
+      export: "Download rescue reports",
+    },
+  },
+  lostfound: {
+    label: "Lost and found",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See every post, including hidden ones",
+      approve: "Hide, restore and close posts",
+    },
+  },
+  adoptions: {
+    label: "Adoptions",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See the adoption listings and applications of every shelter",
+      approve: "Take listings down and put them back",
+      export: "Download adoptions",
+    },
+  },
+  feedback: {
+    label: "Feedback",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "Read corrections, suggestions and problem reports",
+      edit: "Answer them and change their status",
+    },
+  },
+  records: {
+    label: "Animal records",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See animal records and the map management page",
+      create: "Add records",
+      edit: "Change records and move them on the map",
+      delete: "Delete records",
+      approve: "Verify or reject records, and settle duplicates",
+      export: "Download animal records",
+    },
+  },
+  species: {
+    label: "Species",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See the species list",
+      edit: "Change names, categories, photos and sensitivity",
+      export: "Download the species list",
+    },
+  },
+  datasets: {
+    label: "Datasets",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See imports, data sources and background jobs",
+      create: "Import data files",
+      manage: "Change data sources, and cancel or repeat imports",
+    },
+  },
+  shelters: {
+    label: "Shelters",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See every shelter in the directory",
+      create: "Add shelters",
+      edit: "Change shelter details",
+      approve: "Verify or reject shelters",
+      manage: "Choose who manages a shelter",
+      export: "Download the shelter directory",
+    },
+  },
+  services: {
+    label: "Veterinary services",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See every veterinary service in the directory",
+      create: "Add services",
+      edit: "Change service details",
+      approve: "Verify or reject services",
+      export: "Download the service directory",
+    },
+  },
+  analytics: {
+    label: "Analytics",
+    roles: ADMINISTRATION,
+    actions: { view: "See analytics and print summary reports" },
+  },
+  users: {
+    label: "Users",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See accounts and their activity",
+      create: "Create client, rescuer and shelter manager accounts",
+      edit: "Change the details and role of those accounts",
+      manage: "Suspend and reactivate those accounts, and issue temporary passwords",
+      export: "Download the list of accounts",
+    },
+  },
+  notifications: {
+    label: "Notifications",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See announcements and notification types",
+      create: "Publish and change announcements",
+      delete: "Delete announcements",
+      manage: "Choose which notifications are sent and how they read",
+    },
+  },
+  settings: {
+    label: "Settings",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See general settings, categories and geography",
+      manage: "Change them",
+    },
+  },
+  backups: {
+    label: "Backups",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See the list of backups",
+      create: "Make a backup and check it",
+      delete: "Delete backups",
+    },
+  },
+  audit: {
+    label: "Audit logs",
+    roles: ADMINISTRATION,
+    actions: {
+      view: "See who did what, and when",
+      export: "Download the audit log",
+    },
+  },
+
+  // --- Rescuers --------------------------------------------------------------
+  cases: {
+    label: "Assigned rescue cases",
+    roles: ["rescuer"],
+    actions: {
+      view: "See the cases assigned to them, and their rescue history",
+      edit: "Accept, update and close those cases",
+    },
+  },
+  rescue_locations: {
+    label: "Rescue map",
+    roles: ["rescuer"],
+    actions: { view: "See the exact location of every open rescue report on the map" },
+  },
+
+  // --- Shelter managers (always their own shelter only) ----------------------
+  shelter: {
+    label: "Shelter profile",
+    roles: ["shelter_manager"],
+    actions: { edit: "Change the shelter's profile and capacity" },
+  },
+  shelter_animals: {
+    label: "Animals in care",
+    roles: ["shelter_manager"],
+    actions: {
+      view: "See the shelter's animals",
+      create: "Add animals",
+      edit: "Change animals and their status",
+      export: "Download the animal list",
+    },
+  },
+  shelter_listings: {
+    label: "Adoption listings",
+    roles: ["shelter_manager"],
+    actions: {
+      view: "See the shelter's listings",
+      create: "Add listings",
+      edit: "Change, publish and pause listings",
+    },
+  },
+  shelter_applications: {
+    label: "Adoption applications",
+    roles: ["shelter_manager"],
+    actions: {
+      view: "See applications and applicants' details",
+      approve: "Review, approve and reject applications, and keep notes",
+    },
+  },
+  shelter_adoptions: {
+    label: "Adoption history",
+    roles: ["shelter_manager"],
+    actions: {
+      view: "See completed adoptions",
+      create: "Record adoptions and follow-ups",
+      export: "Download the adoption history",
+    },
+  },
+
+  // --- Community ---------------------------------------------------------------
+  reporting: {
+    label: "Reporting animals",
+    roles: EVERYONE,
+    actions: { create: "Report an animal that needs rescue" },
+  },
+  posts: {
+    label: "Lost and found posts",
+    roles: EVERYONE,
+    actions: { create: "Post lost and found pets, and message people who posted" },
+  },
+  corrections: {
+    label: "Corrections and suggestions",
+    roles: EVERYONE,
+    actions: { create: "Send corrections, suggestions and problem reports" },
+  },
+  adopting: {
+    label: "Adopting",
+    roles: ["client"],
+    actions: { create: "Apply to adopt a pet" },
+  },
+} as const satisfies Record<string, ModuleDefinition>;
+
+type Modules = typeof PERMISSION_MODULES;
+export type PermissionModule = keyof Modules;
+export type Permission = { [M in PermissionModule]: `${M}.${keyof Modules[M]["actions"] & string}` }[PermissionModule];
+
+/** The modules as a plain list, for screens that show them. */
+export const permissionModules = (Object.entries(PERMISSION_MODULES) as [PermissionModule, ModuleDefinition][]).map(([key, m]) => ({ key, ...m }));
+
+/** Every permission an account of this kind can hold. */
+export function permissionsFor(role: Role): Permission[] {
+  return permissionModules
+    .filter((m) => m.roles.includes(role))
+    .flatMap((m) => Object.keys(m.actions).map((action) => `${m.key}.${action}` as Permission));
+}
+
+/**
+ * The permissions an account really has, from the list stored for its role. Anything its kind of
+ * account can't hold is ignored, and being allowed to change something includes seeing it.
+ * Administrators hold everything in their area.
+ */
+export function effectivePermissions(role: Role, stored: readonly string[]): Permission[] {
+  const possible = permissionsFor(role);
+  if (role === "admin") return possible;
+  const held = new Set(stored);
+  return possible.filter((p) => {
+    if (held.has(p)) return true;
+    const [module, action] = p.split(".");
+    return action === "view" && possible.some((other) => other.startsWith(`${module}.`) && held.has(other));
+  });
+}
+
+/** Whether someone holds a permission (or any one of several). */
+export function can(user: { permissions: readonly Permission[] } | null | undefined, ...anyOf: Permission[]): boolean {
+  return Boolean(user && anyOf.some((p) => user.permissions.includes(p)));
 }

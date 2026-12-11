@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth";
 import { generateTemporaryPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
+import { clearCooldowns } from "@/lib/auth/throttle";
 import { ROLE_LABELS, USER_STATUS_LABELS, type Role, type UserStatus } from "@pawmap/shared/constants";
 import { sql } from "@/config/database";
 import { notify } from "@/lib/notify";
@@ -98,12 +99,12 @@ export async function setUserStatus(userId: string, status: UserStatus, reason: 
 
 export async function resetUserPassword(userId: string): Promise<ActionResult<{ password: string }>> {
   const admin = await requireRole("admin");
-  const [u] = await sql<{ id: string; full_name: string }[]>`SELECT id, full_name FROM users WHERE id = ${userId}`;
+  const [u] = await sql<{ id: string; full_name: string; email: string }[]>`SELECT id, full_name, email::text FROM users WHERE id = ${userId}`;
   if (!u) return fail("Account not found.");
   const password = generateTemporaryPassword();
   await sql`UPDATE users SET password_hash = ${await hashPassword(password)}, must_change_password = true WHERE id = ${u.id}`;
   await revokeUserSessions(u.id);
-  await sql`DELETE FROM login_attempts WHERE email = (SELECT email FROM users WHERE id = ${u.id})`;
+  await clearCooldowns(u.email);
   await audit({ actor: admin, action: "user.password_reset", entityType: "user", entityId: u.id, summary: `Issued a temporary password to ${u.full_name}` });
   return { ok: true, message: "Temporary password created. Share it privately; it's shown only once.", data: { password } };
 }

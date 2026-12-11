@@ -180,6 +180,7 @@ Source: `backend/src/modules/account/`
 |---|---|---|---|
 | PATCH | `/api/account/profile` | Signed in | Update name, phone and notification preferences. |
 | POST | `/api/account/password` | Signed in | Change password (current password required). |
+| POST | `/api/account/email` | Administrator | Change your own sign-in email: `{ email, current }` (current password required). Other roles ask an administrator, who edits the account under Users. |
 | POST | `/api/account/photo` | Signed in | Set my profile photo (multipart field "file": a square image cropped in the browser). |
 | DELETE | `/api/account/photo` | Signed in | Removes the profile photo; the account's initials show instead. |
 | POST | `/api/account/sessions/sign-out-others` | Signed in | Sign out every other device. |

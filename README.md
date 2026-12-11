@@ -22,7 +22,7 @@ npm run setup     # local database, migrations, PSGC boundaries, demo data and G
 npm run dev       # API on :4000, worker, and the web app on http://localhost:3000
 ```
 
-`npm run dev` starts the local database automatically. It runs in the background with no window and keeps running after you stop the app or close the terminal; stop it with `npm run db:stop -w backend` (`db:start` and `db:status` work the same way). To browse it in pgAdmin or DBeaver, connect to `127.0.0.1` port `5433`, database `pawmap`, with the user and password from `DATABASE_URL` in `backend/.env.local`. Run the parts on their own with `npm run dev:api` and `npm run dev:web` (the worker: `npm run worker:dev -w backend`).
+`npm run dev` starts the local database automatically. It runs in the background with no window and keeps running after you stop the app or close the terminal; stop it with `npm run db:stop -w backend` (`db:start` and `db:status` work the same way). To browse it in pgAdmin or DBeaver, connect to `127.0.0.1` port `5433`, database `pawmap`, with the user and password from `DATABASE_URL` in `backend/.env.local`. To run the backend and frontend separately, see [Running the backend and frontend](#running-the-backend-and-frontend).
 
 With your own PostgreSQL (any OS): create a database with the `postgis`, `pg_trgm`, `citext` and `unaccent` extensions, copy `backend/.env.example` to `backend/.env.local` and `frontend/.env.example` to `frontend/.env.local`, set `DATABASE_URL`, then run `npm run db:migrate`, `npm run data:geo -w backend` and `npm run db:seed`.
 
@@ -42,6 +42,64 @@ All demo accounts use the password `PawMap#2026`. They are listed on the sign-in
 | Client | `client@pawmap.test` | Has reports, lost-and-found posts and applications |
 
 More rescuers, shelter managers and 27 client accounts (`@example.com`) exist for realistic data. One client account is suspended.
+
+### Sample data on a database with real data
+
+`npm run setup` adds the demo data only to an empty database. To fill the rescue, adoption and lost-and-found screens of a database that already has real accounts and data:
+
+```bash
+npm run db:backup -w backend                 # optional: a backup first
+npm run data:sample -w backend               # adds the sample rescuers, shelters, animals, adoptions, cases, posts and clients
+npm run data:sample -w backend -- remove     # removes all of it again
+```
+
+Everything it adds is made up. The accounts above (except `admin@pawmap.test`, which stays yours) sign in with `PawMap#2026`. The sample administrator `data@pawmap.test` gets a random password, and its actions are shown under its own name, never yours. Removal finds the sample data by its `@pawmap.test` and `@example.com` addresses and the "pawmap-demo" shelter source, and never removes an administrator other than the sample one; real accounts, wildlife records, species, vets and shelters are not touched. **Remove the sample data before the site goes online**, because its password is public.
+
+## Running the backend and frontend
+
+Run every command from the project folder (`C:\PawmapPH`), in a terminal such as the one in VS Code (**Terminal → New Terminal**). The first time, run `npm install` and `npm run setup` (see [Quick start](#quick-start-windows-project-local-database)).
+
+**Everything in one terminal**
+
+```bash
+npm run dev
+```
+
+**Backend and frontend in separate terminals.** Start the backend first, because the frontend gets all its data from it.
+
+```bash
+# Terminal 1: the backend (starts the database, then the API and the background worker)
+npm run dev:backend
+
+# Terminal 2: the frontend (the website)
+npm run dev:frontend
+```
+
+Then open http://localhost:3000 in your browser. The API answers at http://localhost:4000/api/health.
+
+| Command | What it starts | Address |
+|---|---|---|
+| `npm run dev` | Database, API, worker and website together | http://localhost:3000 |
+| `npm run dev:backend` | Database, API and worker | http://localhost:4000 |
+| `npm run dev:frontend` | The website only (needs the backend running) | http://localhost:3000 |
+| `npm run dev:api` | Database and API only, without the worker | http://localhost:4000 |
+| `npm run worker:dev -w backend` | The worker only: imports, scheduled jobs, backups, photo search | — |
+
+While these run, saved code changes reload by themselves. To stop, press **Ctrl + C** in each terminal (answer `Y` if asked). The database keeps running in the background; stop it with `npm run db:stop -w backend`, and check it with `npm run db:status -w backend`.
+
+**Production mode** (faster, no reloading): build once, then start.
+
+```bash
+npm run build    # builds the backend and the frontend
+npm start        # API, worker and website
+```
+
+**If something goes wrong**
+
+- *Port 3000 or 4000 is already in use*: an old copy is still running. Find it with `netstat -ano | findstr :3000` (or `:4000`), then stop it with `taskkill /PID <number> /T /F`.
+- *The website shows old pages or styles after an update*: stop the frontend, delete the `frontend/.next` folder, and start it again.
+- *The website loads but shows no data or a connection error*: the backend isn't running. Start it with `npm run dev:backend`.
+- *The backend can't reach the database*: run `npm run db:start -w backend`, then `npm run db:status -w backend`.
 
 ## Where things are
 

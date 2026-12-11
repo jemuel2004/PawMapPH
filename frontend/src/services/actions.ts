@@ -31,8 +31,9 @@ async function relayCookies(res: Response) {
 
 /**
  * Runs a backend action for a server action: sends the form as JSON with the
- * visitor's session, relays any cookies, refreshes the page on success and
- * returns the API's ActionResult for the form to show.
+ * visitor's session, relays any cookies, refreshes the page on success (or when
+ * someone else changed the record meanwhile) and returns the API's ActionResult
+ * for the form to show.
  */
 export async function act<T = undefined>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, input?: Input): Promise<ActionResult<T>> {
   const body = input instanceof FormData ? formToObject(input) : (input ?? {});
@@ -55,7 +56,7 @@ export async function act<T = undefined>(method: "POST" | "PUT" | "PATCH" | "DEL
   }
   if (data && typeof data === "object" && "ok" in data) {
     const result = data as ActionResult<T>;
-    if (result.ok) refresh();
+    if (result.ok || result.code === "conflict") refresh();
     return result;
   }
   const error = (data as { error?: string } | null)?.error;

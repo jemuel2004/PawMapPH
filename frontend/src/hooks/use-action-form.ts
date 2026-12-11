@@ -9,6 +9,8 @@ type Options<T> = {
   successMessage?: string;
   resetOnSuccess?: boolean;
   onSuccess?: (result: Extract<ActionResult<T>, { ok: true }>) => void;
+  /** Called with a refusal. Return true when the form shows it itself, so no toast repeats it. */
+  onFailure?: (result: Extract<ActionResult<T>, { ok: false }>) => boolean | void;
   /** Adds values that are not plain inputs (e.g. uploaded photo ids). */
   extend?: (fd: FormData) => void;
   /** Go to the result's redirect without a history entry for this page (e.g. after signing in). */
@@ -64,8 +66,13 @@ export function useActionForm<T = undefined>(
         } else {
           const fieldErrors = result.fieldErrors ?? {};
           setErrors(fieldErrors);
-          toast.error(result.message);
-          lastError.current = result.message;
+          // One message at a time: the newest refusal replaces the one before it.
+          if (lastError.current && lastError.current !== result.message) toast.dismiss(`err:${lastError.current}`);
+          lastError.current = null;
+          if (options.onFailure?.(result) !== true) {
+            toast.error(result.message);
+            lastError.current = result.message;
+          }
           const first = Object.keys(fieldErrors)[0];
           if (first) {
             const el = form.querySelector<HTMLElement>(`[name="${first}"], [name="${first}[]"], [data-field="${first}"]`);
@@ -78,13 +85,16 @@ export function useActionForm<T = undefined>(
     [action, options, pending, router],
   );
 
-  /** Props to spread on an input so it shows its error and clears it on edit. */
+  /**
+   * Props to spread on an input so it shows its error and clears it on edit. `id` (default: the
+   * name) must match the Field's htmlFor; pass one when two forms on a page share a field name.
+   */
   const field = useCallback(
-    (name: string) => ({
+    (name: string, id: string = name) => ({
       name,
-      id: name,
+      id,
       "aria-invalid": errors[name] ? true : undefined,
-      "aria-describedby": errors[name] ? `${name}-error` : undefined,
+      "aria-describedby": errors[name] ? `${id}-error` : undefined,
       onInput: () => {
         if (errors[name]) setErrors(({ [name]: _removed, ...rest }) => rest);
       },

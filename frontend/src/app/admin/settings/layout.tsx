@@ -12,6 +12,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
         <SubNav
           items={[
             { href: "/admin/settings", label: "General", exact: true },
+            { href: "/admin/settings/security", label: "Security" },
             { href: "/admin/settings/categories", label: "Animal categories" },
             { href: "/admin/settings/geography", label: "Geographic areas" },
             { href: "/admin/settings/backups", label: "Backup and recovery" },

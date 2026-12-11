@@ -16,6 +16,8 @@ export const settingsController = {
   },
   removeLogo: action(() => service.removeLogo()),
   saveSystem: action((req) => service.saveSystemSettings(body(req))),
+  saveSecurity: action((req) => service.saveSecuritySettings(body(req))),
+  sendTestEmail: action(() => service.sendTestEmail()),
   saveBackupSchedule: action((req) => service.saveBackupSettings(body(req))),
   saveCategory: action((req) => service.saveCategory(body(req))),
   deleteCategory: action((req) => service.deleteCategory(intParam(req))),
@@ -34,6 +36,7 @@ export const settingsController = {
     await pipeline(fs.createReadStream(file.path), res).catch((err) => console.error("[backups] download failed:", err));
   },
   adminGeneral: query(async () => service.adminGeneral()),
+  adminSecurity: query(() => service.adminSecurity()),
   adminCategories: query(async () => service.adminCategories()),
   adminBackups: query(async () => service.adminBackups()),
   geography: query((req) => service.geography(queryRecord(req))),

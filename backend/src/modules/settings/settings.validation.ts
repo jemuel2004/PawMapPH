@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { checkbox, email, intField, optionalText, requiredText } from "@pawmap/shared/validation";
+import { TWO_FACTOR_POLICIES } from "@pawmap/shared/settings";
+import { checkbox, email, enumOf, intField, optionalText, requiredText } from "@pawmap/shared/validation";
 
 export const systemSettingsSchema = z.object({
   siteName: requiredText("Site name", 60, 2),
@@ -15,6 +16,13 @@ export const systemSettingsSchema = z.object({
   rescueRadius: intField("Distance", 10, 10000),
   rescueHours: intField("Hours", 1, 720),
   importMaxMb: intField("File size", 1, 2000),
+});
+
+export const securitySchema = z.object({
+  maxAttempts: intField("Tries", 3, 10),
+  cooldownMinutes: intField("Pause", 5, 15),
+  twoFactor: enumOf(TWO_FACTOR_POLICIES, "who needs a code"),
+  loginAlerts: checkbox,
 });
 
 export const backupSchema = z.object({ daily: checkbox, keep: intField("Backups kept", 1, 365) });

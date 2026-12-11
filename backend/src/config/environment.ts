@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-/** API server settings from the environment, checked once at startup. */
+/** Docker Compose passes unset variables as empty text; treat those as not set. */
+const unset = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+
+/** API and worker settings from the environment, checked once at startup. */
 const schema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   HOST: z.string().default("0.0.0.0"),
@@ -12,6 +15,17 @@ const schema = z.object({
   CORS_ORIGINS: z.string().optional(),
   /** Which proxies to trust for X-Forwarded-For (Express "trust proxy" value). */
   TRUST_PROXY: z.string().default("loopback, linklocal, uniquelocal"),
+  /** Mail server for sign-in codes and alerts. Without one, development saves messages as files and production sends none. */
+  SMTP_HOST: z.preprocess(unset, z.string().optional()),
+  SMTP_PORT: z.preprocess(unset, z.coerce.number().int().positive().default(587)),
+  /** "true" encrypts from the first byte (port 465, the default there). Other ports switch to TLS after connecting. */
+  SMTP_SECURE: z.preprocess(unset, z.enum(["true", "false"]).optional()),
+  SMTP_USER: z.preprocess(unset, z.string().optional()),
+  SMTP_PASS: z.preprocess(unset, z.string().optional()),
+  /** Sender, e.g. "PawMap PH <no-reply@pawmap.example.ph>". */
+  MAIL_FROM: z.preprocess(unset, z.string().optional()),
+  /** Proxy whose visitor-location headers can be trusted. Sign-in alerts leave the place out without one. */
+  LOCATION_HEADERS: z.preprocess(unset, z.enum(["cloudflare", "vercel"]).optional()),
 });
 
 export const env = schema.parse(process.env);

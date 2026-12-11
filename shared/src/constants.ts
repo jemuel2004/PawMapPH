@@ -11,6 +11,7 @@ function options<T extends string>(map: Record<T, string>): Option<T>[] {
 
 export const ROLE_LABELS = {
   admin: "Administrator",
+  staff: "Staff",
   client: "Client",
   rescuer: "Rescuer",
   shelter_manager: "Shelter manager",
@@ -28,6 +29,7 @@ export type UserStatus = keyof typeof USER_STATUS_LABELS;
 /** Where each role lands after signing in. */
 export const ROLE_HOME: Record<Role, string> = {
   admin: "/admin",
+  staff: "/admin",
   client: "/account",
   rescuer: "/rescuer",
   shelter_manager: "/shelter",
@@ -384,7 +386,7 @@ export const ANNOUNCEMENT_AUDIENCE_LABELS = {
   client: "Clients",
   rescuer: "Rescuers",
   shelter_manager: "Shelter managers",
-  admin: "Administrators",
+  admin: "Administrators and staff",
 } as const;
 export type AnnouncementAudience = keyof typeof ANNOUNCEMENT_AUDIENCE_LABELS;
 

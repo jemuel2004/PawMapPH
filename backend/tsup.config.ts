@@ -11,6 +11,7 @@ export default defineConfig({
     "backup-cli": "src/database/backup-cli.ts",
     "backup-drill": "src/database/backup-drill.ts",
     reset: "src/database/reset.ts",
+    "auth-recover": "src/database/auth-recover.ts",
     "load-geography": "src/database/loaders/load-geography.ts",
     "fetch-gbif": "src/database/loaders/fetch-gbif.ts",
     "fetch-osm": "src/database/loaders/fetch-osm.ts",

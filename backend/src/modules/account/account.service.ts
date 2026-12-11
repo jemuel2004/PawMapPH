@@ -1,13 +1,20 @@
 import { z } from "zod";
 import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import type { CodeChallenge } from "@pawmap/shared/types";
 import { audit } from "@/lib/audit";
 import { requireUser, type SessionUser } from "@/lib/auth";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { checkCode, codeProblem, currentChallenge, openChallenge, resendCode } from "@/lib/auth/challenge";
+import { confirmPassword } from "@/lib/auth/confirm-password";
+import { hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
+import { mailMode } from "@/lib/email/mailer";
+import { queueEmailChanged } from "@/lib/email/outbox";
+import { getSettings } from "@/lib/settings";
 import { sql } from "@/config/database";
-import { optionalPhone, password, requiredText } from "@pawmap/shared/validation";
+import { email, optionalPhone, password, requiredText } from "@pawmap/shared/validation";
 import { getReportPhotos, getRescueDetail, getRescueTimeline } from "@/database/queries/rescues";
 import { notFound } from "@/utils/http-error";
+import { needsCode } from "../auth/auth.service";
 import { deleteAttachment, saveSquareImage } from "../files/files.service";
 
 /** Sets the account's profile photo (cropped to a circle in the browser). */
@@ -62,14 +69,109 @@ export async function changePassword(input: Record<string, unknown>): Promise<Ac
     input,
   );
   if (!parsed.success) return parsed.result;
-  const [row] = await sql<{ password_hash: string }[]>`SELECT password_hash FROM users WHERE id = ${user.id}`;
-  if (!row || !(await verifyPassword(parsed.data.current, row.password_hash))) {
-    return fail("Your current password is incorrect.", { current: "Incorrect password" });
-  }
+  const refused = await confirmPassword(user, parsed.data.current);
+  if (refused) return refused;
   await sql`UPDATE users SET password_hash = ${await hashPassword(parsed.data.password)}, must_change_password = false WHERE id = ${user.id}`;
   await revokeUserSessions(user.id, true);
   await audit({ actor: user, action: "account.password_changed", entityType: "user", entityId: user.id, summary: "Changed password and signed out other devices" });
   return { ok: true, message: "Password changed. Other devices were signed out." };
+}
+
+const emailTaken = () => fail("Another account already uses that email.", { email: "Already in use" });
+
+/** Writes a new sign-in email, notes it and tells the previous address. */
+async function applyEmail(user: SessionUser, next: string, confirmed: boolean): Promise<ActionResult<{ challenge: null }>> {
+  let previous: string;
+  try {
+    const [row] = await sql<{ previous: string }[]>`
+      UPDATE users u SET email = ${next}, email_verified_at = ${confirmed ? sql`now()` : null}
+        FROM (SELECT id, email::text AS previous FROM users WHERE id = ${user.id} FOR UPDATE) old
+       WHERE u.id = old.id RETURNING old.previous`;
+    previous = row.previous;
+  } catch (err) {
+    // Another account took the address between the check and the update.
+    if ((err as { code?: string }).code === "23505") return emailTaken();
+    return unexpected(err, "changeEmail");
+  }
+  await audit({ actor: user, action: "account.email_changed", entityType: "user", entityId: user.id, summary: "Changed sign-in email", details: { from: previous, to: next } });
+  await queueEmailChanged(user, previous, next).catch((err) => console.error("[account] could not queue the email-change notice:", err));
+  return { ok: true, message: `Email changed. Sign in with ${next} from now on.`, data: { challenge: null } };
+}
+
+/**
+ * Changes the sign-in email of the signed-in administrator, confirmed with the current password.
+ * Other accounts ask an administrator, who changes it on the account's page under Users.
+ * Where this site can send email, the new address is confirmed with a code before it takes over.
+ */
+export async function changeEmail(input: Record<string, unknown>): Promise<ActionResult<{ challenge: CodeChallenge | null }>> {
+  const user = await requireUser();
+  if (user.role !== "admin") return fail("Ask an administrator to change your email.");
+  const parsed = parseInput(z.object({ email, current: z.string().min(1, "Enter your current password") }), input);
+  if (!parsed.success) return parsed.result;
+  const d = parsed.data;
+  const refused = await confirmPassword(user, d.current);
+  if (refused) return refused;
+  if (user.email.toLowerCase() === d.email) return fail("That is already your email.", { email: "This is your current email" });
+  const [clash] = await sql`SELECT 1 FROM users WHERE email = ${d.email} AND id <> ${user.id}`;
+  if (clash) return emailTaken();
+
+  // An address nobody can open would lock out an account that signs in with codes.
+  const [row] = await sql<{ two_factor: boolean }[]>`SELECT two_factor FROM users WHERE id = ${user.id}`;
+  if (mailMode === "smtp" || (await needsCode({ role: user.role, two_factor: row.two_factor }))) {
+    const sent = await openChallenge(user, { purpose: "email_change", email: d.email });
+    return sent.ok ? { ok: true, message: sent.message, data: { challenge: sent.data ?? null } } : sent;
+  }
+  return applyEmail(user, d.email, false);
+}
+
+/** Finishes an email change with the code sent to the new address. */
+export async function confirmEmail(input: Record<string, unknown>): Promise<ActionResult<{ challenge: null }>> {
+  const user = await requireUser();
+  const checked = await checkCode("email_change", input.code);
+  if (!checked.ok) return checked.result;
+  if (checked.challenge.userId !== user.id) return fail("This step has expired. Please start again.", undefined, { code: "start_again" });
+  return applyEmail(user, checked.challenge.email, true);
+}
+
+// --- Sign-in codes -------------------------------------------------------------
+
+/** Sends a code to the account's address; entering it turns sign-in codes on. */
+export async function startTwoFactor(): Promise<ActionResult<CodeChallenge>> {
+  const user = await requireUser();
+  return openChallenge(user, { purpose: "two_factor", email: user.email });
+}
+
+/** Turns sign-in codes on, now that the person has shown they can open the address. */
+export async function confirmTwoFactor(input: Record<string, unknown>): Promise<ActionResult> {
+  const user = await requireUser();
+  const checked = await checkCode("two_factor", input.code);
+  if (!checked.ok) return checked.result;
+  const updated = await sql`
+    UPDATE users SET two_factor = true, email_verified_at = now() WHERE id = ${user.id} AND id = ${checked.challenge.userId} AND email = ${checked.challenge.email}`;
+  if (!updated.count) return fail("Your email changed since this code was sent. Please start again.", undefined, { code: "start_again" });
+  await audit({ actor: user, action: "account.two_factor_on", entityType: "user", entityId: user.id, summary: "Turned on sign-in codes by email" });
+  return { ok: true, message: "Sign-in codes are on. We'll email you a code each time you sign in." };
+}
+
+/** Turns sign-in codes off, confirmed with the current password. */
+export async function turnOffTwoFactor(input: Record<string, unknown>): Promise<ActionResult> {
+  const user = await requireUser();
+  const refused = await confirmPassword(user, input.current);
+  if (refused) return refused;
+  await sql`UPDATE users SET two_factor = false WHERE id = ${user.id}`;
+  await audit({ actor: user, action: "account.two_factor_off", entityType: "user", entityId: user.id, summary: "Turned off sign-in codes by email" });
+  return {
+    ok: true,
+    message: (await needsCode({ role: user.role, two_factor: false }))
+      ? "Turned off, but this site still requires codes for your account."
+      : "Sign-in codes are off. Your password alone signs you in.",
+  };
+}
+
+/** Another code for the step in progress on the profile page. */
+export async function resendAccountCode(input: Record<string, unknown>): Promise<ActionResult<{ resendIn: number }>> {
+  await requireUser();
+  return resendCode(input.purpose === "email_change" ? "email_change" : "two_factor");
 }
 
 export async function signOutOtherDevices(): Promise<ActionResult> {
@@ -143,12 +245,25 @@ export async function lostFound(user: SessionUser) {
 
 /** Data for /(site)/account/profile. */
 export async function profile(user: SessionUser) {
-  const [details] = await sql<{ notify_email: boolean; created_at: Date; last_login_at: Date | null }[]>`
-    SELECT notify_email, created_at, last_login_at FROM users WHERE id = ${user.id}`;
+  const [details] = await sql<{ notify_email: boolean; created_at: Date; last_login_at: Date | null; two_factor: boolean }[]>`
+    SELECT notify_email, created_at, last_login_at, two_factor FROM users WHERE id = ${user.id}`;
   const sessions = await sql<{ id: string; created_at: Date; last_seen_at: Date; user_agent: string | null; ip: string | null }[]>`
     SELECT id, created_at, last_seen_at, user_agent, host(ip) AS ip FROM sessions
      WHERE user_id = ${user.id} AND expires_at > now() ORDER BY last_seen_at DESC`;
-  return { details, sessions };
+  const policy = (await getSettings())["security.two_factor"];
+  return {
+    details,
+    sessions,
+    security: {
+      codesOn: details.two_factor,
+      codesRequired: policy === "everyone" || (policy === "staff" && user.role === "admin"),
+      /** Why codes can't be turned on right now, or null. */
+      codesProblem: codeProblem(user.email),
+      emailsWork: mailMode !== "off",
+      /** A code this browser still has to enter, so a reload doesn't lose the step. */
+      pending: (await currentChallenge("two_factor")) ?? (await currentChallenge("email_change")),
+    },
+  };
 }
 
 /** Data for /(site)/account/reports. */

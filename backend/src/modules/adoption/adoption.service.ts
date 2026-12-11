@@ -1,42 +1,54 @@
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { conflict, fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { audit } from "@/lib/audit";
-import { requireRole, type SessionUser } from "@/lib/auth";
+import { requirePermission, requireUser, type SessionUser } from "@/lib/auth";
 import { APPLICATION_STATUS_LABELS, LISTING_STATUS_LABELS, type ApplicationStatus, AGE_GROUP_LABELS, PET_TYPES, SEX_LABELS, SIZE_LABELS } from "@pawmap/shared/constants";
-import { sql } from "@/config/database";
+import { sql, type Tx } from "@/config/database";
 import { getListing } from "@/database/queries/adoption";
 import { notFound } from "@/utils/http-error";
 import { notify, shelterManagerIds } from "@/lib/notify";
+import { releaseReservation } from "@/lib/shelter-write";
 import { applicationSchema } from "./adoption.validation";
 import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { uuid } from "@pawmap/shared/validation";
 import type { ListingCard as Listing } from "@pawmap/shared/types";
 
+/** A listing and its animal, held until the transaction ends (the animal first, as in the shelter's own tools). */
+async function holdListing(tx: Tx, id: number) {
+  await tx`SELECT 1 FROM shelter_animals WHERE id = (SELECT animal_id FROM adoption_listings WHERE id = ${id}) FOR UPDATE`;
+  const [listing] = await tx<{ id: number; animal_id: number; shelter_id: string; status: string; animal_name: string; animal_status: string }[]>`
+    SELECT l.id, l.animal_id, l.shelter_id, l.status, a.name AS animal_name, a.status AS animal_status
+      FROM adoption_listings l JOIN shelter_animals a ON a.id = l.animal_id WHERE l.id = ${id}`;
+  return listing ?? null;
+}
+
 export async function submitApplication(input: Record<string, unknown>): Promise<ActionResult> {
-  const user = await requireRole("client");
+  const user = await requirePermission("adopting.create");
   const parsed = parseInput(applicationSchema, input);
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   try {
-    const [listing] = await sql<{ id: number; animal_id: number; shelter_id: string; status: string; animal_name: string; animal_status: string }[]>`
-      SELECT l.id, l.animal_id, l.shelter_id, l.status, a.name AS animal_name, a.status AS animal_status
-        FROM adoption_listings l JOIN shelter_animals a ON a.id = l.animal_id WHERE l.id = ${d.listingId}`;
-    if (!listing || listing.status !== "published" || !["available", "reserved"].includes(listing.animal_status)) {
-      return fail("This animal is no longer accepting applications.");
-    }
-    const [existing] = await sql`
-      SELECT 1 FROM adoption_applications WHERE listing_id = ${listing.id} AND applicant_id = ${user.id}
-         AND status NOT IN ('withdrawn', 'rejected')`;
-    if (existing) return fail("You already have an application for this animal. You can follow it in your account.");
+    const { app, listing } = await sql.begin(async (tx) => {
+      const listing = await holdListing(tx, d.listingId);
+      if (!listing || listing.status !== "published" || !["available", "reserved"].includes(listing.animal_status)) {
+        throw conflict("This animal is no longer accepting applications.");
+      }
+      const [existing] = await tx`
+        SELECT 1 FROM adoption_applications WHERE listing_id = ${listing.id} AND applicant_id = ${user.id}
+           AND status NOT IN ('withdrawn', 'rejected')`;
+      if (existing) throw conflict("You already have an application for this animal. You can follow it in your account.");
 
-    const [app] = await sql<{ id: number; reference_code: string }[]>`
-      INSERT INTO adoption_applications (listing_id, animal_id, shelter_id, applicant_id, phone, address, city_code, home_type,
-        home_ownership, has_yard, household_size, has_children, other_pets, pet_experience, hours_alone, reason)
-      VALUES (${listing.id}, ${listing.animal_id}, ${listing.shelter_id}, ${user.id}, ${d.phone}, ${d.address}, ${d.cityCode},
-        ${d.homeType}, ${d.homeOwnership}, ${d.hasYard}, ${d.householdSize}, ${d.hasChildren}, ${d.otherPets},
-        ${d.petExperience}, ${d.hoursAlone}, ${d.reason})
-      RETURNING id, reference_code`;
-    await notify("adoption.application_received", await shelterManagerIds(listing.shelter_id), {
-      animal: listing.animal_name, applicant: user.fullName, ref: app.reference_code,
-    }, `/shelter/applications/${app.id}`);
+      const [app] = await tx<{ id: number; reference_code: string }[]>`
+        INSERT INTO adoption_applications (listing_id, animal_id, shelter_id, applicant_id, phone, address, city_code, home_type,
+          home_ownership, has_yard, household_size, has_children, other_pets, pet_experience, hours_alone, reason)
+        VALUES (${listing.id}, ${listing.animal_id}, ${listing.shelter_id}, ${user.id}, ${d.phone}, ${d.address}, ${d.cityCode},
+          ${d.homeType}, ${d.homeOwnership}, ${d.hasYard}, ${d.householdSize}, ${d.hasChildren}, ${d.otherPets},
+          ${d.petExperience}, ${d.hoursAlone}, ${d.reason})
+        RETURNING id, reference_code`;
+      await notify("adoption.application_received", await shelterManagerIds(listing.shelter_id, "shelter_applications.view", tx), {
+        animal: listing.animal_name, applicant: user.fullName, ref: app.reference_code,
+      }, `/shelter/applications/${app.id}`, tx);
+      return { app, listing };
+    });
     await audit({ actor: user, action: "adoption.applied", entityType: "adoption_application", entityId: app.id, summary: `Applied to adopt ${listing.animal_name} (${app.reference_code})` });
     return {
       ok: true,
@@ -48,45 +60,51 @@ export async function submitApplication(input: Record<string, unknown>): Promise
   }
 }
 
-/** Admin moderation of a shelter's listing (e.g. a policy problem). */
+/** Moderation of a shelter's listing (e.g. a policy problem). */
 export async function adminSetListingStatus(id: number, status: "published" | "paused" | "closed", reason: string): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const moderator = await requirePermission("adoptions.approve");
   if (status !== "published" && !reason.trim()) return fail("Give the shelter a reason.");
-  const [l] = await sql<{ id: number; shelter_id: string; animal_name: string }[]>`
-    UPDATE adoption_listings l SET status = ${status},
-           closed_at = CASE WHEN ${status} = 'closed' THEN now() ELSE closed_at END,
-           published_at = CASE WHEN ${status} = 'published' THEN coalesce(published_at, now()) ELSE published_at END
-      FROM shelter_animals a
-     WHERE l.id = ${id} AND a.id = l.animal_id
-    RETURNING l.id, l.shelter_id, a.name AS animal_name`;
-  if (!l) return fail("Listing not found.");
-  await notify("shelter.verification", await shelterManagerIds(l.shelter_id), {
-    shelter: `The listing for ${l.animal_name}`, status: status === "published" ? "published again" : status, note: reason.trim(),
-  }, "/shelter/listings");
-  await audit({ actor: admin, action: `listing.${status}`, entityType: "adoption_listing", entityId: l.id, summary: `Set the listing for ${l.animal_name} to ${status}`, details: { reason } });
+  const l = await sql.begin(async (tx) => {
+    const l = await holdListing(tx, id);
+    if (!l) throw refuse("Listing not found.");
+    if (l.status === status) throw conflict(`The listing for ${l.animal_name} is already ${status}.`);
+    if (status === "published" && !["in_care", "available", "reserved"].includes(l.animal_status)) {
+      throw conflict(`${l.animal_name} is no longer in the shelter's care, so the listing can't be published.`);
+    }
+    await tx`
+      UPDATE adoption_listings SET status = ${status},
+             closed_at = CASE WHEN ${status} = 'closed' THEN now() WHEN ${status} = 'published' THEN NULL ELSE closed_at END,
+             published_at = CASE WHEN ${status} = 'published' THEN coalesce(published_at, now()) ELSE published_at END
+       WHERE id = ${l.id}`;
+    if (status === "published" && l.animal_status === "in_care") await tx`UPDATE shelter_animals SET status = 'available' WHERE id = ${l.animal_id}`;
+    await notify("shelter.verification", await shelterManagerIds(l.shelter_id, null, tx), {
+      shelter: `The listing for ${l.animal_name}`, status: status === "published" ? "published again" : status, note: reason.trim(),
+    }, "/shelter/listings", tx);
+    return l;
+  });
+  await audit({ actor: moderator, action: `listing.${status}`, entityType: "adoption_listing", entityId: l.id, summary: `Set the listing for ${l.animal_name} to ${status}`, details: { reason } });
   return { ok: true, message: `Listing for ${l.animal_name} is now ${status}.` };
 }
 
 export async function withdrawApplication(id: number): Promise<ActionResult> {
-  const user = await requireRole("client");
-  const [app] = await sql<{ id: number; status: ApplicationStatus; shelter_id: string; reference_code: string; animal_name: string }[]>`
-    SELECT a.id, a.status, a.shelter_id, a.reference_code, sa.name AS animal_name
-      FROM adoption_applications a JOIN shelter_animals sa ON sa.id = a.animal_id
-     WHERE a.id = ${id} AND a.applicant_id = ${user.id}`;
-  if (!app) return fail("Application not found.");
-  if (!["submitted", "under_review", "interview", "approved"].includes(app.status)) {
-    return fail(`This application is already ${APPLICATION_STATUS_LABELS[app.status].toLowerCase()}.`);
-  }
-  await sql`UPDATE adoption_applications SET status = 'withdrawn', decided_at = now() WHERE id = ${app.id}`;
-  if (app.status === "approved") {
-    // Free the reservation so others can apply.
-    await sql`
-      UPDATE shelter_animals SET status = 'available'
-       WHERE id = (SELECT animal_id FROM adoption_applications WHERE id = ${app.id}) AND status = 'reserved'`;
-  }
-  await notify("adoption.application_status", await shelterManagerIds(app.shelter_id), {
-    animal: app.animal_name, status: "withdrawn by the applicant", note: app.reference_code,
-  }, `/shelter/applications/${app.id}`);
+  const user = await requireUser();
+  const app = await sql.begin(async (tx) => {
+    const [ref] = await tx<{ animal_id: number }[]>`SELECT animal_id FROM adoption_applications WHERE id = ${id} AND applicant_id = ${user.id}`;
+    if (!ref) throw refuse("Application not found.");
+    await tx`SELECT 1 FROM shelter_animals WHERE id = ${ref.animal_id} FOR UPDATE`;
+    const [app] = await tx<{ id: number; status: ApplicationStatus; animal_id: number; shelter_id: string; reference_code: string; animal_name: string }[]>`
+      SELECT a.id, a.status, a.animal_id, a.shelter_id, a.reference_code, sa.name AS animal_name
+        FROM adoption_applications a JOIN shelter_animals sa ON sa.id = a.animal_id WHERE a.id = ${id}`;
+    if (!["submitted", "under_review", "interview", "approved"].includes(app.status)) {
+      throw conflict(`This application is already ${APPLICATION_STATUS_LABELS[app.status].toLowerCase()}.`);
+    }
+    await tx`UPDATE adoption_applications SET status = 'withdrawn', decided_at = now() WHERE id = ${app.id}`;
+    if (app.status === "approved") await releaseReservation(tx, app.animal_id);
+    await notify("adoption.application_status", await shelterManagerIds(app.shelter_id, "shelter_applications.view", tx), {
+      animal: app.animal_name, status: "withdrawn by the applicant", note: app.reference_code,
+    }, `/shelter/applications/${app.id}`, tx);
+    return app;
+  });
   await audit({ actor: user, action: "adoption.withdrawn", entityType: "adoption_application", entityId: app.id, summary: `Withdrew application ${app.reference_code}` });
   return { ok: true, message: "Application withdrawn." };
 }
@@ -153,7 +171,7 @@ export async function listings(sp: Record<string, string | undefined>) {
 export async function adminOverview(sp: Record<string, string | undefined>) {
   const p = readListParams(sp, { sorts: ["created"] as const, defaultSort: "created" });
   const tab = p.get("tab") === "applications" ? "applications" : "listings";
-  const shelter = p.get("shelter");
+  const shelter = uuid.safeParse(p.get("shelter")).data ?? null;
   const status = p.get("status");
   const [[k], shelters] = await Promise.all([
     sql<{ published: number; pending_apps: number; stale: number; adopted_30: number; avg_days: number | null }[]>`

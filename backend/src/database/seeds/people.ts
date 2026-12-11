@@ -33,17 +33,23 @@ async function createUser(u: { name: string; email: string; role: string; phone?
 
 const phone = (rand: Random) => `09${rand.int(15, 99)}${String(rand.int(0, 9_999_999)).padStart(7, "0")}`;
 
-export async function seedPeople(rand: Random): Promise<People> {
+/**
+ * Demo accounts, rescuers and shelters. `admins` replaces the two demo administrators, for
+ * adding sample data to a database that already has its own administrator (sample-data.ts).
+ */
+export async function seedPeople(rand: Random, opts: { admins?: SeededUser[] } = {}): Promise<People> {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const demoSource = await sourceId("pawmap-demo");
   const monthsAgo = (m: number) => new Date(Date.now() - m * 30 * 86_400_000);
 
-  const admins: SeededUser[] = [];
-  for (const a of [
-    { name: "Maria Andrea Santos", email: "admin@pawmap.test" },
-    { name: "Joel Bautista", email: "data@pawmap.test" },
-  ]) {
-    admins.push({ ...a, id: await createUser({ ...a, role: "admin", phone: phone(rand), passwordHash, createdAt: monthsAgo(10) }) });
+  const admins: SeededUser[] = opts.admins ?? [];
+  if (!opts.admins) {
+    for (const a of [
+      { name: "Maria Andrea Santos", email: "admin@pawmap.test" },
+      { name: "Joel Bautista", email: "data@pawmap.test" },
+    ]) {
+      admins.push({ ...a, id: await createUser({ ...a, role: "admin", phone: phone(rand), passwordHash, createdAt: monthsAgo(10) }) });
+    }
   }
 
   const rescuerDefs: { name: string; email: string; city: CityKey; org: string; radius: number; skills: string[] }[] = [

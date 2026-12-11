@@ -1,5 +1,6 @@
 import type { RescueStatus, Role, UserStatus } from "./constants";
 import type { Bucket, Period } from "./analytics";
+import type { Permission } from "./permissions";
 
 /** The signed-in user as the backend reports it (GET /api/auth/me). */
 export type SessionUser = {
@@ -7,13 +8,29 @@ export type SessionUser = {
   email: string;
   fullName: string;
   phone: string | null;
+  /** The kind of account, which decides the area they work in. */
   role: Role;
+  /** The name shown for what they do, e.g. "Rescue coordinator". */
+  roleName: string;
+  /** What they may do (see permissions.ts). Read again on every request. */
+  permissions: Permission[];
   status: UserStatus;
   shelterId: string | null;
   canViewSensitive: boolean;
   mustChangePassword: boolean;
   /** Profile photo, or null to show initials. */
   avatarUrl: string | null;
+};
+
+/** A one-time code this browser still has to enter (GET /api/auth/challenge). */
+export type CodeChallenge = {
+  purpose: "login" | "two_factor" | "email_change";
+  /** Where the code was sent. */
+  email: string;
+  /** Seconds until another code can be asked for. */
+  resendIn: number;
+  /** No mail server in development: the code is in the API's terminal window instead of an inbox. */
+  preview: boolean;
 };
 
 /** Error body returned by the API for failed requests that aren't form actions. */

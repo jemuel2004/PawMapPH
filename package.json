@@ -11,6 +11,8 @@
   "scripts": {
     "setup": "npm run db:setup -w backend && npm run db:migrate -w backend && npm run data:geo -w backend && npm run db:seed -w backend",
     "dev": "concurrently -k -n api,worker,web -c magenta,yellow,cyan \"npm run dev -w backend\" \"npm run worker:dev -w backend\" \"npm run dev -w frontend\"",
+    "dev:backend": "concurrently -k -n api,worker -c magenta,yellow \"npm run dev -w backend\" \"npm run worker:dev -w backend\"",
+    "dev:frontend": "npm run dev -w frontend",
     "dev:api": "npm run dev -w backend",
     "dev:web": "npm run dev -w frontend",
     "build": "npm run build -w backend && npm run build -w frontend",

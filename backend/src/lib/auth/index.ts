@@ -22,15 +22,19 @@ export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   return user;
 }
 
-export async function requirePermission(permission: Permission): Promise<SessionUser> {
+/** Someone who holds this permission (or any one of several). */
+export async function requirePermission(...anyOf: Permission[]): Promise<SessionUser> {
   const user = await requireUser();
-  if (!can(user.role, permission)) throw forbidden();
+  if (!can(user, ...anyOf)) throw forbidden();
   return user;
 }
 
-/** Shelter managers must be linked to a shelter before using shelter tools. */
-export async function requireShelterManager(): Promise<SessionUser & { shelterId: string }> {
-  const user = await requireRole("shelter_manager");
+/**
+ * A shelter manager linked to a shelter, holding the permission when one is given. Everything
+ * they read or change is limited to that shelter.
+ */
+export async function requireShelterManager(...anyOf: Permission[]): Promise<SessionUser & { shelterId: string }> {
+  const user = anyOf.length ? await requirePermission(...anyOf) : await requireRole("shelter_manager");
   if (!user.shelterId) throw new HttpError(409, "Register your shelter first.", "shelter_setup_required");
   return user as SessionUser & { shelterId: string };
 }

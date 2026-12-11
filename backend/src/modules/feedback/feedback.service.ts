@@ -1,16 +1,16 @@
 import { z } from "zod";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { conflict, fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { claimAttachments } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
-import { requireRole, requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { FEEDBACK_ISSUE_LABELS, FEEDBACK_STATUS_LABELS, FEEDBACK_TARGET_LABELS } from "@pawmap/shared/constants";
-import { sql } from "@/config/database";
+import { sql, takeTurns } from "@/config/database";
 import { notify } from "@/lib/notify";
 import { enumOf, idList, optionalText, requiredText } from "@pawmap/shared/validation";
 import { readListParams } from "@pawmap/shared/list-params";
 
 export async function submitFeedback(input: Record<string, unknown>): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requirePermission("corrections.create");
   const parsed = parseInput(
     z.object({
       targetType: enumOf(FEEDBACK_TARGET_LABELS, "what this is about"),
@@ -25,16 +25,23 @@ export async function submitFeedback(input: Record<string, unknown>): Promise<Ac
   );
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
-  const [{ n }] = await sql<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM feedback_reports WHERE user_id = ${user.id} AND created_at > now() - interval '1 day'`;
-  if (n >= 20) return fail("You've sent a lot of reports today. Thank you! Please continue tomorrow.");
   try {
-    const [row] = await sql<{ id: number; reference_code: string }[]>`
-      INSERT INTO feedback_reports (user_id, target_type, target_id, target_label, issue_type, message, suggested_correction)
-      VALUES (${user.id}, ${d.targetType}, ${d.targetType === "general" ? null : d.targetId}, ${d.targetLabel}, ${d.issueType},
-              ${d.message}, ${d.suggestion})
-      RETURNING id, reference_code`;
-    await claimAttachments(d.photoIds, "feedback", row.id, user.id);
+    const row = await sql.begin(async (tx) => {
+      await takeTurns(tx, `feedback:${user.id}`);
+      const [{ n, again }] = await tx<{ n: number; again: boolean }[]>`
+        SELECT count(*)::int AS n,
+               coalesce(bool_or(message = ${d.message} AND target_type = ${d.targetType} AND created_at > now() - interval '10 minutes'), false) AS again
+          FROM feedback_reports WHERE user_id = ${user.id} AND created_at > now() - interval '1 day'`;
+      if (again) throw refuse("You already sent this report. You can follow it under My feedback.");
+      if (n >= 20) throw refuse("You've sent a lot of reports today. Thank you! Please continue tomorrow.");
+      const [row] = await tx<{ id: number; reference_code: string }[]>`
+        INSERT INTO feedback_reports (user_id, target_type, target_id, target_label, issue_type, message, suggested_correction)
+        VALUES (${user.id}, ${d.targetType}, ${d.targetType === "general" ? null : d.targetId}, ${d.targetLabel}, ${d.issueType},
+                ${d.message}, ${d.suggestion})
+        RETURNING id, reference_code`;
+      await claimAttachments(d.photoIds, "feedback", row.id, user.id, tx);
+      return row;
+    });
     await audit({ actor: user, action: "feedback.submitted", entityType: "feedback", entityId: row.id, summary: `Reported "${FEEDBACK_ISSUE_LABELS[d.issueType]}" on ${d.targetLabel ?? FEEDBACK_TARGET_LABELS[d.targetType]}` });
     return { ok: true, message: `Thanks! We'll review report ${row.reference_code} and let you know what we changed.`, redirect: "/account/feedback" };
   } catch (err) {
@@ -43,7 +50,7 @@ export async function submitFeedback(input: Record<string, unknown>): Promise<Ac
 }
 
 export async function respondToFeedback(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("feedback.edit");
   const parsed = parseInput(
     z.object({
       id: z.coerce.number().int().positive(),
@@ -57,15 +64,23 @@ export async function respondToFeedback(input: Record<string, unknown>): Promise
   if ((d.status === "resolved" || d.status === "dismissed") && !d.response) {
     return fail("Write a short response so the person knows what happened.", { response: "A response is required to close a report" });
   }
-  const [f] = await sql<{ id: number; user_id: string | null; reference_code: string }[]>`
-    UPDATE feedback_reports SET status = ${d.status}, admin_response = coalesce(${d.response}, admin_response),
-           handled_by = ${admin.id}, handled_at = now()
-     WHERE id = ${d.id} RETURNING id, user_id, reference_code`;
-  if (!f) return fail("Report not found.");
-  if (d.response && (d.status === "resolved" || d.status === "dismissed")) {
-    await notify("feedback.updated", [f.user_id], { ref: f.reference_code, response: d.response }, "/account/feedback");
-  }
-  await audit({ actor: admin, action: "feedback.updated", entityType: "feedback", entityId: f.id, summary: `Marked feedback ${f.reference_code} as ${FEEDBACK_STATUS_LABELS[d.status].toLowerCase()}` });
+  const f = await sql.begin(async (tx) => {
+    const [f] = await tx<{ id: number; user_id: string | null; reference_code: string; status: string; admin_response: string | null }[]>`
+      SELECT id, user_id, reference_code, status, admin_response FROM feedback_reports WHERE id = ${d.id} FOR UPDATE`;
+    if (!f) throw refuse("Report not found.");
+    if (f.status === d.status && (!d.response || d.response === f.admin_response)) {
+      throw conflict(`${f.reference_code} is already ${FEEDBACK_STATUS_LABELS[d.status].toLowerCase()}.`);
+    }
+    await tx`
+      UPDATE feedback_reports SET status = ${d.status}, admin_response = coalesce(${d.response}, admin_response),
+             handled_by = ${user.id}, handled_at = now()
+       WHERE id = ${f.id}`;
+    if (d.response && (d.status === "resolved" || d.status === "dismissed")) {
+      await notify("feedback.updated", [f.user_id], { ref: f.reference_code, response: d.response }, "/account/feedback", tx);
+    }
+    return f;
+  });
+  await audit({ actor: user, action: "feedback.updated", entityType: "feedback", entityId: f.id, summary: `Marked feedback ${f.reference_code} as ${FEEDBACK_STATUS_LABELS[d.status].toLowerCase()}` });
   return { ok: true, message: `Feedback ${f.reference_code} updated.` };
 }
 

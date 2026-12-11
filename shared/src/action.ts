@@ -3,7 +3,15 @@ import { z } from "zod";
 /** What every server action returns to the client. */
 export type ActionResult<T = undefined> =
   | { ok: true; message?: string; data?: T; redirect?: string }
-  | { ok: false; message: string; fieldErrors?: Record<string, string> };
+  | {
+      ok: false;
+      message: string;
+      fieldErrors?: Record<string, string>;
+      /** A reason the screen reacts to, e.g. "cooldown" or "conflict". */
+      code?: string;
+      /** Seconds until trying again makes sense (answered as HTTP 429). */
+      retryAfter?: number;
+    };
 
 export function formToObject(fd: FormData): Record<string, unknown> {
   const obj: Record<string, unknown> = {};
@@ -43,14 +51,33 @@ export function parseInput<S extends z.ZodType>(schema: S, input: FormData | Rec
   };
 }
 
-export const fail = (message: string, fieldErrors?: Record<string, string>): ActionResult<never> => ({
+export type Failure = Extract<ActionResult, { ok: false }>;
+
+export const fail = (message: string, fieldErrors?: Record<string, string>, extra?: { code?: string; retryAfter?: number }): Failure => ({
   ok: false,
   message,
   fieldErrors,
+  ...extra,
 });
 
+/**
+ * A refusal thrown from inside a database transaction: everything done so far is undone and
+ * the person still gets the message. Use `throw refuse(...)` where `return fail(...)` can't reach.
+ */
+export class Refusal extends Error {
+  constructor(readonly result: Failure) {
+    super(result.message);
+  }
+}
+
+export const refuse = (...args: Parameters<typeof fail>) => new Refusal(fail(...args));
+
+/** The record changed since the person opened it. The screen reloads, so they see what it is now. */
+export const conflict = (message: string) => refuse(message, undefined, { code: "conflict" });
+
 /** Turns unexpected errors into a safe message and logs the details server-side. */
-export function unexpected(err: unknown, context: string): ActionResult<never> {
+export function unexpected(err: unknown, context: string): Failure {
+  if (err instanceof Refusal) return err.result;
   console.error(`[action] ${context}:`, err);
   const code = (err as { code?: string })?.code;
   if (code === "23505") return fail("That record already exists.");

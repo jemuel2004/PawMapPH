@@ -1,6 +1,7 @@
 import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { audit } from "@/lib/audit";
 import { requireRole, type SessionUser } from "@/lib/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUER_AVAILABILITY_LABELS, RESCUER_SKILLS, type RescuerAvailability, RESCUE_OUTCOME_LABELS } from "@pawmap/shared/constants";
 import { sql } from "@/config/database";
 import { isWithinPhilippines } from "@/lib/geo";
@@ -47,11 +48,12 @@ export async function setAvailability(value: RescuerAvailability): Promise<Actio
   return { ok: true, message: `You're now shown as ${RESCUER_AVAILABILITY_LABELS[value].toLowerCase()}.` };
 }
 
-/** Data for /rescuer. */
+/** Data for /rescuer. The case lists are empty for a role that doesn't include cases. */
 export async function dashboard(user: SessionUser) {
+  const seesCases = can(user, "cases.view");
   const [profile, cases, [stats], updates] = await Promise.all([
     getRescuerProfile(user.id),
-    listRescuerCases(user.id, ["assigned", "accepted", "in_progress"]),
+    seesCases ? listRescuerCases(user.id, ["assigned", "accepted", "in_progress"]) : [],
     sql<{ resolved_month: number; resolved_total: number; animals: number; response_h: number | null }[]>`
       SELECT count(*) FILTER (WHERE status = 'resolved' AND resolved_at >= date_trunc('month', now()))::int AS resolved_month,
              count(*) FILTER (WHERE status = 'resolved')::int AS resolved_total,
@@ -64,7 +66,7 @@ export async function dashboard(user: SessionUser) {
         FROM rescue_updates u
         JOIN rescue_reports r ON r.id = u.report_id
         LEFT JOIN users a ON a.id = u.author_id
-       WHERE r.assigned_rescuer_id = ${user.id} AND u.author_id IS DISTINCT FROM ${user.id} AND u.created_at > now() - interval '14 days'
+       WHERE ${seesCases} AND r.assigned_rescuer_id = ${user.id} AND u.author_id IS DISTINCT FROM ${user.id} AND u.created_at > now() - interval '14 days'
        ORDER BY u.created_at DESC LIMIT 6`,
   ]);
   return { profile, cases, stats, updates };
