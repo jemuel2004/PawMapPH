@@ -183,20 +183,25 @@ If your platform has no shared disk for several API instances, run a single API 
 the local storage driver in `backend/src/lib/storage.ts` with S3-compatible storage (its interface is
 small and callers don't change).
 
-### Render
+### Render (API) and Vercel (website)
 
-[`render.yaml`](../render.yaml) is a ready Blueprint. In Render choose **New → Blueprint** and pick this
-repository. It creates the website (`pawmapph-web`) and the API (`pawmapph-api`) on the free plan in
-Singapore and asks for `DATABASE_URL`. For Neon, use the direct connection string (**Connect**, with
-**Connection pooling** off). The API's container runs the migrations, then the worker beside the API
+[`render.yaml`](../render.yaml) is a ready Blueprint for the API. In Render choose **New → Blueprint** and
+pick this repository. It creates `pawmapph-api` on the free plan in Singapore and asks for
+`DATABASE_URL`. For Neon, use the direct connection string (**Connect**, with **Connection pooling** off,
+so the host has no `-pooler`). The API's container runs the migrations, then the worker beside the API
 (`backend/render-start.sh`), because Render can't share a disk between services.
 
-- On the free plan, uploaded photos and files are erased whenever the API restarts or sleeps (after 15
-  minutes without visitors). A paid plan with a disk keeps them.
+The website runs on Vercel. Import the repository with **Root Directory** `frontend`. Then, under
+**Settings**, add the environment variables `BACKEND_URL` (the API's address, such as
+`https://pawmapph-api.onrender.com`) and `APP_URL` (the website's own address), and set **Functions →
+Function Region** to Singapore, next to the API and the database. Redeploy after changing these.
+
+- On Render's free plan, uploaded photos and files are erased whenever the API restarts or sleeps (after
+  15 minutes without requests). A paid plan with a disk keeps them.
+- Vercel refuses uploads over 4.5 MB, such as large data imports.
 - The new database is empty. Load the areas once from your computer with `DATABASE_URL` set to the same
   connection string: `npm run data:geo -w backend`.
-- If Render gives a service a longer address than `https://<name>.onrender.com`, put the real addresses
-  in `APP_URL` and `BACKEND_URL` in `render.yaml` and push.
+- If the website's address changes, update `APP_URL` both in `render.yaml` and on Vercel.
 
 ### Without containers
 

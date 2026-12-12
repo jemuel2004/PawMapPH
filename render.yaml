@@ -1,15 +1,14 @@
-# Render Blueprint for PawMap PH: the website and the API on Render's free plan, in Singapore.
-# The database is Neon, outside Render. Render asks for its connection string (DATABASE_URL) when the
-# Blueprint is created.
+# Render Blueprint for PawMap PH's API, on Render's free plan in Singapore. The website runs on Vercel
+# (pawmapph-frontend) and the database on Neon, both outside Render. Render asks for the database's
+# connection string (DATABASE_URL) when the Blueprint is created.
 #
 # The free plan, in short:
-# - Each service sleeps after 15 minutes without visitors, and the next visit waits about a minute.
+# - The API sleeps after 15 minutes without requests, and the next request waits about a minute.
 # - Files uploaded to the API (photos, import files, backups) are erased whenever it restarts or sleeps.
 #   Keeping them needs a paid plan with a disk.
 # - Email can't go out on ports 465 or 587. Use a mail provider's port 2525 (SMTP_PORT=2525).
 #
-# Render gives each service the address https://<name>.onrender.com, or a longer one if that name is taken.
-# If it does, put the real addresses in APP_URL and BACKEND_URL below and push. See docs/DEPLOYMENT_GUIDE.md.
+# The website's settings on Vercel are in docs/DEPLOYMENT_GUIDE.md.
 
 services:
   # The REST API, with the background worker in the same container: Render can't share a disk between
@@ -32,36 +31,11 @@ services:
         - package-lock.json
         - .dockerignore
     envVars:
-      # Neon's direct connection string (Connect, with "Connection pooling" off). The API sets a time
-      # limit for queries when it connects and the worker listens for new jobs; the pooled one supports neither.
+      # Neon's direct connection string: in Neon's Connect dialog, turn "Connection pooling" off, so the
+      # host has no "-pooler". The API sets a time limit for queries when it connects, and the worker
+      # listens for new jobs and makes backups with pg_dump; the pooled connection is meant for none of these.
       - key: DATABASE_URL
         sync: false
-      # The website's public address: secure sign-in cookies and the links in emails.
+      # The website's public address (Vercel): secure sign-in cookies and the links in emails.
       - key: APP_URL
-        value: https://pawmapph-web.onrender.com
-
-  # The website (Next.js). It calls the API at its public address, because free services can't receive
-  # traffic on Render's private network.
-  - type: web
-    name: pawmapph-web
-    runtime: docker
-    plan: free
-    region: singapore
-    dockerfilePath: ./frontend/Dockerfile
-    dockerContext: .
-    healthCheckPath: /icon.svg
-    buildFilter:
-      paths:
-        - frontend/**
-        - shared/**
-        - package.json
-        - package-lock.json
-        - .dockerignore
-    envVars:
-      - key: BACKEND_URL
-        value: https://pawmapph-api.onrender.com
-      - key: APP_URL
-        value: https://pawmapph-web.onrender.com
-      # Next.js listens on every network interface, whatever host name the platform gives the container.
-      - key: HOSTNAME
-        value: 0.0.0.0
+        value: https://pawmapph-frontend.vercel.app
