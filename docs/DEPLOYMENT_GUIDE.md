@@ -43,11 +43,12 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `NOMINATIM_URL` | no | `https://nominatim.example.ph` | Street address for a point. Empty uses `nominatim.openstreetmap.org`. |
 | `OSRM_URL` | no | `https://osrm.example.ph` | Directions. Empty uses `routing.openstreetmap.de` (FOSSGIS). A self-hosted OSRM needs `/routed-car`, `/routed-foot` and `/routed-bike` paths, one per profile, like FOSSGIS. |
 | `MAP_CONTACT` | no | `maps@example.ph` | An address the public map services may write to about your traffic. Sent with every request to them only when set. |
-| `SMTP_HOST` | no | `smtp.example.ph` | Mail server for sign-in codes and sign-in alerts. Administrators can instead set one under **Settings → Email**; a server set here takes precedence. Without either, production sends no email, so codes can't be required. |
+| `SMTP_HOST` | no | `smtp.example.ph` | Mail server for sign-in codes and sign-in alerts. Administrators can instead connect a Gmail account under **Settings → Email**; a server set here takes precedence. Without either, production sends no email, so codes can't be required. |
 | `SMTP_PORT` | no | `587` | `465` with `SMTP_SECURE=true` encrypts from the start; other ports switch to TLS after connecting. |
 | `SMTP_SECURE` | no | `true` | See `SMTP_PORT`. |
-| `SMTP_USER` / `SMTP_PASS` | with `SMTP_HOST` | | The mail account. Gmail needs an app password. Render's free plan blocks ports 25, 465 and 587; use 2525 or 2587 there. |
+| `SMTP_USER` / `SMTP_PASS` | with `SMTP_HOST` | | The mail account. Gmail needs an app password. |
 | `MAIL_FROM` | no | `PawMap PH <no-reply@example.ph>` | Sender of the messages. Use an address the mail server may send as. |
+| `MAIL_RELAY` | no | `auto` | Whether the website (`APP_URL`) connects to the mail server for the API. `auto` does so on Render, whose free plan blocks ports 25, 465 and 587; `on` and `off` decide outright. The website needs `BACKEND_URL` to collect each message. |
 | `LOCATION_HEADERS` | no | `cloudflare` or `vercel` | Behind Cloudflare or Vercel, sign-in alerts name the approximate city from their visitor-location headers. Leave empty elsewhere: those headers could be faked. |
 
 ### Frontend
@@ -264,7 +265,7 @@ docker compose exec db psql -U pawmap -d pawmap \
 **Users**, and manage everyone else from there. If sign-ups are closed under **Settings**, open them
 briefly or insert the account the same way.
 
-Then add a mail server under **Settings → Email** and send yourself a test email. Once it arrives,
+Then connect Gmail under **Settings → Email** and send yourself a test email. Once it arrives,
 require sign-in codes for the team under **Settings → Security**. If a mail problem ever keeps everyone out, run on the
 server (or with `docker compose run --rm backend node dist/auth-recover.js …`):
 
@@ -302,7 +303,7 @@ test restore is unavailable.
 - [ ] `storage` and `backups` are on persistent volumes; backups are copied off-site.
 - [ ] `/api/health` is monitored; **Settings → Backups** shows the worker online.
 - [ ] Demo accounts (`@pawmap.test`, `@example.com`) do not exist in production.
-- [ ] A mail server is set (**Settings → Email**, or `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`), its
+- [ ] Gmail is connected under **Settings → Email** (or `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` are set), its
       **Send test email** arrives, and sign-in codes are required at least for the team.
 - [ ] Every administrator's email can receive mail (no `@pawmap.test` addresses).
 - [ ] The site is served over https (browsers will refuse plain http for half a year once they've seen it).

@@ -24,6 +24,13 @@ const schema = z.object({
   SMTP_PASS: z.preprocess(unset, z.string().optional()),
   /** Sender, e.g. "PawMap PH <no-reply@pawmap.example.ph>". */
   MAIL_FROM: z.preprocess(unset, z.string().optional()),
+  /**
+   * Whether the website (APP_URL) talks to the mail server for the API: "auto" does on Render, whose
+   * free plan blocks the mail ports 25, 465 and 587 (lib/email/relay.ts). "on" and "off" decide outright.
+   */
+  MAIL_RELAY: z.preprocess(unset, z.enum(["auto", "on", "off"]).default("auto")),
+  /** Set to "true" by Render on its servers. */
+  RENDER: z.preprocess(unset, z.string().optional()),
   /** Proxy whose visitor-location headers can be trusted. Sign-in alerts leave the place out without one. */
   LOCATION_HEADERS: z.preprocess(unset, z.enum(["cloudflare", "vercel"]).optional()),
 });

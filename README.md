@@ -195,9 +195,11 @@ Every imported record keeps its source, original ID, link, license, dataset and 
 - **Sign-in alerts**: after each sign-in, the account's owner gets one email with the time, the device and browser, the IP address and the approximate place, and what to do if it wasn't them. It never contains a password or a code. The place is filled in only behind a proxy that adds the visitor's location (`LOCATION_HEADERS=cloudflare` or `vercel`). Otherwise it is left out.
 - **Where you're signed in**: the profile page lists the account's sessions, marks the current device, and can sign out all the others.
 
-**Setting up email.** Codes and alerts need a mail server. The easy way: as an administrator, open **Settings → Email**, pick your mail service (Gmail, Brevo, SendGrid, Resend, Mailgun, or any other SMTP server), type the sign-in details and press **Check and save**. PawMap connects and signs in before it saves anything, keeps the password in the database and never shows it again. Then press **Send test email**.
+**Setting up email.** Codes and alerts are sent from a Gmail account. As an administrator, open **Settings → Email** and follow the three steps there: turn on 2-Step Verification for the Google account, create an app password, then enter the Gmail address and the app password and press **Connect Gmail**. Gmail checks both before anything is saved; the app password stays in the database and is never shown again. Then press **Send test email**.
 
-Or set the server in `backend/.env.local` (or the API's environment in production) and restart the API and the worker. A server set this way takes precedence, and the Email page shows it read-only:
+Hosts such as Render's free plan block the ports Gmail takes mail on (465 and 587). There the API hands each message to the website, which connects to Gmail instead: the API posts a one-time ticket to `APP_URL/mail-relay`, and the website trades it for the message at the API, so the two share no secret. This is on by itself on Render; `MAIL_RELAY=on` or `off` decides it elsewhere.
+
+To use another mail server, set it in `backend/.env.local` (or the API's environment in production) and restart the API and the worker. A server set this way takes precedence, and the Email page shows it read-only:
 
 ```bash
 SMTP_HOST=smtp.example.ph
@@ -207,7 +209,7 @@ SMTP_PASS=the-password-or-app-password
 MAIL_FROM="PawMap PH <no-reply@example.ph>"
 ```
 
-Any provider with SMTP works. Gmail needs an app password; Brevo, Mailgun and Amazon SES give you the details when you add a sender. Some hosts, Render's free plan among them, block ports 25, 465 and 587: use port 2525 (Brevo, SendGrid, Mailgun) or 2587 (Resend) there. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.
+Any provider with SMTP works. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.
 
 **Locked out?** Run one of these on the server:
 

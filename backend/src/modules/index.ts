@@ -11,6 +11,7 @@ import { feedbackRoutes } from "./feedback/feedback.routes";
 import { filesRoutes } from "./files/files.routes";
 import { geoRoutes } from "./geo/geo.routes";
 import { lostfoundRoutes } from "./lostfound/lostfound.routes";
+import { mailRoutes } from "./mail/mail.routes";
 import { mapRoutes } from "./map/map.routes";
 import { notificationsRoutes } from "./notifications/notifications.routes";
 import { publicRoutes } from "./public/public.routes";
@@ -55,6 +56,7 @@ for (const routes of [
   usersRoutes,
   rolesRoutes,
   settingsRoutes,
+  mailRoutes,
   lookupsRoutes,
   auditRoutes,
   analyticsRoutes,

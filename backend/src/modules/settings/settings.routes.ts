@@ -22,7 +22,6 @@ settingsRoutes.post("/admin/geography/reassign", manage, c.reassignAreas);
 // How everyone signs in is decided by administrators only.
 settingsRoutes.get("/admin/settings/security", admin, c.adminSecurity);
 settingsRoutes.put("/admin/settings/security", admin, c.saveSecurity);
-settingsRoutes.post("/admin/settings/security/test-email", admin, c.sendTestEmail);
 settingsRoutes.get("/admin/settings/mail", admin, c.adminMail);
 settingsRoutes.put("/admin/settings/mail", admin, c.saveMail);
 settingsRoutes.delete("/admin/settings/mail", admin, c.removeMail);

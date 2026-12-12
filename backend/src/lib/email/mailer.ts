@@ -1,14 +1,16 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import type Mail from "nodemailer/lib/mailer";
 import { sql } from "@/config/database";
 import { env } from "@/config/environment";
 import { getSettings } from "@/lib/settings";
 import { storage } from "@/lib/storage";
+import { relay, relayed, RelayError } from "./relay";
 
 /**
  * Sends email through a mail server: the one in SMTP_HOST when the environment sets it, otherwise
- * the one saved on the Email settings page. Without either, development writes each message to
- * storage/outbox so the features can be tried, and production sends nothing (screens that need
- * email say so).
+ * the Gmail account saved on the Email settings page. Without either, development writes each
+ * message to storage/outbox so the features can be tried, and production sends nothing (screens
+ * that need email say so). Where the host blocks mail ports, the website connects instead (relay.ts).
  */
 export type MailMode = "smtp" | "preview" | "off";
 
@@ -21,8 +23,13 @@ export type MailSetup = {
   server: MailServer | null;
 };
 
-/** The settings key that holds the saved password. It isn't one of the settings, so it never leaves the API. */
+/** The settings key that holds the saved app password. It isn't one of the settings, so it never leaves the API. */
 export const MAIL_PASSWORD_KEY = "mail.password";
+
+/** Gmail's mail server, signed in to with the address and an app password. */
+export function gmailServer(address: string, appPassword: string): MailServer {
+  return { host: "smtp.gmail.com", port: 465, secure: true, user: address, pass: appPassword, from: "" };
+}
 
 let password: { at: number; value: string } | null = null;
 
@@ -54,14 +61,8 @@ export async function mailSetup(): Promise<MailSetup> {
       },
     };
   }
-  const s = await getSettings();
-  if (s["mail.host"]) {
-    return {
-      mode: "smtp",
-      source: "settings",
-      server: { host: s["mail.host"], port: s["mail.port"], secure: s["mail.security"] === "tls", user: s["mail.user"], pass: await savedPassword(), from: s["mail.from"] },
-    };
-  }
+  const gmail = (await getSettings())["mail.gmail"];
+  if (gmail) return { mode: "smtp", source: "settings", server: gmailServer(gmail, await savedPassword()) };
   return { mode: env.NODE_ENV === "production" ? "off" : "preview", source: null, server: null };
 }
 
@@ -122,9 +123,16 @@ async function sender(server: MailServer) {
 }
 
 function explain(err: unknown, server: MailServer) {
-  const { code, responseCode, message } = err as { code?: string; responseCode?: number; message?: string };
+  if (err instanceof RelayError) return new MailError(err.message);
+  const { code, responseCode, response, message } = err as { code?: string; responseCode?: number; response?: string; message?: string };
   const address = `${server.host}:${server.port}`;
-  if (code === "EAUTH") return new MailError("The mail server didn't accept the user name or password.");
+  const gmail = server.host === "smtp.gmail.com";
+  if (code === "EAUTH" && gmail && /5\.7\.9|application-specific password/i.test(`${response} ${message}`)) {
+    return new MailError("Gmail needs an app password here, not your Google password. Turn on 2-Step Verification, then create an app password.");
+  }
+  if (code === "EAUTH") {
+    return new MailError(gmail ? "Gmail didn't accept that address and app password. Check both, or create a new app password." : "The mail server didn't accept the user name or password.");
+  }
   if (/wrong version number|unknown protocol|ssl3_get_record/i.test(message ?? "")) {
     return new MailError("The port and the encryption don't match: SSL/TLS goes with port 465, STARTTLS with 587, 2525 or 2587.");
   }
@@ -133,11 +141,21 @@ function explain(err: unknown, server: MailServer) {
   }
   if (code === "ETLS") return new MailError(`The mail server at ${address} doesn't offer an encrypted connection.`);
   if (code === "EDNS") return new MailError(`No mail server was found at ${server.host}. Check the server name.`);
-  return new MailError(`The mail server at ${address} couldn't be reached. Some hosts block ports 25, 465 and 587; port 2525 often works instead.`);
+  if (relayed(server)) return new MailError(`The website couldn't reach the mail server at ${address}.`);
+  return new MailError(`The mail server at ${address} couldn't be reached. Some hosts block ports 25, 465 and 587: set MAIL_RELAY=on so the website sends instead.`);
 }
 
 /** Checks that a mail server answers and accepts the sign-in, without sending anything. Null when it does. */
 export async function testMailServer(server: MailServer): Promise<string | null> {
+  if (relayed(server)) {
+    try {
+      await relay({ op: "verify", server });
+      return null;
+    } catch (err) {
+      console.error(`[mail] checking ${server.host}:${server.port} through the website failed:`, (err as Error).message);
+      return explain(err, server).message;
+    }
+  }
   const local = /^(localhost|127\.|\[?::1)/.test(server.host);
   const probe = nodemailer.createTransport({
     host: server.host,
@@ -171,17 +189,19 @@ export async function sendMail(to: string, message: Message, opts: { kind: strin
     console.log(`[mail] not sent (no mail server set up). To ${to}: ${message.subject}\n${message.text.replace(/^/gm, "  | ")}\n  saved as storage/${key}`);
     return;
   }
+  const mail: Mail.Options = {
+    from: await sender(server),
+    to,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+    // The same id on a repeated send lets mail apps show the message once.
+    messageId: opts.id ? `<${opts.kind}.${opts.id}@${new URL(env.APP_URL).hostname}>` : undefined,
+    headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" },
+  };
   try {
-    await smtp(server).sendMail({
-      from: await sender(server),
-      to,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
-      // The same id on a repeated send lets mail apps show the message once.
-      messageId: opts.id ? `<${opts.kind}.${opts.id}@${new URL(env.APP_URL).hostname}>` : undefined,
-      headers: { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" },
-    });
+    if (relayed(server)) await relay({ op: "send", server, message: mail });
+    else await smtp(server).sendMail(mail);
   } catch (err) {
     console.error(`[mail] ${opts.kind} message failed:`, (err as Error).message);
     throw explain(err, server);

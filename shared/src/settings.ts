@@ -6,27 +6,6 @@ export const TWO_FACTOR_POLICIES = {
 } as const;
 export type TwoFactorPolicy = keyof typeof TWO_FACTOR_POLICIES;
 
-/** How the connection to the mail server is encrypted: upgraded after connecting, or from the first byte. */
-export const MAIL_SECURITY = {
-  starttls: "STARTTLS",
-  tls: "SSL/TLS",
-} as const;
-export type MailSecurity = keyof typeof MAIL_SECURITY;
-
-/**
- * Mail services the Email settings page can fill in. Ports 2525 and 2587 also work on hosts that
- * block the usual mail ports (25, 465 and 587), such as Render's free plan.
- */
-export const MAIL_PROVIDERS = [
-  { id: "gmail", name: "Gmail", host: "smtp.gmail.com", port: 587, security: "starttls", user: "", userLabel: "Gmail address", passwordLabel: "App password", help: "https://myaccount.google.com/apppasswords", note: "Needs 2-Step Verification and an app password. Some hosts block port 587." },
-  { id: "brevo", name: "Brevo", host: "smtp-relay.brevo.com", port: 2525, security: "starttls", user: "", userLabel: "SMTP login", passwordLabel: "SMTP key", help: "https://app.brevo.com/settings/keys/smtp", note: "Use an SMTP key, not your account password." },
-  { id: "sendgrid", name: "SendGrid", host: "smtp.sendgrid.net", port: 2525, security: "starttls", user: "apikey", userLabel: "User name", passwordLabel: "API key", help: "https://app.sendgrid.com/settings/api_keys", note: "The user name is always apikey." },
-  { id: "resend", name: "Resend", host: "smtp.resend.com", port: 2587, security: "starttls", user: "resend", userLabel: "User name", passwordLabel: "API key", help: "https://resend.com/api-keys", note: "The user name is always resend." },
-  { id: "mailgun", name: "Mailgun", host: "smtp.mailgun.org", port: 2525, security: "starttls", user: "", userLabel: "SMTP login", passwordLabel: "SMTP password", help: "https://app.mailgun.com/", note: "Use your sending domain's SMTP login." },
-  { id: "custom", name: "Other server", host: "", port: 587, security: "starttls", user: "", userLabel: "User name", passwordLabel: "Password", help: null, note: "Any mail server that accepts SMTP." },
-] as const satisfies readonly { id: string; name: string; host: string; port: number; security: MailSecurity; user: string; userLabel: string; passwordLabel: string; help: string | null; note: string }[];
-export type MailProviderId = (typeof MAIL_PROVIDERS)[number]["id"];
-
 /** System settings and their defaults (stored overrides live in system_settings). */
 export const DEFAULT_SETTINGS = {
   "site.name": "PawMap PH",
@@ -55,14 +34,11 @@ export const DEFAULT_SETTINGS = {
   "security.two_factor": "optional" as TwoFactorPolicy,
   /** Email people when their account signs in. */
   "security.login_alerts": true,
-  // The mail server set on the Email settings page. SMTP_HOST in the environment takes precedence;
-  // the password is kept apart from these (key mail.password) and is never sent to a browser.
-  "mail.provider": "" as MailProviderId | "",
-  "mail.host": "",
-  "mail.port": 587,
-  "mail.security": "starttls" as MailSecurity,
-  "mail.user": "",
-  "mail.from": "",
+  /**
+   * The Gmail account that sends email, set on the Email settings page. SMTP_HOST in the environment
+   * takes precedence. Its app password is kept apart (key mail.password) and never sent to a browser.
+   */
+  "mail.gmail": "",
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;

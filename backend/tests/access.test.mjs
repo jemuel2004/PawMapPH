@@ -107,7 +107,6 @@ const ROUTES = {
   "POST /admin/users/:id/sensitive-access": ADMIN_ONLY,
   "GET /admin/settings/security": ADMIN_ONLY,
   "PUT /admin/settings/security": ADMIN_ONLY,
-  "POST /admin/settings/security/test-email": ADMIN_ONLY,
   "GET /admin/settings/mail": ADMIN_ONLY,
   "PUT /admin/settings/mail": ADMIN_ONLY,
   "DELETE /admin/settings/mail": ADMIN_ONLY,

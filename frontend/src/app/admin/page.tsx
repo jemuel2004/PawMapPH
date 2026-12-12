@@ -128,55 +128,62 @@ export default async function AdminDashboard() {
         </div>
       )}
 
+      {/* Two columns that stack independently, so a long list on one side leaves no gap on the other. */}
       <div className="grid items-start gap-6 xl:grid-cols-2 [&>:only-child]:xl:col-span-2">
-        <Panel title="Needs attention" description={queues.length ? `${pluralize(queues.length, "queue")} waiting` : "All queues are clear."} bodyClassName="p-0">
-          {queues.length === 0 ? (
-            <EmptyState icon={<CircleCheckBig />} title="You're all caught up" description="New reports and listings will show up here." />
-          ) : (
-            <ul className="divide-y divide-border">
-              {queues.map((item) => (
-                <li key={item.href + item.label}>
-                  <Link href={item.href} className="group flex items-center gap-3.5 px-5 py-3 transition-colors duration-150 hover:bg-surface-muted">
-                    <IconTile icon={item.icon} tone={item.tile} size="sm" />
-                    <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{item.label}</span>
-                    <span className={cn("tabular min-w-10 rounded-full px-2.5 py-0.5 text-center text-sm font-semibold", COUNT_TONE[item.tone])}>
-                      {formatCompact(item.count!)}
-                    </span>
-                    <ChevronRight className="nudge size-4 shrink-0 text-subtle-foreground" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        {weekly && (
-          <TrendChart
-            title="Rescue reports, last 12 weeks"
-            description="Submitted and resolved each week"
-            data={weekly}
-            series={[{ key: "submitted", label: "Submitted" }, { key: "resolved", label: "Resolved" }]}
-            height={240}
-            empty="No rescue reports in the last 12 weeks"
-          />
-        )}
-        {categories && <BarList title="Animal records by category" description="Observations and specimens" data={categories} valueLabel="Records" labelWidth={150} />}
-        {activity && (
-          <Panel title="Recent activity" actions={<Link href="/admin/audit" className="link-grow text-sm font-medium text-primary">Audit log</Link>} bodyClassName="p-0">
-            <ul className="divide-y divide-border">
-              {activity.map((a) => (
-                <li key={a.id} className="flex items-start gap-3 px-5 py-3 text-sm sm:items-center">
-                  <Avatar name={a.actor_label ?? "System"} size="sm" />
-                  <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-                    <p className="min-w-0 sm:flex-1">
-                      <span className="font-medium">{a.actor_label ?? "System"}</span>{" "}
-                      <span className="text-muted-foreground">{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span>
-                    </p>
-                    <time className="mt-0.5 block text-xs text-subtle-foreground sm:mt-0 sm:shrink-0">{formatRelative(a.created_at)}</time>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <div className="min-w-0 space-y-6">
+          <Panel title="Needs attention" description={queues.length ? `${pluralize(queues.length, "queue")} waiting` : "All queues are clear."} bodyClassName="p-0">
+            {queues.length === 0 ? (
+              <EmptyState icon={<CircleCheckBig />} title="You're all caught up" description="New reports and listings will show up here." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {queues.map((item) => (
+                  <li key={item.href + item.label}>
+                    <Link href={item.href} className="group flex items-center gap-3.5 px-5 py-3 transition-colors duration-150 hover:bg-surface-muted">
+                      <IconTile icon={item.icon} tone={item.tile} size="sm" />
+                      <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{item.label}</span>
+                      <span className={cn("tabular min-w-10 rounded-full px-2.5 py-0.5 text-center text-sm font-semibold", COUNT_TONE[item.tone])}>
+                        {formatCompact(item.count!)}
+                      </span>
+                      <ChevronRight className="nudge size-4 shrink-0 text-subtle-foreground" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
+          {categories && <BarList title="Animal records by category" description="Observations and specimens" data={categories} valueLabel="Records" labelWidth={150} />}
+        </div>
+        {(weekly || activity) && (
+          <div className="min-w-0 space-y-6">
+            {weekly && (
+              <TrendChart
+                title="Rescue reports, last 12 weeks"
+                description="Submitted and resolved each week"
+                data={weekly}
+                series={[{ key: "submitted", label: "Submitted" }, { key: "resolved", label: "Resolved" }]}
+                height={240}
+                empty="No rescue reports in the last 12 weeks"
+              />
+            )}
+            {activity && (
+              <Panel title="Recent activity" actions={<Link href="/admin/audit" className="link-grow text-sm font-medium text-primary">Audit log</Link>} bodyClassName="p-0">
+                <ul className="divide-y divide-border">
+                  {activity.map((a) => (
+                    <li key={a.id} className="flex items-start gap-3 px-5 py-3 text-sm sm:items-center">
+                      <Avatar name={a.actor_label ?? "System"} size="sm" />
+                      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                        <p className="min-w-0 sm:flex-1">
+                          <span className="font-medium">{a.actor_label ?? "System"}</span>{" "}
+                          <span className="text-muted-foreground">{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span>
+                        </p>
+                        <time className="mt-0.5 block text-xs text-subtle-foreground sm:mt-0 sm:shrink-0">{formatRelative(a.created_at)}</time>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            )}
+          </div>
         )}
       </div>
     </div>

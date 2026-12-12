@@ -35,7 +35,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     {
       label: "Administration",
       items: [
-        ...only(admin, { href: "/admin/settings/email", label: "Email", description: "Mail server and test", icon: Mail, tone: "blue" }),
+        ...only(admin, { href: "/admin/settings/email", label: "Email", description: "Gmail for codes and alerts", icon: Mail, tone: "blue" }),
         ...only(admin, { href: "/admin/settings/security", label: "Security", description: "Sign-in protection", icon: ShieldCheck, tone: "red" }),
         ...only(can(user, "backups.view"), { href: "/admin/settings/backups", label: "Backups", description: "Backup and recovery", icon: DatabaseBackup, tone: "slate" }),
       ],

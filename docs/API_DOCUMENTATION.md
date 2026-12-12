@@ -485,11 +485,11 @@ Source: `backend/src/modules/settings/`
 | PUT | `/api/admin/settings/backups` | `backups.manage` | Save the daily backup schedule and retention. |
 | GET | `/api/admin/settings/security` | Admin | Page data for `/admin/settings/security`: the sign-in rules, whether email is being sent, and how many accounts use codes. |
 | PUT | `/api/admin/settings/security` | Admin | Save the sign-in rules: `{ maxAttempts, cooldownMinutes, twoFactor, loginAlerts }`, where `twoFactor` is `optional`, `staff` or `everyone`. Requiring codes needs working email, and the administrator must have turned on codes for their own account first. |
-| POST | `/api/admin/settings/security/test-email` | Admin | Older path of `POST /api/admin/settings/mail/test`. |
-| GET | `/api/admin/settings/mail` | Admin | Page data for `/admin/settings/email`: whether email is sent and from where (`environment`, `settings` or none), the saved server without its password (`hasPassword` only), and the last 7 days of mail. |
-| PUT | `/api/admin/settings/mail` | Admin | Save the mail server: `{ provider, host, port, security, user, password, from }`, where `security` is `starttls` or `tls`. The server is contacted and signed in to first; nothing is saved if that fails. An empty `password` keeps the saved one. Refused while `SMTP_HOST` is set. |
-| DELETE | `/api/admin/settings/mail` | Admin | Remove the saved mail server. Refused while sign-in codes are required. |
+| GET | `/api/admin/settings/mail` | Admin | Page data for `/admin/settings/email`: whether email is sent and from where (`environment`, `settings` or none), the connected `gmail` address, `hasPassword` (never the app password itself), and the last 7 days of mail. |
+| PUT | `/api/admin/settings/mail` | Admin | Connect Gmail: `{ gmail, password }`, where `password` is an app password (spaces are ignored). Gmail checks both first; nothing is saved if it refuses. An empty `password` keeps the saved one for the same address. Refused while `SMTP_HOST` is set. |
+| DELETE | `/api/admin/settings/mail` | Admin | Disconnect Gmail. Refused while sign-in codes are required. |
 | POST | `/api/admin/settings/mail/test` | Admin | Sends a test message to your own address. |
+| POST | `/api/mail-relay/claim` | Public | The website's half of the mail relay: `{ ticket }`, a one-time ticket the API posted to `APP_URL/mail-relay`, answered with the job (mail server and message) once, within two minutes. 404 for an unknown, used or expired ticket. |
 | POST | `/api/admin/settings/logo` | `settings.manage` | Replace the site logo (multipart field "file": a square image cropped in the browser). |
 | DELETE | `/api/admin/settings/logo` | `settings.manage` | Goes back to the built-in PawMap logo. |
 | POST | `/api/admin/categories` | `settings.manage` | Create or update an animal category. |

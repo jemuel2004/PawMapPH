@@ -6,7 +6,8 @@
 # - The API sleeps after 15 minutes without requests, and the next request waits about a minute.
 # - Files uploaded to the API (photos, import files, backups) are erased whenever it restarts or sleeps.
 #   Keeping them needs a paid plan with a disk.
-# - Email can't go out on ports 465 or 587. Use a mail provider's port 2525 (SMTP_PORT=2525).
+# - Email can't go out on ports 25, 465 or 587, which Gmail needs. The website (Vercel) connects to Gmail for
+#   the API instead (MAIL_RELAY, automatic on Render); nothing needs setting for it.
 #
 # The website's settings on Vercel are in docs/DEPLOYMENT_GUIDE.md.
 

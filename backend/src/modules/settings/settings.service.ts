@@ -5,12 +5,12 @@ import { audit } from "@/lib/audit";
 import { requirePermission, requireRole } from "@/lib/auth";
 import { codeProblem } from "@/lib/auth/challenge";
 import { BACKUP_DIR, queueBackup, workerStatus } from "@/lib/backup";
-import { canDeliverTo, forgetMailPassword, MAIL_PASSWORD_KEY, MailError, mailSetup, sendMail, testMailServer } from "@/lib/email/mailer";
+import { canDeliverTo, forgetMailPassword, gmailServer, MAIL_PASSWORD_KEY, MailError, mailSetup, sendMail, testMailServer } from "@/lib/email/mailer";
 import { testEmail } from "@/lib/email/templates";
 import { sql, takeTurns, type Tx } from "@/config/database";
 import { enqueueJob, oneAtATime } from "@/lib/jobs/queue";
 import { clearTileCache } from "@/lib/map-tiles";
-import type { MailProviderId, PublicSettings } from "@pawmap/shared/settings";
+import type { PublicSettings } from "@pawmap/shared/settings";
 import type { z } from "zod";
 import { forgetSettings, getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { getParam } from "@pawmap/shared/list-params";
@@ -41,12 +41,7 @@ const LABELS: Partial<Record<keyof Settings, string>> = {
   "security.login_cooldown_minutes": "length of the sign-in pause",
   "security.two_factor": "who needs sign-in codes",
   "security.login_alerts": "sign-in alerts",
-  "mail.provider": "mail service",
-  "mail.host": "mail server",
-  "mail.port": "mail server port",
-  "mail.security": "mail encryption",
-  "mail.user": "mail user name",
-  "mail.from": "sender address",
+  "mail.gmail": "Gmail address",
 };
 
 type Section<K extends keyof typeof settingsSections> = z.infer<(typeof settingsSections)[K]>;
@@ -149,7 +144,6 @@ async function mailActivity() {
   return row;
 }
 
-const MAIL_KEYS = ["mail.provider", "mail.host", "mail.port", "mail.security", "mail.user", "mail.from"] as const;
 
 async function storedMailPassword() {
   const [row] = await sql<{ value: unknown }[]>`SELECT value FROM system_settings WHERE key = ${MAIL_PASSWORD_KEY}`;
@@ -165,55 +159,41 @@ export async function adminMail() {
     mode: setup.mode,
     source: setup.source,
     environment,
-    saved: {
-      provider: settings["mail.provider"],
-      host: settings["mail.host"],
-      port: settings["mail.port"],
-      security: settings["mail.security"],
-      user: settings["mail.user"],
-      from: settings["mail.from"],
-      hasPassword: password !== "",
-    },
+    gmail: settings["mail.gmail"],
+    hasPassword: password !== "",
     me: { email: admin.email, canReceive: canDeliverTo(admin.email, setup.mode) },
     activity,
   };
 }
 
 /**
- * Saves the mail server from the Email settings page, after checking that it answers and accepts
- * the user name and password, so a typing mistake never replaces a server that works.
+ * Connects the Gmail account from the Email settings page, after Gmail has accepted the address and
+ * app password, so a typing mistake never replaces an account that works.
  */
 export async function saveMailSettings(input: Record<string, unknown>): Promise<ActionResult> {
   const admin = await requireRole("admin");
   if ((await mailSetup()).source === "environment") return fail("This server's email comes from its environment (SMTP_HOST). Change it there.");
   const parsed = parseInput(mailSchema, input);
   if (!parsed.success) return parsed.result;
-  const d = parsed.data;
+  const { gmail, password } = parsed.data;
+  const before = (await getSettings())["mail.gmail"];
   const saved = await storedMailPassword();
-  const pass = d.password ?? saved;
-  if (d.user && !pass) return fail("Enter the password for this account.", { password: "Required" });
+  // An app password belongs to one Google account, so another address needs its own.
+  const pass = password ?? (before === gmail ? saved : "");
+  if (!pass) return fail("Enter the app password for this Gmail account.", { password: "Required" });
 
-  const problem = await testMailServer({ host: d.host, port: d.port, secure: d.security === "tls", user: d.user ?? "", pass, from: d.from });
+  const problem = await testMailServer(gmailServer(gmail, pass));
   if (problem) return fail(`Not saved. ${problem}`);
 
-  const current = await getSettings();
-  const next: Partial<Settings> = {
-    "mail.provider": d.provider as MailProviderId,
-    "mail.host": d.host,
-    "mail.port": d.port,
-    "mail.security": d.security,
-    "mail.user": d.user ?? "",
-    "mail.from": d.from,
-  };
-  const changed = MAIL_KEYS.filter((k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]));
-  const newPassword = d.password !== null && d.password !== saved;
-  if (!changed.length && !newPassword) return { ok: true, message: "No changes to save. The server answered." };
+  const newAddress = before !== gmail;
+  const newPassword = pass !== saved;
+  if (!newAddress && !newPassword) return { ok: true, message: "No changes to save. Gmail accepted the app password." };
   try {
     await sql.begin(async (tx) => {
-      if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, next[k]])) as Partial<Settings>, admin.id, tx);
+      if (newAddress) await saveSettings({ "mail.gmail": gmail }, admin.id, tx);
       if (newPassword) {
         await tx`
-          INSERT INTO system_settings (key, value, updated_by, updated_at) VALUES (${MAIL_PASSWORD_KEY}, ${tx.json(d.password)}, ${admin.id}, now())
+          INSERT INTO system_settings (key, value, updated_by, updated_at) VALUES (${MAIL_PASSWORD_KEY}, ${tx.json(pass)}, ${admin.id}, now())
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
       }
     });
@@ -226,25 +206,25 @@ export async function saveMailSettings(input: Record<string, unknown>): Promise<
     actor: admin,
     action: "settings.updated",
     entityType: "settings",
-    summary: `Changed the ${[...changed.map((k) => LABELS[k] ?? k), ...(newPassword ? ["mail password"] : [])].join(", ")}`,
+    summary: newAddress ? `Connected Gmail (${gmail}) for sending email` : "Changed the Gmail app password",
     // The password is recorded as changed, never written down.
-    details: { ...Object.fromEntries(changed.map((k) => [k, { from: current[k], to: next[k] }])), ...(newPassword && { "mail.password": "changed" }) },
+    details: { ...(newAddress && { "mail.gmail": { from: before, to: gmail } }), ...(newPassword && { "mail.password": "changed" }) },
   });
-  return { ok: true, message: "Saved. The mail server answered and accepted the sign-in." };
+  return { ok: true, message: `Connected. Email now goes out from ${gmail}.` };
 }
 
-/** Stops using the saved mail server. Refused while everyone or the team must enter emailed codes. */
+/** Disconnects the Gmail account. Refused while everyone or the team must enter emailed codes. */
 export async function removeMailSettings(): Promise<ActionResult> {
   const admin = await requireRole("admin");
   if ((await mailSetup()).source === "environment") return fail("This server's email comes from its environment (SMTP_HOST). Change it there.");
   if ((await getSettings())["security.two_factor"] !== "optional") {
     return fail("Sign-in codes are required for some people (Security settings). Make them optional first, or those people couldn't sign in.");
   }
-  await sql`DELETE FROM system_settings WHERE key = ANY(${[...MAIL_KEYS, MAIL_PASSWORD_KEY]})`;
+  await sql`DELETE FROM system_settings WHERE key = ANY(${["mail.gmail", MAIL_PASSWORD_KEY]})`;
   forgetSettings();
   forgetMailPassword();
-  await audit({ actor: admin, action: "settings.updated", entityType: "settings", summary: "Removed the mail server" });
-  return { ok: true, message: "Mail server removed." };
+  await audit({ actor: admin, action: "settings.updated", entityType: "settings", summary: "Disconnected Gmail from sending email" });
+  return { ok: true, message: "Gmail disconnected." };
 }
 
 /** Data for /admin/settings/security. */

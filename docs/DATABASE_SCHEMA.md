@@ -155,6 +155,7 @@ comments in the migration files. Row counts are from the seeded development data
 | [`login_throttles`](#login_throttles) | Users, sessions, access | 0 |
 | [`auth_challenges`](#auth_challenges) | Users, sessions, access | 0 |
 | [`email_outbox`](#email_outbox) | Users, sessions, access | 0 |
+| [`mail_relay_tickets`](#mail_relay_tickets) | Users, sessions, access | 0 |
 | [`access_roles`](#access_roles) | Users, sessions, access | 6 |
 | [`rescuer_profiles`](#rescuer_profiles) | Users, sessions, access | 6 |
 | [`animal_categories`](#animal_categories) | Taxonomy and categories | 13 |
@@ -398,6 +399,18 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (user_id) REFERENCES users(id) ON DELETE CASCADE
 - **Index** `email_outbox_pick_idx`: (send_after) WHERE (status = ANY (ARRAY['queued'::text, 'sending'::text]))
 - **Index** `email_outbox_created_idx`: (created_at)
+
+### mail_relay_tickets
+
+Mail jobs the API hands to the website on hosts that block mail ports (see `MAIL_RELAY`). The website trades a ticket for its job once; only the ticket's SHA-256 hash is kept, and rows last two minutes.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `token_hash` | bytea | no |  | SHA-256 of the one-time ticket |
+| `job` | jsonb | no |  | `{ op: "verify" \| "send", server, message }` |
+| `expires_at` | timestamp with time zone | no |  |  |
+
+- **Primary key:** (token_hash)
 
 ### access_roles
 

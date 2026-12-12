@@ -50,7 +50,7 @@ export default async function SecuritySettings() {
               <Badge tone={sending ? "success" : "warning"} dot>{sending ? "Sending" : "Not sending"}</Badge>
             </span>
             <span className="mt-0.5 block truncate text-sm text-muted-foreground">
-              {sending ? `Codes and alerts go out through ${mail.server}` : "Set up a mail server so codes can reach people"}
+              {sending ? "Codes and alerts are going out" : "Connect Gmail so codes can reach people"}
             </span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-subtle-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
