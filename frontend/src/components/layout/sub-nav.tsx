@@ -3,10 +3,18 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { cn } from "@/utils";
+import { formatNumber } from "@pawmap/shared/format";
 
-type Item = { href: string; label: string; exact?: boolean; count?: number };
+type Item = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  count?: number;
+  /** Whether this tab is open, when the page knows better than its address does. */
+  active?: boolean;
+};
 
 /**
  * Underlined tab navigation between sibling pages. Tabs may differ only by a
@@ -35,10 +43,17 @@ export function SubNav({ items, className }: { items: Item[]; className?: string
     return true;
   };
 
+  // Where the tabs are wider than a phone, the open one is scrolled into view.
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const open = row.current?.querySelector<HTMLElement>("[aria-current=page]");
+    if (open) row.current!.scrollLeft = open.offsetLeft - (row.current!.clientWidth - open.offsetWidth) / 2;
+  }, [pathname, search]);
+
   return (
-    <nav className={cn("-mb-px flex gap-1 overflow-x-auto overflow-y-hidden", className)} aria-label="Section">
+    <nav ref={row} className={cn("edge-fade relative -mb-px flex gap-1 overflow-x-auto overflow-y-hidden", className)} aria-label="Section">
       {parsed.map((item) => {
-        const active = isActive(item);
+        const active = item.active ?? isActive(item);
         return (
           <Link
             key={item.href}
@@ -52,7 +67,7 @@ export function SubNav({ items, className }: { items: Item[]; className?: string
             {item.label}
             {item.count ? (
               <span className={cn("tabular rounded-full px-1.5 text-2xs font-semibold leading-5", active ? "bg-primary-soft text-primary-soft-foreground" : "bg-surface-sunken text-muted-foreground")}>
-                {item.count.toLocaleString()}
+                {formatNumber(item.count)}
               </span>
             ) : null}
             {active && (

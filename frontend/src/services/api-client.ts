@@ -23,17 +23,30 @@ export class ApiError extends Error {
   }
 }
 
+/** What the API needs to know about the visitor. A hosting proxy adds the city and country; sign-in alerts use them. */
+const VISITOR_HEADERS = ["cookie", "user-agent", "x-forwarded-for", "accept-language", "cf-ipcity", "cf-ipcountry", "x-vercel-ip-city", "x-vercel-ip-country"];
+
 /** Headers that identify the visitor to the API. */
 export async function forwardedHeaders(extra?: Record<string, string>) {
   const incoming = await headers();
   const h = new Headers(extra);
   h.set("accept", "application/json");
-  for (const name of ["cookie", "user-agent", "x-forwarded-for", "accept-language"]) {
+  for (const name of VISITOR_HEADERS) {
     const value = incoming.get(name);
     if (value) h.set(name, value);
   }
   return h;
 }
+
+/** How long to wait for an answer. The API itself gives up on a slow database query after 30 seconds. */
+const READ_TIMEOUT_MS = 40_000;
+const WRITE_TIMEOUT_MS = 60_000;
+
+/** The API took too long, so nobody knows how far it got. */
+export const timedOut = (err: unknown) => err instanceof Error && err.name === "TimeoutError";
+/** The request never reached the API, so it can't have changed anything. */
+export const neverArrived = (err: unknown) =>
+  /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT)$/.test(String((err as { cause?: { code?: string } })?.cause?.code));
 
 export async function apiFetch(path: string, init: { method?: string; body?: unknown } = {}) {
   const hasBody = init.body !== undefined;
@@ -42,6 +55,7 @@ export async function apiFetch(path: string, init: { method?: string; body?: unk
     headers: await forwardedHeaders(hasBody ? { "content-type": "application/json" } : undefined),
     body: hasBody ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
+    signal: AbortSignal.timeout(init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
   });
 }
 
@@ -52,12 +66,15 @@ export async function apiFetch(path: string, init: { method?: string; body?: unk
  */
 export async function api<T>(path: string): Promise<T> {
   let res: Response;
+  let text: string;
   try {
     res = await apiFetch(path);
-  } catch {
-    throw new ApiError(503, "The PawMap server can't be reached right now. Please try again in a moment.", "unreachable");
+    text = await res.text();
+  } catch (err) {
+    throw timedOut(err)
+      ? new ApiError(504, "PawMap is taking too long to answer. Please try again in a moment.", "timeout")
+      : new ApiError(503, "The PawMap server can't be reached right now. Please try again in a moment.", "unreachable");
   }
-  const text = await res.text();
   if (res.ok) return JSON.parse(text, reviveDates) as T;
 
   let body: { error?: string; code?: string } = {};

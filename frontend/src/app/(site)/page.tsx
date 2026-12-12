@@ -1,24 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { CSSProperties } from "react";
 import heroPhoto from "@/assets/hero-bacuit-bay.jpg";
 import { ArrowRight, ClipboardCheck, HeartHandshake, MapPin, MapPinned, Maximize2, PawPrint, Search, Siren, Stethoscope, Truck } from "lucide-react";
 import { LazyPreviewMap } from "@/components/map/lazy";
-import { CountUp } from "@/components/shared/count-up";
 import { ListingCard } from "@/components/shared/listing-card";
-import { Reveal } from "@/components/shared/reveal";
 import { buttonClass } from "@/components/ui/button";
 import { RESCUE_OUTCOME_LABELS } from "@pawmap/shared/constants";
-import { formatCompact, formatRelative } from "@pawmap/shared/format";
+import { formatCompact, formatNumber, formatRelative } from "@pawmap/shared/format";
+import { offers } from "@pawmap/shared/permissions";
 import type { ActivityItem, ListingCard as Listing } from "@pawmap/shared/types";
 import { api } from "@/services/api-client";
+import { getCurrentUser } from "@/services/auth";
 import { getPublicSettings } from "@/services/settings";
 import { cn, labelOf } from "@/utils";
 
 type Home = { stats: Record<string, number>; listings: Listing[]; activity: ActivityItem[] };
-
-/** Staggers the hero's entrance animation. */
-const riseDelay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
 
 // Where people go from the home page. Reporting has the hero's main button, so it isn't repeated here.
 const PATHS = [
@@ -43,7 +39,7 @@ const ACTIVITY_DOT: Record<string, string> = {
 
 function SectionHeading({ title, text, action }: { title: string; text?: string; action?: { href: string; label: string } }) {
   return (
-    <Reveal className="mb-6 flex items-end justify-between gap-4">
+    <div className="mb-6 flex items-end justify-between gap-4">
       <div>
         <h2 className="font-display text-2xl font-semibold sm:text-[1.75rem]">{title}</h2>
         {text && <p className="mt-1.5 text-muted-foreground">{text}</p>}
@@ -53,21 +49,22 @@ function SectionHeading({ title, text, action }: { title: string; text?: string;
           <span className="link-grow">{action.label}</span> <ArrowRight className="nudge size-4" />
         </Link>
       )}
-    </Reveal>
+    </div>
   );
 }
 
 export default async function HomePage() {
-  const [{ stats, listings, activity }, settings] = await Promise.all([api<Home>("/api/public/home"), getPublicSettings()]);
+  const [{ stats, listings, activity }, settings, user] = await Promise.all([api<Home>("/api/public/home"), getPublicSettings(), getCurrentUser()]);
+  const canReport = offers(user, "reporting.create");
 
   const places = stats.services + stats.shelters;
   // Operational figures appear once there is something to count.
   const numbers = [
     { value: formatCompact(stats.records), label: "wildlife records" },
-    { value: stats.species.toLocaleString(), label: "species and groups" },
-    { value: places.toLocaleString(), label: "vets and shelters" },
-    ...(stats.rescues_resolved_year > 0 ? [{ value: stats.rescues_resolved_year.toLocaleString(), label: "rescues resolved this year" }] : []),
-    ...(stats.adoptions_year > 0 ? [{ value: stats.adoptions_year.toLocaleString(), label: "adoptions this year" }] : []),
+    { value: formatNumber(stats.species), label: "species and groups" },
+    { value: formatNumber(places), label: "vets and shelters" },
+    ...(stats.rescues_resolved_year > 0 ? [{ value: formatNumber(stats.rescues_resolved_year), label: "rescues resolved this year" }] : []),
+    ...(stats.adoptions_year > 0 ? [{ value: formatNumber(stats.adoptions_year), label: "adoptions this year" }] : []),
   ].slice(0, 4);
 
   return (
@@ -80,68 +77,40 @@ export default async function HomePage() {
         <div aria-hidden className="hero-shade pointer-events-none absolute inset-0 -z-10" />
         <div className="mx-auto grid max-w-7xl gap-10 px-4 pb-16 pt-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-14 lg:pb-24 lg:pt-16">
           <div className="on-nav">
-            <p className="rise inline-flex items-center gap-2.5 rounded-full border border-border bg-surface py-1.5 pl-3 pr-3.5 text-xs font-medium text-muted-foreground shadow-xs">
-              <span className="relative flex size-2" aria-hidden>
-                <span className="absolute inset-0 animate-beacon rounded-full bg-success" />
-                <span className="relative size-2 rounded-full bg-success" />
-              </span>
-              Animal rescue network for the Philippines
-            </p>
-            <h1 className="rise mt-5 max-w-2xl text-4xl font-bold leading-[1.08] sm:text-5xl lg:text-[3.5rem]" style={riseDelay(70)}>
+            <h1 className="max-w-2xl text-4xl font-bold leading-[1.08] sm:text-5xl lg:text-[3.5rem]">
               Help animals in need, <span className="text-primary">anywhere in the Philippines.</span>
             </h1>
-            <p className="rise mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground" style={riseDelay(140)}>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
               Spot an animal in trouble? Pin it on the map and PawMap PH connects you with rescuers, shelters and vets nearby.
             </p>
-            <div className="rise mt-8 flex flex-wrap items-center gap-3" style={riseDelay(210)}>
-              <Link href="/report" className={buttonClass("accent", "lg", "group")}>
-                <Siren className="group-hover:animate-ring" /> Report an animal in need
-              </Link>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              {canReport && (
+                <Link href="/report" className={buttonClass("accent", "lg")}>
+                  <Siren /> Report an animal in need
+                </Link>
+              )}
               <Link href="/map" className={buttonClass("secondary", "lg", "group")}>
                 <MapPinned /> Explore the map <ArrowRight className="nudge" />
               </Link>
             </div>
-            <p className="rise mt-4 text-sm text-muted-foreground" style={riseDelay(260)}>
+            <p className="mt-4 text-sm text-muted-foreground">
               Already reported?{" "}
               <Link href="/account/reports" className="link-grow font-medium text-primary">
                 Track your report
               </Link>
             </p>
-            <dl className="rise mt-10 grid max-w-xl grid-cols-3 gap-4 border-t border-border pt-6 sm:gap-6" style={riseDelay(320)}>
-              {numbers.slice(0, 3).map((n) => (
-                // Reversed so the figure reads first on screen while the label stays first for screen readers.
-                <div key={n.label} className="flex flex-col-reverse justify-end">
-                  <dt className="mt-1 text-xs leading-snug text-muted-foreground sm:text-sm">{n.label}</dt>
-                  <dd className="font-display text-2xl font-semibold sm:text-4xl">
-                    <CountUp text={n.value} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
           </div>
 
-          <div className="rise relative" style={riseDelay(180)}>
-            <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-lg ring-1 ring-black/5 transition-shadow duration-300 hover:shadow-[0_24px_56px_-20px_rgb(var(--shadow-color)/0.35)]">
-              <LazyPreviewMap className="h-72 sm:h-96 lg:h-[27rem]" />
-              <Link
-                href="/map"
-                aria-label="Open the full map"
-                title="Open the full map"
-                className="absolute left-3 top-3 inline-flex size-10 items-center justify-center rounded-xl bg-surface/95 text-foreground shadow-md transition-[background-color,scale] duration-150 hover:bg-surface active:scale-95"
-              >
-                <Maximize2 className="size-[18px]" />
-              </Link>
-            </div>
-            {/* A chip that overlaps the map's corner. */}
-            <p className="rise absolute -bottom-4 left-4 flex items-center gap-2.5 rounded-2xl border border-border bg-surface px-4 py-2.5 text-sm shadow-lg sm:left-6" style={riseDelay(520)}>
-              <span className="flex size-8 items-center justify-center rounded-full bg-info-soft text-info-foreground">
-                <Stethoscope className="size-4" />
-              </span>
-              <span>
-                <span className="font-display block text-base font-semibold leading-tight">{places.toLocaleString()}</span>
-                <span className="block text-xs text-muted-foreground">vets and shelters on the map</span>
-              </span>
-            </p>
+          <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-lg">
+            <LazyPreviewMap className="h-72 sm:h-96 lg:h-[27rem]" />
+            <Link
+              href="/map"
+              aria-label="Open the full map"
+              title="Open the full map"
+              className="absolute left-3 top-3 inline-flex size-10 items-center justify-center rounded-xl bg-surface/95 text-foreground shadow-md transition-colors duration-150 hover:bg-surface"
+            >
+              <Maximize2 className="size-[18px]" />
+            </Link>
           </div>
         </div>
         {/* The photo's license (CC BY 4.0) asks for this credit. */}
@@ -160,18 +129,17 @@ export default async function HomePage() {
         <SectionHeading title="What do you need today?" />
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PATHS.map((t) => (
-            <Reveal as="li" key={t.href}>
-              <Link href={t.href} className="card-lift group flex h-full flex-col rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6">
-                <span className={cn("flex size-12 items-center justify-center rounded-2xl transition-transform duration-300 ease-out group-hover:-rotate-6 group-hover:scale-110", t.tint)}>
+            <li key={t.href}>
+              <Link href={t.href} className="card-hover flex h-full items-start gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-col sm:gap-5 sm:p-6">
+                <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl", t.tint)}>
                   <t.icon className="size-6" aria-hidden />
                 </span>
-                <span className="mt-5 text-lg font-semibold leading-snug">{t.title}</span>
-                <span className="mt-1.5 flex-1 text-sm text-muted-foreground">{t.text}</span>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary">
-                  Open <ArrowRight className="nudge size-4" aria-hidden />
+                <span>
+                  <span className="block text-lg font-semibold leading-snug">{t.title}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{t.text}</span>
                 </span>
               </Link>
-            </Reveal>
+            </li>
           ))}
         </ul>
       </section>
@@ -182,7 +150,7 @@ export default async function HomePage() {
           <SectionHeading title="How a rescue report works" text="It takes about two minutes, and you can follow every step." />
           <ol className="grid gap-8 md:grid-cols-3 md:gap-6">
             {STEPS.map((s, i) => (
-              <Reveal as="li" key={s.title} className="relative flex gap-4 md:block">
+              <li key={s.title} className="relative flex gap-4 md:block">
                 {/* The line that links one step to the next. */}
                 {i < STEPS.length - 1 && (
                   <span aria-hidden className="absolute left-6 top-14 h-[calc(100%-1.5rem)] w-px bg-border md:left-16 md:top-6 md:h-px md:w-[calc(100%-3rem)]" />
@@ -195,7 +163,7 @@ export default async function HomePage() {
                   <h3 className="mt-1 text-lg font-semibold">{s.title}</h3>
                   <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">{s.text}</p>
                 </div>
-              </Reveal>
+              </li>
             ))}
           </ol>
         </div>
@@ -205,15 +173,11 @@ export default async function HomePage() {
         <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-16">
           <SectionHeading
             title="Waiting for a home"
-            text={`${stats.available.toLocaleString()} ${stats.available === 1 ? "animal is" : "animals are"} ready for adoption from verified shelters.`}
+            text={`${formatNumber(stats.available)} ${stats.available === 1 ? "animal is" : "animals are"} ready for adoption from verified shelters.`}
             action={{ href: "/adopt", label: "See all" }}
           />
           <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-            {listings.map((l) => (
-              <Reveal key={l.id}>
-                <ListingCard listing={l} />
-              </Reveal>
-            ))}
+            {listings.map((l) => <ListingCard key={l.id} listing={l} />)}
           </div>
           <Link href="/adopt" className={buttonClass("secondary", "md", "mt-5 w-full sm:hidden")}>See all animals for adoption</Link>
         </section>
@@ -221,19 +185,17 @@ export default async function HomePage() {
 
       {/* The network in numbers, with the latest public updates when there are any. */}
       <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-16">
-        <Reveal className="on-nav relative isolate overflow-hidden rounded-3xl bg-nav bg-[linear-gradient(120deg,var(--nav-deep),var(--nav)_70%)] px-6 py-10 shadow-lg sm:px-10 lg:px-14 lg:py-14">
-          <PawPrint aria-hidden className="pointer-events-none absolute -right-10 -top-10 -z-10 size-72 rotate-12 text-white/[0.04]" />
+        <div className="on-nav rounded-3xl bg-nav px-6 py-10 sm:px-10 lg:px-14 lg:py-12">
           <div className={cn("grid gap-10", activity.length > 0 && "lg:grid-cols-[1.1fr_1fr] lg:gap-14")}>
             <div>
               <h2 className="font-display text-2xl font-semibold sm:text-[1.75rem]">Across the Philippines</h2>
               <p className="mt-1.5 max-w-md text-muted-foreground">Live totals from PawMap PH records.</p>
               <dl className={cn("mt-8 grid grid-cols-2 gap-x-6 gap-y-8", activity.length === 0 && "lg:grid-cols-4")}>
                 {numbers.map((n) => (
-                  <div key={n.label} className="flex flex-col-reverse justify-end border-l-2 border-primary/40 pl-4">
+                  // Reversed so the figure reads first on screen while the label stays first for screen readers.
+                  <div key={n.label} className="flex flex-col-reverse justify-end">
                     <dt className="mt-1 text-sm leading-snug text-muted-foreground">{n.label}</dt>
-                    <dd className="font-display text-4xl font-semibold text-foreground lg:text-5xl">
-                      <CountUp text={n.value} />
-                    </dd>
+                    <dd className="font-display text-4xl font-semibold text-foreground">{n.value}</dd>
                   </div>
                 ))}
               </dl>
@@ -265,13 +227,13 @@ export default async function HomePage() {
               </div>
             )}
           </div>
-        </Reveal>
+        </div>
       </section>
 
       {/* Shelters and rescuers get their accounts from the PawMap team. */}
       {settings.contactEmail && (
         <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-16">
-          <Reveal className="flex flex-col items-start justify-between gap-5 rounded-3xl border border-border bg-surface p-6 shadow-xs sm:flex-row sm:items-center sm:p-8">
+          <div className="flex flex-col items-start justify-between gap-5 rounded-3xl border border-border bg-surface p-6 shadow-xs sm:flex-row sm:items-center sm:p-8">
             <div className="flex items-start gap-4">
               <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent sm:flex">
                 <HeartHandshake className="size-6" aria-hidden />
@@ -286,7 +248,7 @@ export default async function HomePage() {
             <a href={`mailto:${settings.contactEmail}?subject=${encodeURIComponent("Joining PawMap PH")}`} className={buttonClass("primary", "md", "group shrink-0")}>
               Get in touch <ArrowRight className="nudge" />
             </a>
-          </Reveal>
+          </div>
         </section>
       )}
     </div>

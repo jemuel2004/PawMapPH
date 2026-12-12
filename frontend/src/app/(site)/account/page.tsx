@@ -5,6 +5,7 @@ import { ApplicationStatusBadge, LostFoundStatusBadge, RescueStatusBadge } from 
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, Panel } from "@/components/ui/layout-bits";
 import { requireUser } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { LF_KIND_LABELS, RESCUE_ANIMAL_TYPES, ROLE_HOME } from "@pawmap/shared/constants";
 import { formatRelative } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
@@ -26,19 +27,19 @@ export default async function AccountOverview() {
     <div className="space-y-6">
       {user.role !== "client" && (
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm">Your tools as a {user.role === "admin" ? "administrator" : user.role === "rescuer" ? "rescuer" : "shelter manager"} are in your dashboard.</p>
+          <p className="text-sm">Your work as {user.roleName} is in your dashboard.</p>
           <Link href={ROLE_HOME[user.role]} className={buttonClass("primary", "sm")}><LayoutDashboard /> Open dashboard</Link>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Panel
           title="Rescue reports"
           actions={<Link href="/account/reports" className="text-sm text-primary hover:underline">View all</Link>}
           bodyClassName="p-0"
         >
           {reports.length === 0 ? (
-            <EmptyState icon={<Siren />} title="No reports yet" description="When you report an animal in need, you can follow its progress here." action={<Link href="/report" className={buttonClass("accent", "sm")}>Report a rescue</Link>} />
+            <EmptyState icon={<Siren />} title="No reports yet" description="When you report an animal in need, you can follow its progress here." action={can(user, "reporting.create") && <Link href="/report" className={buttonClass("accent", "sm")}>Report a rescue</Link>} />
           ) : (
             <ul className="divide-y divide-border">
               {reports.map((r) => (
@@ -46,7 +47,7 @@ export default async function AccountOverview() {
                   <Link href={`/account/reports/${r.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-surface-muted">
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{r.reference_code} · {labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.place ?? "Location set"} · updated {formatRelative(r.updated_at)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">Updated {formatRelative(r.updated_at)}{r.place && ` · ${r.place}`}</span>
                     </span>
                     <RescueStatusBadge value={r.status} />
                   </Link>
@@ -59,7 +60,7 @@ export default async function AccountOverview() {
         <div className="space-y-6">
           <Panel title="Lost and found posts" actions={<Link href="/account/lost-found" className="text-sm text-primary hover:underline">View all</Link>} bodyClassName="p-0">
             {posts.length === 0 ? (
-              <EmptyState icon={<Search />} title="No posts" description="Post a lost or found pet to see possible matches." action={<Link href="/lost-found/new" className={buttonClass("secondary", "sm")}>Post a pet</Link>} />
+              <EmptyState icon={<Search />} title="No posts" description="Post a lost or found pet to see possible matches." action={can(user, "posts.create") && <Link href="/lost-found/new" className={buttonClass("secondary", "sm")}>Post a pet</Link>} />
             ) : (
               <ul className="divide-y divide-border">
                 {posts.map((p) => (

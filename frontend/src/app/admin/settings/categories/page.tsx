@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { TextLink } from "@/components/ui/layout-bits";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { formatNumber } from "@pawmap/shared/format";
 import { CategoryDialog, DeleteCategory, type CategoryValues } from "./category-dialog";
 import { api } from "@/services/api-client";
@@ -15,7 +16,8 @@ type Categories = {
 export const metadata: Metadata = { title: "Animal categories" };
 
 export default async function CategoriesPage() {
-  await requireRole("admin");
+  const user = await requirePermission("settings.view");
+  const canEdit = can(user, "settings.manage");
   const { categories, unassigned } = await api<Categories>("/api/admin/categories");
   const nextOrder = (categories.at(-1)?.sort_order ?? 0) + 10;
 
@@ -26,7 +28,7 @@ export default async function CategoriesPage() {
           Categories group species on the map, in the directory and in reports. Imported species join a category through its taxon groups
           (taxonomic classes such as Aves or Reptilia).
         </p>
-        <CategoryDialog nextOrder={nextOrder} />
+        {canEdit && <CategoryDialog nextOrder={nextOrder} />}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
@@ -38,7 +40,7 @@ export default async function CategoriesPage() {
               <TH>Taxon groups</TH>
               <TH className="text-right">Species</TH>
               <TH className="text-right">Records</TH>
-              <TH className="w-24"><span className="sr-only">Actions</span></TH>
+              {canEdit && <TH className="w-24"><span className="sr-only">Actions</span></TH>}
             </tr>
           </THead>
           <tbody>
@@ -52,17 +54,19 @@ export default async function CategoriesPage() {
                   {c.description && <p className="max-w-md text-xs text-muted-foreground">{c.description}</p>}
                 </TD>
                 <TD className="capitalize text-muted-foreground">{c.kind}</TD>
-                <TD className="text-muted-foreground">{c.taxon_groups.length ? c.taxon_groups.join(", ") : "—"}</TD>
-                <TD className="tabular text-right">
-                  {c.species ? <Link href={`/admin/species?category=${c.id}`} className="hover:underline">{formatNumber(c.species)}</Link> : 0}
+                <TD label="Groups" className="text-muted-foreground">{c.taxon_groups.length ? c.taxon_groups.join(", ") : "—"}</TD>
+                <TD label="Species" className="tabular text-right">
+                  <TextLink href={c.species > 0 && can(user, "species.view") && `/admin/species?category=${c.id}`} className="text-foreground">{formatNumber(c.species)}</TextLink>
                 </TD>
-                <TD className="tabular text-right">{formatNumber(c.records)}</TD>
-                <TD>
-                  <div className="flex justify-end gap-1">
-                    <CategoryDialog category={c} />
-                    <DeleteCategory id={c.id} name={c.name} inUse={c.species + c.records > 0} />
-                  </div>
-                </TD>
+                <TD label="Records" className="tabular text-right">{formatNumber(c.records)}</TD>
+                {canEdit && (
+                  <TD>
+                    <div className="flex justify-end gap-1">
+                      <CategoryDialog category={c} />
+                      <DeleteCategory id={c.id} name={c.name} inUse={c.species + c.records > 0} />
+                    </div>
+                  </TD>
+                )}
               </TR>
             ))}
           </tbody>

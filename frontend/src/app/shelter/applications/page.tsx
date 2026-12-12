@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Inbox, X } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
-import { FilterBar, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput } from "@/components/data/list-controls";
+import { FilterBar, FilterTabs, ListProvider, Pagination, PendingRegion } from "@/components/data/list-controls";
 import { ApplicationStatusBadge } from "@/components/shared/status";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
@@ -30,7 +30,7 @@ const GROUPS: Record<string, string[]> = {
 };
 
 export default async function ApplicationsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireShelterManager();
+  await requireShelterManager("shelter_applications.view");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["created"] as const, defaultSort: "created", defaultDir: "asc" });
   const tab = p.get("status");
@@ -59,9 +59,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
             { value: "closed", label: "Closed", count: count(GROUPS.closed) },
           ]}
         />
-        <FilterBar filterKeys={["q"]}>
-          <SearchInput placeholder="Search applicant, animal or reference" />
-        </FilterBar>
+        <FilterBar search="Applicant, animal or reference" />
         <PendingRegion className="overflow-hidden rounded-xl border border-border bg-surface">
           {rows.length === 0 ? (
             <EmptyState icon={<Inbox />} title="No applications here" description={tab ? "Try another tab." : "New applications appear here and in your notifications."} />
@@ -94,7 +92,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                       <span className="block text-xs">{[r.has_children && "children at home", r.other_pets && "has other pets"].filter(Boolean).join(" · ") || "No children or other pets"}</span>
                     </TD>
                     <TD><ApplicationStatusBadge value={r.status} /></TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{formatRelative(tab === "closed" ? r.updated_at : r.created_at)}</TD>
+                    <TD label={tab === "closed" ? "Closed" : "Sent"} className="whitespace-nowrap text-muted-foreground">{formatRelative(tab === "closed" ? r.updated_at : r.created_at)}</TD>
                   </TR>
                 ))}
               </tbody>

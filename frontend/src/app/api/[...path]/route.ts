@@ -6,6 +6,9 @@
  */
 const BACKEND_URL = (process.env.BACKEND_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 
+/** How long the API may take to start answering. Streams and downloads then last as long as they need. */
+const ANSWER_TIMEOUT_MS = 60_000;
+
 // Hop-by-hop and host headers aren't forwarded.
 const SKIP_REQUEST = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "content-length"]);
 const SKIP_RESPONSE = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length"]);
@@ -24,6 +27,9 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
   headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
   if (client) headers.set("x-forwarded-for", client);
 
+  // Uploads are left out: their answer only starts once the whole file has arrived.
+  const late = new AbortController();
+  const timer = request.body ? undefined : setTimeout(() => late.abort(), ANSWER_TIMEOUT_MS);
   let upstream: Response;
   try {
     upstream = await fetch(target, {
@@ -32,11 +38,19 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
       body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
       // Stream request bodies (uploads) without buffering them.
       duplex: "half",
+      // The visitor's cookie is already among the headers. With "include", fetch would turn a 401
+      // to a streamed request into a connection error, as it can't send the stream a second time.
+      credentials: "omit",
       redirect: "manual",
-      signal: request.signal,
+      signal: AbortSignal.any([request.signal, late.signal]),
     } as RequestInit);
   } catch {
+    if (late.signal.aborted) {
+      return Response.json({ error: "PawMap is taking too long to answer. Please try again in a moment.", code: "timeout" }, { status: 504 });
+    }
     return Response.json({ error: "The PawMap server can't be reached right now. Please try again in a moment.", code: "unreachable" }, { status: 502 });
+  } finally {
+    clearTimeout(timer);
   }
 
   const out = new Headers();

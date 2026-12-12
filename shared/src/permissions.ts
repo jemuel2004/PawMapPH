@@ -1,4 +1,4 @@
-import type { Role } from "./constants";
+import { ROLE_LABELS, type Role } from "./constants";
 
 /**
  * What people may do, written as `module.action`. Which permissions a role holds is stored in
@@ -159,6 +159,7 @@ export const PERMISSION_MODULES = {
       view: "See the list of backups",
       create: "Make a backup and check it",
       delete: "Delete backups",
+      manage: "Change the daily schedule and how many backups are kept",
     },
   },
   audit: {
@@ -258,12 +259,25 @@ export type Permission = { [M in PermissionModule]: `${M}.${keyof Modules[M]["ac
 /** The modules as a plain list, for screens that show them. */
 export const permissionModules = (Object.entries(PERMISSION_MODULES) as [PermissionModule, ModuleDefinition][]).map(([key, m]) => ({ key, ...m }));
 
+/** What settles each queue of the Verification page. Someone sees the queues their role settles. */
+export const VERIFICATION_QUEUES = {
+  rescues: "rescues.approve",
+  shelters: "shelters.approve",
+  services: "services.approve",
+  records: "records.approve",
+  lostfound: "lostfound.approve",
+} as const satisfies Record<string, Permission>;
+export const VERIFICATION_PERMISSIONS: readonly Permission[] = Object.values(VERIFICATION_QUEUES);
+
 /** Every permission an account of this kind can hold. */
 export function permissionsFor(role: Role): Permission[] {
   return permissionModules
     .filter((m) => m.roles.includes(role))
     .flatMap((m) => Object.keys(m.actions).map((action) => `${m.key}.${action}` as Permission));
 }
+
+/** What opens the "Reports and exports" page: the printed summary, or any download of the administration area. */
+export const REPORT_PERMISSIONS: readonly Permission[] = ["analytics.view", ...permissionsFor("admin").filter((p) => p.endsWith(".export"))];
 
 /**
  * The permissions an account really has, from the list stored for its role. Anything its kind of
@@ -284,4 +298,39 @@ export function effectivePermissions(role: Role, stored: readonly string[]): Per
 /** Whether someone holds a permission (or any one of several). */
 export function can(user: { permissions: readonly Permission[] } | null | undefined, ...anyOf: Permission[]): boolean {
   return Boolean(user && anyOf.some((p) => user.permissions.includes(p)));
+}
+
+/**
+ * Whether a public page offers something that needs an account: to visitors, who sign in on the
+ * way there, and to people who hold the permission.
+ */
+export const offers = (user: { permissions: readonly Permission[] } | null | undefined, permission: Permission) => !user || can(user, permission);
+
+/** A role as a screen shows it in a picker. `id` is missing for administrators, whose role isn't stored. */
+export type RoleOption = { id: number | null; baseRole: Role; name: string; description: string; isDefault: boolean };
+
+/** A stored role, with who changed it and how many people have it. */
+export type AccessRole = {
+  id: number;
+  baseRole: Exclude<Role, "admin">;
+  name: string;
+  description: string;
+  permissions: Permission[];
+  isDefault: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+  people: number;
+};
+
+/**
+ * How a picker writes a role: the kind of account alone for its default role ("client"),
+ * or with the role's id for any other ("staff:4").
+ */
+export const roleValue = (baseRole: Role, id: number | null) => (id ? `${baseRole}:${id}` : baseRole);
+
+/** The reverse of `roleValue`, or null when the text isn't one. */
+export function readRoleValue(value: unknown): { role: Role; accessRoleId: number | null } | null {
+  const match = typeof value === "string" ? /^([a-z_]+)(?::(\d{1,9}))?$/.exec(value) : null;
+  if (!match || !(match[1] in ROLE_LABELS)) return null;
+  return { role: match[1] as Role, accessRoleId: match[2] ? Number(match[2]) : null };
 }

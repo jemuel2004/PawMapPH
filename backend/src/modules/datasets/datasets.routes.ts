@@ -1,22 +1,24 @@
 import { Router } from "express";
-import { allow } from "@/middleware/auth";
+import { permit } from "@/middleware/auth";
 import { datasetsController as c } from "./datasets.controller";
 
 export const datasetsRoutes = Router();
-const admin = allow("admin");
+const view = permit("datasets.view");
+const manage = permit("datasets.manage");
 
 // Import files (upload, live status, rejected rows, original file)
-datasetsRoutes.post("/imports", admin, c.upload);
-datasetsRoutes.get("/imports/:id", admin, c.status);
-datasetsRoutes.get("/imports/:id/errors", admin, c.errorsCsv);
-datasetsRoutes.get("/imports/:id/file", admin, c.originalFile);
+datasetsRoutes.post("/imports", permit("datasets.create"), c.upload);
+datasetsRoutes.get("/imports/:id", view, c.status);
+datasetsRoutes.get("/imports/:id/errors", view, c.errorsCsv);
+datasetsRoutes.get("/imports/:id/file", view, c.originalFile);
 
-datasetsRoutes.post("/admin/imports/:id/cancel", admin, c.cancelImport);
-datasetsRoutes.post("/admin/imports/:id/rerun", admin, c.rerunImport);
-datasetsRoutes.post("/admin/sources", admin, c.saveSource);
-datasetsRoutes.delete("/admin/sources/:id", admin, c.deleteSource);
-datasetsRoutes.post("/admin/jobs", admin, c.startMaintenanceJob);
-datasetsRoutes.get("/admin/datasets", allow("admin"), c.overview);
-datasetsRoutes.get("/admin/jobs", allow("admin"), c.jobs);
-datasetsRoutes.get("/admin/sources", allow("admin"), c.sources);
-datasetsRoutes.get("/admin/imports/:id", allow("admin"), c.importDetail);
+datasetsRoutes.get("/admin/datasets", view, c.overview);
+datasetsRoutes.get("/admin/sources", view, c.sources);
+datasetsRoutes.post("/admin/sources", manage, c.saveSource);
+datasetsRoutes.delete("/admin/sources/:id", manage, c.deleteSource);
+datasetsRoutes.get("/admin/imports/:id", view, c.importDetail);
+datasetsRoutes.post("/admin/imports/:id/cancel", manage, c.cancelImport);
+datasetsRoutes.post("/admin/imports/:id/rerun", manage, c.rerunImport);
+datasetsRoutes.get("/admin/jobs", view, c.jobs);
+// Which of these may start a job depends on the job (see startMaintenanceJob).
+datasetsRoutes.post("/admin/jobs", permit("datasets.manage", "records.approve", "rescues.approve", "species.edit"), c.startMaintenanceJob);

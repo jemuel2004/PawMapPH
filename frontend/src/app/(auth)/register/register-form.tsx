@@ -21,7 +21,7 @@ export function RegisterForm({ next }: { next?: string }) {
   return (
     <>
       {done && <AuthSuccess title="Account created" text="Opening your account…" />}
-      <form method="post" onSubmit={onSubmit} className="stagger mt-6 space-y-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
         <input type="hidden" name="next" value={next ?? ""} />
         <Field label="Full name" htmlFor="fullName" error={errors.fullName}>
           <Input {...field("fullName")} autoComplete="name" required autoFocus />

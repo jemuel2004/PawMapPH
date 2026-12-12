@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { StatusScreen } from "@/components/shared/status-screen";
 import { buttonClass } from "@/components/ui/button";
 import { getCurrentUser } from "@/services/auth";
-import { ROLE_HOME, ROLE_LABELS } from "@pawmap/shared/constants";
+import { ROLE_HOME } from "@pawmap/shared/constants";
 
 export default async function Forbidden() {
   const user = await getCurrentUser();
@@ -14,7 +14,7 @@ export default async function Forbidden() {
       title="You don't have access to this page"
       text={
         user
-          ? `You're signed in as ${user.fullName} (${ROLE_LABELS[user.role]}). This area is for a different role.`
+          ? `You're signed in as ${user.fullName}, and your role (${user.roleName}) doesn't include it. If you need it for your work, ask an administrator.`
           : "Sign in with an account that has access to this area."
       }
     >

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { formatNumber } from "@pawmap/shared/format";
 import type { Settings } from "@pawmap/shared/settings";
 import { pluralize } from "@pawmap/shared/text";
 import { Badge } from "@/components/ui/badge";
@@ -53,9 +54,9 @@ export default async function SecuritySettings() {
           className="mt-4 gap-y-3 border-t border-border pt-4"
           items={[
             ...(mail.server ? [{ label: "Mail server", value: mail.server }] : []),
-            { label: "Last 7 days", value: `${mail.sent.toLocaleString()} sent, ${mail.waiting.toLocaleString()} waiting, ${mail.failed.toLocaleString()} failed` },
+            { label: "Last 7 days", value: `${formatNumber(mail.sent)} sent, ${formatNumber(mail.waiting)} waiting, ${formatNumber(mail.failed)} failed` },
             ...(mail.last_error ? [{ label: "Latest problem", value: mail.last_error }] : []),
-            { label: "Accounts with sign-in codes", value: `${people.codes.toLocaleString()} of ${people.active.toLocaleString()}` },
+            { label: "Accounts with sign-in codes", value: `${formatNumber(people.codes)} of ${formatNumber(people.active)}` },
           ]}
         />
         <div className="mt-4 border-t border-border pt-4">

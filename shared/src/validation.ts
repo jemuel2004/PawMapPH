@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PH_BOUNDS } from "./constants";
+import { dateParam } from "./list-params";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
@@ -61,21 +62,17 @@ export function optionalEnum<T extends Record<string, string>>(map: T) {
     .transform((v) => v ?? null);
 }
 
-export const latitude = z.coerce
-  .number({ error: "Pick a location on the map" })
-  .min(PH_BOUNDS.minLat, "The location must be inside the Philippines")
-  .max(PH_BOUNDS.maxLat, "The location must be inside the Philippines");
-
-export const longitude = z.coerce
-  .number({ error: "Pick a location on the map" })
-  .min(PH_BOUNDS.minLng, "The location must be inside the Philippines")
-  .max(PH_BOUNDS.maxLng, "The location must be inside the Philippines");
+const coordinate = (min: number, max: number) => {
+  const outside = "The location must be inside the Philippines";
+  return z.preprocess(emptyToUndefined, z.coerce.number({ error: "Pick a location on the map" }).min(min, outside).max(max, outside));
+};
+export const latitude = coordinate(PH_BOUNDS.minLat, PH_BOUNDS.maxLat);
+export const longitude = coordinate(PH_BOUNDS.minLng, PH_BOUNDS.maxLng);
 
 export const dateString = (label: string) =>
   z
     .string({ error: `${label} is required` })
-    .regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a valid date`)
-    .refine((v) => !Number.isNaN(Date.parse(v)), `${label} must be a valid date`);
+    .refine((v) => dateParam(v) !== null, `${label} must be a valid date`);
 
 export const pastDate = (label: string) =>
   dateString(label).refine((v) => Date.parse(v) <= Date.now() + 86_400_000, `${label} can't be in the future`);

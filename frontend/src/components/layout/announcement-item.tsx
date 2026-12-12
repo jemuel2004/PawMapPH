@@ -1,7 +1,7 @@
 "use client";
 
 import { Info, Siren, TriangleAlert, X } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dismissAnnouncement } from "@/actions/notifications";
 import { cn } from "@/utils";
 
@@ -22,6 +22,17 @@ export function AnnouncementItem({ id, title, body, level, signedIn, variant }: 
   variant: "site" | "dashboard";
 }) {
   const [hidden, setHidden] = useState(false);
+  // On phones a long announcement starts at two lines, so it doesn't push the page down.
+  const text = useRef<HTMLParagraphElement>(null);
+  const [whole, setWhole] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    const el = text.current;
+    if (!el || whole) return;
+    const watch = new ResizeObserver(() => setClipped(el.scrollHeight > el.clientHeight + 1));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [whole]);
   const key = `pawmap-dismissed-${id}`;
   // Visitors who aren't signed in dismiss announcements in this browser only.
   const dismissedHere = useSyncExternalStore(
@@ -53,13 +64,16 @@ export function AnnouncementItem({ id, title, body, level, signedIn, variant }: 
   };
 
   return (
-    // On the public site the banner is a rounded bar that lines up with the floating header.
-    <div role={level === "critical" ? "alert" : "status"} className={cn("animate-fade-up", variant === "site" && "px-3 pb-2 sm:px-6")}>
+    // On the public site it stands between the header and the page, as wide as the page's content.
+    <div role={level === "critical" ? "alert" : "status"} className={cn("animate-fade-up", variant === "site" && "px-4 py-3 sm:px-6")}>
       <div className={cn("flex items-start gap-3 rounded-xl px-4 py-3 text-sm", cls, variant === "site" && "mx-auto max-w-[77rem]")}>
         <Icon className="mt-0.5 size-[18px] shrink-0" aria-hidden />
-        <p className="min-w-0 flex-1">
-          <span className="font-semibold">{title}.</span> <span className="opacity-90">{body}</span>
-        </p>
+        <div className="min-w-0 flex-1">
+          <p ref={text} className={cn(!whole && "max-sm:line-clamp-2")}>
+            <span className="font-semibold">{title}.</span> <span className="opacity-90">{body}</span>
+          </p>
+          {clipped && !whole && <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setWhole(true)}>Read more</button>}
+        </div>
         {level !== "critical" && (
           <button onClick={dismiss} className="-mr-1.5 -mt-0.5 rounded-md p-1.5 opacity-70 transition-[opacity,background-color] duration-150 hover:bg-black/5 hover:opacity-100" aria-label="Dismiss announcement">
             <X className="size-4" />

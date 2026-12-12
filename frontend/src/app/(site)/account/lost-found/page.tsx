@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/layout-bits";
 import { requireUser } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { LF_KIND_LABELS, PET_TYPES } from "@pawmap/shared/constants";
 import { formatDate } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
@@ -19,13 +20,15 @@ type MyPosts = {
 export const metadata: Metadata = { title: "My lost and found posts" };
 
 export default async function MyLostFoundPage() {
-  await requireUser();
+  const user = await requireUser();
   const { rows } = await api<MyPosts>("/api/account/lost-found");
   return (
     <div>
-      <div className="mb-4 flex justify-end">
-        <Link href="/lost-found/new" className={buttonClass("primary", "sm")}><Plus /> Post a pet</Link>
-      </div>
+      {can(user, "posts.create") && (
+        <div className="mb-4 flex justify-end">
+          <Link href="/lost-found/new" className={buttonClass("primary", "sm")}><Plus /> Post a pet</Link>
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState icon={<Search />} title="No posts yet" description="Post a missing or found pet to see possible matches from nearby reports." />

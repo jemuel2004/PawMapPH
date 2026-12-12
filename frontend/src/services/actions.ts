@@ -2,7 +2,7 @@ import "server-only";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { formToObject, type ActionResult } from "@pawmap/shared/action";
-import { apiFetch, reviveDates } from "./api-client";
+import { apiFetch, neverArrived, reviveDates } from "./api-client";
 
 type Input = FormData | Record<string, unknown> | undefined;
 
@@ -41,16 +41,23 @@ export async function act<T = undefined>(method: "POST" | "PUT" | "PATCH" | "DEL
   for (const [k, v] of Object.entries(body)) if (typeof v === "object" && v !== null && "arrayBuffer" in v) delete body[k];
 
   let res: Response;
+  let text: string;
   try {
     res = await apiFetch(path, { method, body });
-  } catch {
-    return { ok: false, message: "We couldn't reach the PawMap server, so nothing was saved. Please try again." };
+    text = await res.text();
+  } catch (err) {
+    return {
+      ok: false,
+      message: neverArrived(err)
+        ? "We couldn't reach the PawMap server, so nothing was saved. Please try again."
+        : "The PawMap server didn't answer in time. Your change may have been saved, so check before you send it again.",
+    };
   }
   await relayCookies(res);
 
   let data: unknown = null;
   try {
-    data = JSON.parse(await res.text(), reviveDates);
+    data = JSON.parse(text, reviveDates);
   } catch {
     // not JSON
   }

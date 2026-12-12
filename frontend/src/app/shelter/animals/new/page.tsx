@@ -7,7 +7,7 @@ import { AnimalForm } from "../animal-form";
 export const metadata: Metadata = { title: "Record an intake" };
 
 export default async function NewIntake({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireShelterManager();
+  await requireShelterManager("shelter_animals.create");
   const rescue = getParam(await searchParams, "rescue");
   return (
     <div className="mx-auto max-w-4xl animate-fade-in">

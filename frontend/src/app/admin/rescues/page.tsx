@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, Siren } from "lucide-react";
-import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput, SortHeader } from "@/components/data/list-controls";
+import { Siren } from "lucide-react";
+import { ExportMenu } from "@/components/data/export-menu";
+import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SortHeader } from "@/components/data/list-controls";
 import { RescueStatusBadge, UrgencyBadge } from "@/components/shared/status";
-import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUE_ANIMAL_TYPES, RESCUE_SITUATIONS, URGENCY_LABELS } from "@pawmap/shared/constants";
 import { formatRelative } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
-import { buildQuery, labelOf } from "@/utils";
+import { labelOf } from "@/utils";
 import { api, qs } from "@/services/api-client";
 
 type RescueList = {
@@ -32,7 +33,7 @@ const GROUPS: Record<string, string[]> = {
 };
 
 export default async function AdminRescues({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("admin");
+  const user = await requirePermission("rescues.view");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["created", "urgency", "updated"] as const, defaultSort: "created" });
   const status = p.get("status");
@@ -47,11 +48,7 @@ export default async function AdminRescues({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Rescue reports"
         description="Review new reports, assign rescuers and follow cases to their outcome."
-        actions={
-          <a href={`/api/export/rescues${buildQuery({ status, urgency, animal, province, q: p.q })}`} className={buttonClass("secondary", "md")}>
-            <Download /> Export CSV
-          </a>
-        }
+        actions={can(user, "rescues.export") && <ExportMenu dataset="rescues" filters={{ status, urgency, animal, province, q: p.q }} />}
       />
       <ListProvider>
         <FilterTabs
@@ -66,8 +63,7 @@ export default async function AdminRescues({ searchParams }: { searchParams: Pro
             { value: "closed", label: "Closed", count: count(GROUPS.closed) },
           ]}
         />
-        <FilterBar filterKeys={["q", "urgency", "animal", "province"]}>
-          <SearchInput placeholder="Search code, description, reporter" />
+        <FilterBar search="Code, name or details" filterKeys={["urgency", "animal", "province"]}>
           <FilterSelect name="urgency" label="Urgency" options={Object.entries(URGENCY_LABELS).map(([value, label]) => ({ value, label }))} />
           <FilterSelect name="animal" label="Animal" options={Object.entries(RESCUE_ANIMAL_TYPES).map(([value, label]) => ({ value, label }))} />
           <FilterSelect name="province" label="Province" options={provinces.map((x) => ({ value: x.code, label: x.name }))} />
@@ -93,16 +89,16 @@ export default async function AdminRescues({ searchParams }: { searchParams: Pro
                 {rows.map((r) => (
                   <TR key={r.id}>
                     <TD>
-                      <Link href={`/admin/rescues/${r.id}`} className="font-medium hover:underline">{r.reference_code}</Link>
+                      <Link href={`/admin/rescues/${r.id}`} className="whitespace-nowrap font-medium hover:underline">{r.reference_code}</Link>
                       <p className="text-xs text-muted-foreground">{labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)} · {labelOf(RESCUE_SITUATIONS, r.situation)}</p>
                     </TD>
                     <TD><UrgencyBadge value={r.urgency} /></TD>
                     <TD><RescueStatusBadge value={r.status} /></TD>
-                    <TD className="max-w-48 truncate text-muted-foreground">{r.place}</TD>
-                    <TD className="whitespace-nowrap">{r.reporter}</TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{r.rescuer ?? "—"}</TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{formatRelative(r.created_at)}</TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{formatRelative(r.updated_at)}</TD>
+                    <TD className="max-w-48 truncate text-muted-foreground">{r.place || "—"}</TD>
+                    <TD label="Reporter" className="whitespace-nowrap">{r.reporter}</TD>
+                    <TD label="Rescuer" className="whitespace-nowrap text-muted-foreground">{r.rescuer ?? "—"}</TD>
+                    <TD label="Reported" className="whitespace-nowrap text-muted-foreground">{formatRelative(r.created_at)}</TD>
+                    <TD label="Updated" className="whitespace-nowrap text-muted-foreground">{formatRelative(r.updated_at)}</TD>
                   </TR>
                 ))}
               </tbody>

@@ -3,6 +3,7 @@ export const AUDIT_AREAS = {
   auth: "Sign-in and registration",
   account: "Own account changes",
   user: "User management",
+  role: "Roles and permissions",
   rescue: "Rescue reports",
   lostfound: "Lost and found",
   adoption: "Adoption applications",

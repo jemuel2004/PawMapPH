@@ -21,6 +21,13 @@ export function readListParams<S extends string>(
   return { page, size, offset: (page - 1) * size, sort, dir, q: get("q"), get };
 }
 
+/** A YYYY-MM-DD date that exists, or null. Anything else in a date filter is ignored. */
+export function dateParam(v: string | null | undefined) {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v) ? v : null;
+}
+
 export function getParam(sp: SearchParams, key: string) {
   const v = sp[key];
   const s = Array.isArray(v) ? v[0] : v;

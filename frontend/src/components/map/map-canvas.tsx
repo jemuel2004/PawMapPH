@@ -12,49 +12,28 @@ import {
   type LngLatBoundsLike,
   type StyleSpecification,
 } from "maplibre-gl";
+import { RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useIsDark } from "@/components/layout/theme";
+import { Button } from "@/components/ui/button";
+import { locationError } from "@/hooks/use-my-location";
 import { toast } from "@/utils/toast";
 import { cn } from "@/utils";
 import { BasemapSwitcher } from "./basemap-switcher";
-import { addRelief, nullSafeFilters, readSavedBasemap, saveBasemap, styleFor, styleKey, STYLE_DARK, STYLE_LIGHT, type BasemapId } from "./basemaps";
+import { addRelief, keepOwnLayers, readSavedBasemap, repairStyle, saveBasemap, styleFor, styleKey, STYLE_DARK, STYLE_LIGHT, tidyNames, type BasemapId } from "./basemaps";
 import { addMarkerIcons } from "./icons";
 
 export { STYLE_DARK, STYLE_LIGHT };
 export const PH_VIEW: LngLatBoundsLike = [[116.6, 4.6], [127.0, 21.0]];
+const STYLE_TIMEOUT_MS = 20_000;
 
 let workerConfigured = false;
 
-/** Our own sources and layers use this prefix so they survive basemap swaps. */
-export const OWN = "pm-";
+/** Every basemap passes through here on its way to the map. */
+const adjusted = (prev: StyleSpecification | undefined, next: StyleSpecification) => keepOwnLayers(prev, tidyNames(repairStyle(next)));
 
-function keepOwnLayers(prev: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification {
-  if (!prev) return next;
-  const sources = { ...next.sources };
-  for (const [id, src] of Object.entries(prev.sources)) if (id.startsWith(OWN)) sources[id] = src;
-  return { ...next, sources, layers: [...next.layers, ...prev.layers.filter((l) => l.id.startsWith(OWN))] };
-}
-
-/** Every basemap passes through here: its filters made null-safe (basemaps.ts), our own layers kept. */
-function transformStyle(prev: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification {
-  return keepOwnLayers(prev, nullSafeFilters(next));
-}
-
-/** Explains why the browser didn't share a location (Geolocation API error codes). */
-export function locationError(err: { code: number }) {
-  if (!window.isSecureContext) {
-    toast.warning("Location needs a secure connection", { description: "Open PawMap over https (or on this computer at localhost) to use your location." });
-  } else if (err.code === 1) {
-    toast.warning("Location access is blocked", { description: "Allow location for this site in your browser settings, then try again." });
-  } else if (err.code === 3) {
-    toast.warning("Finding your location took too long", { description: "Move to an open area or check that location services are on." });
-  } else {
-    toast.warning("Your location isn't available right now", { description: "Check that location services are on, or search for a place instead." });
-  }
-}
-
-/** Lets a parent start the locate button's search (e.g. "Near me"). */
-export type LocateHandle = { locate: () => void };
+/** Why there is no map: the basemap couldn't be reached, or this browser can't draw maps at all. */
+type Problem = "connection" | "browser";
 
 export function MapCanvas({
   className,
@@ -64,13 +43,12 @@ export function MapCanvas({
   onReady,
   geolocate = true,
   scale = true,
-  interactive = true,
+  embedded = false,
   ariaLabel = "Map",
   basemaps = false,
   rotate = false,
   fullscreen,
   onLocate,
-  locateRef,
 }: {
   className?: string;
   bounds?: LngLatBoundsLike;
@@ -80,7 +58,12 @@ export function MapCanvas({
   geolocate?: boolean;
   /** Show the distance scale (small previews leave it out). */
   scale?: boolean;
-  interactive?: boolean;
+  /**
+   * For a map inside a page that scrolls: one finger and the mouse wheel scroll the page, two
+   * fingers (or Ctrl and the wheel) move the map. MapLibre explains this when someone tries.
+   */
+  embedded?: boolean;
+  /** Names the map for screen readers. */
   ariaLabel?: string;
   /** Show the map-type picker (street, satellite, hybrid, terrain and, with `rotate`, 3D). */
   basemaps?: boolean;
@@ -90,7 +73,6 @@ export function MapCanvas({
   fullscreen?: RefObject<HTMLElement | null>;
   /** The viewer's position each time the locate button finds it ([lng, lat], accuracy in metres). */
   onLocate?: (position: { lng: number; lat: number; accuracy: number }) => void;
-  locateRef?: RefObject<LocateHandle | null>;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
@@ -108,8 +90,11 @@ export function MapCanvas({
   });
   const basemapRef = useRef(basemap);
   const styleRef = useRef<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** The style being shown: its address, or for imagery the style itself. */
+  const styleShown = useRef<StyleSpecification | string>("");
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!container.current) return;
@@ -121,52 +106,67 @@ export function MapCanvas({
       ? document.documentElement.getAttribute("data-theme") === "dark"
       : window.matchMedia("(prefers-color-scheme: dark)").matches;
     styleRef.current = styleKey(basemapRef.current, initialDark);
+    styleShown.current = styleFor(basemapRef.current, initialDark);
 
     let map: MapLibre;
     try {
       map = new MapLibre({
         container: container.current,
-        style: styleFor(basemapRef.current, initialDark),
-        transformStyle,
+        style: styleShown.current,
+        transformStyle: adjusted,
         ...(center ? { center, zoom: zoom ?? 12 } : { bounds, fitBoundsOptions: { padding: 16 } }),
         attributionControl: false,
-        interactive,
         dragRotate: rotate,
         pitchWithRotate: rotate,
         maxPitch: 70,
-        cooperativeGestures: false,
+        cooperativeGestures: embedded,
+        locale: { "Map.Title": ariaLabel },
         maxBounds: [[108, -4], [136, 28]],
         minZoom: 3.5,
       });
     } catch {
       // MapLibre throws synchronously when the browser can't create a WebGL context.
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to that external failure
-      setFailed(true);
+      setProblem("browser");
       return;
     }
     mapRef.current = map;
     if (!rotate) map.touchZoomRotate.disableRotation();
-    map.addControl(new AttributionControl({ compact: true }), "bottom-right");
-    if (interactive) {
-      map.addControl(new NavigationControl({ showCompass: rotate, visualizePitch: rotate }), "top-right");
-      if (fullscreen?.current) map.addControl(new FullscreenControl({ container: fullscreen.current }), "top-right");
-      if (geolocate) {
-        const control = new GeolocateControl({
-          positionOptions: { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
-          fitBoundsOptions: { maxZoom: 15 },
-          trackUserLocation: true,
-          showAccuracyCircle: true,
-        });
-        map.addControl(control, "top-right");
-        control.on("geolocate", (e) =>
-          locateCb.current?.({ lng: e.coords.longitude, lat: e.coords.latitude, accuracy: e.coords.accuracy }),
-        );
-        control.on("error", locationError);
-        control.on("outofmaxbounds", () => toast.info("You seem to be outside the area this map covers."));
-        if (locateRef) locateRef.current = { locate: () => void control.trigger() };
-      }
-      if (scale) map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
+    // Credits are written out where they fit, and folded behind an (i) button on small maps.
+    map.addControl(new AttributionControl({ compact: embedded || undefined }), "bottom-right");
+    // Unfolded they cover the map-type picker, so they start folded.
+    const foldCredits = () => {
+      const credits = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
+      if (!credits) return;
+      credits.classList.remove("maplibregl-compact-show");
+      credits.removeAttribute("open");
+      map.off("sourcedata", foldCredits);
+    };
+    map.on("sourcedata", foldCredits);
+    map.once("load", () => map.off("sourcedata", foldCredits));
+    map.addControl(new NavigationControl({ showCompass: rotate, visualizePitch: rotate }), "top-right");
+    if (rotate) {
+      // On phones the compass appears once there is something to turn back (globals.css).
+      const markTurned = () => map.getContainer().toggleAttribute("data-turned", Math.abs(map.getBearing()) > 0.5 || map.getPitch() > 0.5);
+      map.on("rotate", markTurned);
+      map.on("pitch", markTurned);
     }
+    if (fullscreen?.current) map.addControl(new FullscreenControl({ container: fullscreen.current }), "top-right");
+    if (geolocate) {
+      const control = new GeolocateControl({
+        positionOptions: { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
+        fitBoundsOptions: { maxZoom: 15 },
+        trackUserLocation: true,
+        showAccuracyCircle: true,
+      });
+      map.addControl(control, "top-right");
+      control.on("geolocate", (e) =>
+        locateCb.current?.({ lng: e.coords.longitude, lat: e.coords.latitude, accuracy: e.coords.accuracy }),
+      );
+      control.on("error", locationError);
+      control.on("outofmaxbounds", () => toast.info("You seem to be outside the area this map covers."));
+    }
+    if (scale) map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     addMarkerIcons(map);
 
     // Relief and the 3D camera are added after each style finishes loading.
@@ -177,21 +177,33 @@ export function MapCanvas({
       if (id === "3d" && map.getPitch() < 30) map.easeTo({ pitch: 60, bearing: map.getBearing() || -20, duration: 1400 });
     });
 
+    // Our own layers go on as soon as the style is there, without waiting for its tiles.
     let cleanup: (() => void) | undefined;
-    map.once("load", () => {
-      // Start the credits collapsed to their (i) button on small screens, so they
-      // don't cover the map-type picker; a tap opens them.
-      const attrib = container.current?.querySelector(".maplibregl-ctrl-attrib");
-      attrib?.classList.remove("maplibregl-compact-show");
-      attrib?.removeAttribute("open");
+    const late = window.setTimeout(() => setProblem("connection"), STYLE_TIMEOUT_MS);
+    map.once("style.load", () => {
+      window.clearTimeout(late);
+      setProblem(null);
       setLoaded(true);
       const result = readyRef.current?.(map);
       if (typeof result === "function") cleanup = result;
     });
+    let refused = false;
     map.on("error", (e) => {
-      const err = e.error as { status?: number; url?: string } | undefined;
-      // A failed basemap request should not blank the whole page.
-      if (!map.loaded() && err?.status && basemapRef.current === "default") setFailed(true);
+      const err = e.error as { url?: string } | undefined;
+      if (!err?.url) {
+        // Without this, a mistake in our own drawing would go unnoticed.
+        console.error(e.error);
+        // The style itself was refused: its makers may have changed what we adjust, so use it as it comes.
+        if (!refused && !map.getLayersOrder().length) {
+          refused = true;
+          map.setStyle(styleShown.current, { transformStyle: keepOwnLayers, diff: false });
+        }
+      }
+      // A missing tile leaves a gap; without the style there is no map.
+      if (err?.url && err.url === styleShown.current) {
+        window.clearTimeout(late);
+        setProblem("connection");
+      }
       // Satellite or terrain tiles failing repeatedly: fall back to the standard map.
       if (basemapRef.current !== "default" && /arcgisonline|elevation-tiles/.test(err?.url ?? "") && ++reliefFailures === 6) {
         toast.warning("That map type isn't available right now", { description: "Switched back to the standard map." });
@@ -203,14 +215,14 @@ export function MapCanvas({
     ro.observe(container.current);
     return () => {
       ro.disconnect();
+      window.clearTimeout(late);
       cleanup?.();
       map.remove();
       mapRef.current = null;
-      if (locateRef) locateRef.current = null;
     };
-    // The map is created once; view props only apply initially.
+    // The map is created once (and again when someone retries); view props only apply initially.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Swap the basemap with the theme or the chosen map type, keeping our data layers.
   useEffect(() => {
@@ -222,10 +234,16 @@ export function MapCanvas({
     styleRef.current = key;
     basemapRef.current = basemap;
     if (map.getTerrain()) map.setTerrain(null);
-    map.setStyle(styleFor(basemap, dark), { transformStyle, diff: false });
+    styleShown.current = styleFor(basemap, dark);
+    map.setStyle(styleShown.current, { transformStyle: adjusted, diff: false });
     if (leaving3d) map.easeTo({ pitch: 0, bearing: rotate ? map.getBearing() : 0, duration: 800 });
   }, [dark, loaded, basemap, rotate]);
 
+  const retry = () => {
+    setProblem(null);
+    setLoaded(false);
+    setAttempt((n) => n + 1);
+  };
   const chooseBasemap = (id: BasemapId) => {
     setBasemap(id);
     saveBasemap(id);
@@ -235,20 +253,23 @@ export function MapCanvas({
     <div className={cn("relative overflow-hidden bg-surface-sunken", className)}>
       {/* Sized with height, not inset: MapLibre's unlayered CSS sets position: relative on
           this element, which beats Tailwind's layered utilities. */}
-      <div ref={container} className="h-full w-full" role="region" aria-label={ariaLabel} />
-      {basemaps && loaded && !failed && (
+      <div ref={container} className="h-full w-full" />
+      {basemaps && loaded && !problem && (
         <BasemapSwitcher value={basemap} onChange={chooseBasemap} allow3d={rotate} className="absolute bottom-9 right-2.5 z-10" />
       )}
-      {!loaded && !failed && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      {!loaded && !problem && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status">
           <span className="animate-shimmer rounded-md bg-surface px-3 py-1.5 text-xs text-muted-foreground shadow-sm">Loading map…</span>
         </div>
       )}
-      {failed && (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
+      {problem && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-sunken p-6 text-center" role="alert">
           <p className="max-w-xs text-sm text-muted-foreground">
-            The map couldn&apos;t load. Check your internet connection, then refresh the page.
+            {problem === "browser"
+              ? "This browser can't draw the map. Try another browser, or turn on hardware acceleration in its settings."
+              : "The map couldn't load. Check your internet connection, then try again."}
           </p>
+          {problem === "connection" && <Button size="sm" variant="secondary" onClick={retry}><RotateCcw /> Try again</Button>}
         </div>
       )}
     </div>

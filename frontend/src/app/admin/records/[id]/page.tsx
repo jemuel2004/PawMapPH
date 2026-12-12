@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { IucnBadge, RecordVerificationBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
-import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
-import { formatDateTime } from "@pawmap/shared/format";
+import { DescriptionList, PageHeader, Panel, TextLink } from "@/components/ui/layout-bits";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
+import { BASIS_OF_RECORD_LABELS } from "@pawmap/shared/constants";
+import { formatDate, formatDateTime, formatNumber } from "@pawmap/shared/format";
 import { RecordForm } from "../record-form";
 import { DeleteRecordButton, VerifyPanel } from "./verify-panel";
 import { api } from "@/services/api-client";
@@ -21,6 +23,8 @@ type AdminRecord = {
     source_record_id: string | null; source_url: string | null; original_url: string | null; license: string | null;
     dataset_name: string | null; import_job_id: number | null; created_at: Date; updated_at: Date; area: string | null;
   };
+  /** False when the species is sensitive and this person may not see its exact location. */
+  editable: boolean;
   categories: { id: number; name: string }[];
   dupes: { n: number }[];
 };
@@ -28,11 +32,12 @@ type AdminRecord = {
 export const metadata: Metadata = { title: "Animal record" };
 
 export default async function RecordPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole("admin");
+  const user = await requirePermission("records.view");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const { r, categories, dupes } = await api<AdminRecord>(`/api/admin/records/${id}`);
+  const { r, editable, categories, dupes } = await api<AdminRecord>(`/api/admin/records/${id}`);
   const name = r.species_common ?? r.common_name ?? r.scientific_name;
+  const canEdit = can(user, "records.edit");
 
   return (
     <div className="animate-fade-in">
@@ -48,24 +53,42 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
             {dupes[0].n > 0 && <Link href={`/admin/duplicates?record=${r.id}`}><Badge tone="serious">Possible duplicate</Badge></Link>}
           </>
         }
-        actions={<DeleteRecordButton id={r.id} />}
+        actions={can(user, "records.delete") && <DeleteRecordButton id={r.id} />}
       />
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <Panel title="Edit record">
-          <RecordForm
-            categories={categories}
-            values={{
-              id: r.id, speciesId: r.species_id, speciesLabel: r.species_common ? `${r.species_common} (${r.scientific_name})` : r.scientific_name,
-              scientificName: r.scientific_name, commonName: r.common_name, categoryId: r.category_id, observedOn: r.observed_on,
-              latitude: r.latitude, longitude: r.longitude, locality: r.locality, individualCount: r.individual_count,
-              basisOfRecord: r.basis_of_record, recordedBy: r.recorded_by, notes: r.notes,
-            }}
-          />
-        </Panel>
-        <div className="space-y-6">
-          <Panel title="Verification" description={r.verified_at ? `Last set ${formatDateTime(r.verified_at)}${r.verifier ? ` by ${r.verifier}` : ""}` : "Not reviewed yet"}>
-            <VerifyPanel id={r.id} current={r.verification_status} note={r.verification_note} />
+        {canEdit && editable ? (
+          <Panel title="Edit record">
+            <RecordForm
+              categories={categories}
+              values={{
+                id: r.id, speciesId: r.species_id, speciesLabel: r.species_common ? `${r.species_common} (${r.scientific_name})` : r.scientific_name,
+                scientificName: r.scientific_name, commonName: r.common_name, categoryId: r.category_id, observedOn: r.observed_on,
+                latitude: r.latitude, longitude: r.longitude, locality: r.locality, individualCount: r.individual_count,
+                basisOfRecord: r.basis_of_record, recordedBy: r.recorded_by, notes: r.notes,
+              }}
+            />
           </Panel>
+        ) : (
+          <Panel title="Record" description={canEdit ? "This is a sensitive species. Only people who can see its exact location can change it." : undefined} className="self-start">
+            <DescriptionList items={[
+              { label: "Species", value: r.species_common ? `${r.species_common} (${r.scientific_name})` : r.scientific_name },
+              { label: "Category", value: categories.find((c) => c.id === r.category_id)?.name },
+              { label: "Date observed", value: r.observed_on ? formatDate(r.observed_on) : null },
+              { label: "Individuals", value: r.individual_count },
+              { label: "Record type", value: r.basis_of_record ? BASIS_OF_RECORD_LABELS[r.basis_of_record] : null },
+              { label: "Recorded by", value: r.recorded_by },
+              ...(editable ? [{ label: "Locality", value: r.locality, wide: true }, { label: "Notes", value: r.notes, wide: true }] : []),
+            ]} />
+          </Panel>
+        )}
+        <div className="space-y-6">
+          {can(user, "records.approve") ? (
+            <Panel title="Verification" description={r.verified_at ? `Last set ${formatDateTime(r.verified_at)}${r.verifier ? ` by ${r.verifier}` : ""}` : "Not reviewed yet"}>
+              <VerifyPanel id={r.id} current={r.verification_status} note={r.verification_note} />
+            </Panel>
+          ) : (
+            r.verification_note && <Panel title="Verification note"><p className="text-sm">{r.verification_note}</p></Panel>
+          )}
           <Panel title="Source and license">
             <DescriptionList
               columns={1}
@@ -74,7 +97,7 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
                 { label: "Dataset", value: r.dataset_name },
                 { label: "Source record ID", value: r.source_record_id },
                 { label: "License", value: r.license },
-                { label: "Import", value: r.import_job_id ? <Link className="text-primary hover:underline" href={`/admin/datasets/imports/${r.import_job_id}`}>Import #{r.import_job_id}</Link> : "Entered manually" },
+                { label: "Import", value: r.import_job_id ? <TextLink href={can(user, "datasets.view") && `/admin/datasets/imports/${r.import_job_id}`}>Import #{r.import_job_id}</TextLink> : "Entered manually" },
                 {
                   label: "Links",
                   value: (r.source_url || r.original_url) ? (
@@ -92,8 +115,8 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
               columns={1}
               items={[
                 { label: "Administrative area", value: r.area || "Outside mapped boundaries (offshore)" },
-                { label: "Coordinates", value: `${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}` },
-                { label: "Coordinate uncertainty", value: r.coordinate_uncertainty_m ? `${Math.round(r.coordinate_uncertainty_m).toLocaleString()} m` : null },
+                { label: editable ? "Coordinates" : "Approximate coordinates", value: `${r.latitude.toFixed(editable ? 5 : 2)}, ${r.longitude.toFixed(editable ? 5 : 2)}` },
+                { label: "Coordinate uncertainty", value: r.coordinate_uncertainty_m ? `${formatNumber(Math.round(r.coordinate_uncertainty_m))} m` : null },
                 { label: "Added", value: formatDateTime(r.created_at) },
                 { label: "Last changed", value: formatDateTime(r.updated_at) },
               ]}

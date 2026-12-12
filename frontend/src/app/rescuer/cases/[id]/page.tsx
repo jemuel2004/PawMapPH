@@ -9,7 +9,8 @@ import { RescueProgress, RescueTimeline } from "@/components/rescue/timeline";
 import { RescueStatusBadge, UrgencyBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_SITUATIONS } from "@pawmap/shared/constants";
 import { formatCoordinate, formatDateTime, formatRelative } from "@pawmap/shared/format";
 import { directionsUrl, labelOf, telHref } from "@/utils";
@@ -27,9 +28,9 @@ type CaseDetail = {
 
 export const metadata: Metadata = { title: "Rescue case" };
 
-
 export default async function RescuerCase({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireRole("rescuer");
+  const user = await requirePermission("cases.view");
+  const canEdit = can(user, "cases.edit");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { r, open, timeline, photos, destinations, distance } = await api<CaseDetail>(`/api/rescuer/cases/${id}`);
@@ -42,20 +43,21 @@ export default async function RescuerCase({ params }: { params: Promise<{ id: st
         title={`${r.animal_count > 1 ? `${r.animal_count} × ` : ""}${labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)}, ${labelOf(RESCUE_SITUATIONS, r.situation).toLowerCase()}`}
         meta={
           <>
-            <span className="font-mono text-xs text-muted-foreground">{r.reference_code}</span>
             <RescueStatusBadge value={r.status} />
             <UrgencyBadge value={r.urgency} />
           </>
         }
-        actions={open && <NoteDialog reportId={r.id} staff triggerLabel="Add note or photos" />}
+        actions={open && canEdit && <NoteDialog reportId={r.id} staff triggerLabel="Add note or photos" />}
       />
 
       {open && (
         <div className="mb-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
           <RescueProgress status={r.status} />
-          <div className="mt-4 border-t border-border pt-4">
-            <CaseActions reportId={r.id} status={r.status} destinations={destinations} />
-          </div>
+          {canEdit && (
+            <div className="mt-4 border-t border-border pt-4">
+              <CaseActions reportId={r.id} status={r.status} destinations={destinations} />
+            </div>
+          )}
         </div>
       )}
 
@@ -92,9 +94,9 @@ export default async function RescuerCase({ params }: { params: Promise<{ id: st
                 { label: "Animals", value: r.animal_count },
                 { label: "Species", value: r.species_name },
                 { label: "Reported", value: formatDateTime(r.created_at) },
-                { label: "Assigned to you", value: r.assigned_at ? formatRelative(r.assigned_at) : null },
-                { label: "Accepted", value: r.accepted_at ? formatRelative(r.accepted_at) : null },
-                { label: "Started", value: r.started_at ? formatRelative(r.started_at) : null },
+                { label: "Assigned to you", value: r.assigned_at && formatRelative(r.assigned_at) },
+                { label: "Accepted", value: r.accepted_at && formatRelative(r.accepted_at) },
+                { label: "Started", value: r.started_at && formatRelative(r.started_at) },
               ]}
             />
           </Panel>
@@ -107,7 +109,7 @@ export default async function RescuerCase({ params }: { params: Promise<{ id: st
           <Panel title="Location" bodyClassName="p-0">
             <LazyPointMap lat={r.latitude} lng={r.longitude} className="h-64 rounded-none" />
             <div className="space-y-1 px-5 py-4 text-sm">
-              <p className="font-medium">{place || "See map"}</p>
+              {place && <p className="font-medium">{place}</p>}
               {r.address && <p className="text-muted-foreground">{r.address}</p>}
               {r.landmark && <p><span className="text-muted-foreground">Landmark:</span> {r.landmark}</p>}
               <p className="text-xs text-subtle-foreground">

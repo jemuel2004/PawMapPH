@@ -73,11 +73,13 @@ export function AreaSelect({
   const cities = useOptions("cities", value.province || null, depth !== "province" && Boolean(value.province));
   const barangays = useOptions("barangays", value.city || null, depth === "barangay" && Boolean(value.city));
 
+  // In a form one is chosen; as a filter, leaving it open means every one.
+  const none = (one: string, all: string) => (names ? `Choose a ${one}` : `All ${all}`);
   const cls = cn("grid gap-2", compact ? "grid-cols-1" : "sm:grid-cols-2", className);
   return (
     <div className={cls}>
       <Select aria-label="Region" disabled={disabled} value={value.region} onChange={(e) => onChange({ region: e.target.value, province: "", city: "", barangay: "" })}>
-        <option value="">All regions</option>
+        <option value="">{none("region", "regions")}</option>
         {regions.options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
       </Select>
       <Select
@@ -86,7 +88,7 @@ export function AreaSelect({
         value={value.province}
         onChange={(e) => onChange({ ...value, province: e.target.value, city: "", barangay: "" })}
       >
-        <option value="">{provinces.loading ? "Loading…" : value.region ? "All provinces" : "Choose a region first"}</option>
+        <option value="">{provinces.loading ? "Loading…" : value.region ? none("province", "provinces") : "Choose a region first"}</option>
         {provinces.options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
       </Select>
       {depth !== "province" && (
@@ -96,7 +98,7 @@ export function AreaSelect({
           value={value.city}
           onChange={(e) => onChange({ ...value, city: e.target.value, barangay: "" })}
         >
-          <option value="">{cities.loading ? "Loading…" : value.province ? "All cities and municipalities" : "Choose a province first"}</option>
+          <option value="">{cities.loading ? "Loading…" : value.province ? none("city or municipality", "cities and municipalities") : "Choose a province first"}</option>
           {cities.options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
         </Select>
       )}
@@ -107,7 +109,7 @@ export function AreaSelect({
           value={value.barangay}
           onChange={(e) => onChange({ ...value, barangay: e.target.value })}
         >
-          <option value="">{barangays.loading ? "Loading…" : value.city ? "All barangays" : "Choose a city first"}</option>
+          <option value="">{barangays.loading ? "Loading…" : value.city ? none("barangay", "barangays") : "Choose a city first"}</option>
           {barangays.options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
         </Select>
       )}

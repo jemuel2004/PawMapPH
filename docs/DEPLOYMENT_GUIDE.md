@@ -42,6 +42,13 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `PHOTON_URL` | no | `https://photon.example.ph` | Place and street search. Empty uses `photon.komoot.io`. See [Map services](#map-services). |
 | `NOMINATIM_URL` | no | `https://nominatim.example.ph` | Street address for a point. Empty uses `nominatim.openstreetmap.org`. |
 | `OSRM_URL` | no | `https://osrm.example.ph` | Directions. Empty uses `routing.openstreetmap.de` (FOSSGIS). A self-hosted OSRM needs `/routed-car`, `/routed-foot` and `/routed-bike` paths, one per profile, like FOSSGIS. |
+| `MAP_CONTACT` | no | `maps@example.ph` | An address the public map services may write to about your traffic. Sent with every request to them only when set. |
+| `SMTP_HOST` | for email | `smtp.example.ph` | Mail server for sign-in codes and sign-in alerts. Without one, production sends no email, so codes can't be required. |
+| `SMTP_PORT` | no | `587` | `465` with `SMTP_SECURE=true` encrypts from the start; other ports switch to TLS after connecting. |
+| `SMTP_SECURE` | no | `true` | See `SMTP_PORT`. |
+| `SMTP_USER` / `SMTP_PASS` | for email | | The mail account. Gmail and Microsoft 365 need an app password. |
+| `MAIL_FROM` | no | `PawMap PH <no-reply@example.ph>` | Sender of the messages. Use an address the mail server may send as. |
+| `LOCATION_HEADERS` | no | `cloudflare` or `vercel` | Behind Cloudflare or Vercel, sign-in alerts name the approximate city from their visitor-location headers. Leave empty elsewhere: those headers could be faked. |
 
 ### Frontend
 
@@ -67,9 +74,9 @@ each asks for fair use, so check them before a large public launch:
 | Directions | OSRM on FOSSGIS servers | backend | At most 1 request per second, valid user agent, no heavy use. |
 | Street View, directions with traffic | Google Maps links | browser (opens Google Maps) | Ordinary links; no Google API or key. |
 
-The backend caches results, spaces requests to each service within its limit, and sends a user agent
-with `APP_URL` and the contact email from **Settings → General**, as the services ask, so keep that
-email real. When a service is busy or down, PawMap falls back to its own data (PSGC areas for search,
+The backend caches results, spaces requests to each service within its limit, and identifies itself
+as the services ask: its user agent names the site's public `https://` address and, if you set it,
+the `MAP_CONTACT` address. The contact email from **Settings → General** is never sent to them. When a service is busy or down, PawMap falls back to its own data (PSGC areas for search,
 PostGIS for barangay and city), and directions explain the problem and offer the Google Maps link. For heavy traffic, host Photon,
 Nominatim and OSRM yourself with Philippine OpenStreetMap data and set the three URLs above.
 
@@ -115,6 +122,12 @@ pawmap.example.ph {
 
 Keep the API and database ports closed to the internet; the compose file doesn't publish them.
 
+Serve the site over https before it goes live. In production the web app tells browsers to use only
+https for this site for half a year (`Strict-Transport-Security`), and its content security policy lets
+pages load pictures, map styles and map tiles only from `https://` addresses, so self-hosted basemap
+styles (`NEXT_PUBLIC_MAP_STYLE_*`) must be https too. The backend's own map services (`PHOTON_URL`,
+`NOMINATIM_URL`, `OSRM_URL`) may use http on a private network.
+
 Only the reverse proxy should reach the web app's port 3000. The web app passes `X-Forwarded-For` on to
 the API as it arrives, so a visitor who connects to port 3000 directly can claim any address and get
 around the per-address sign-in limit. Publish it on the host only (`127.0.0.1:3000:3000` under
@@ -149,6 +162,12 @@ AWS ECS/App Runner, Kubernetes, or plain VMs).
    CREATE EXTENSION IF NOT EXISTS unaccent;
    ```
    (Supabase, Neon, AWS RDS, Azure Database for PostgreSQL and DigitalOcean all support these.)
+
+   The API asks PostgreSQL to stop any query after 30 seconds (`statement_timeout`, sent when it
+   connects), so one slow request can't hold a connection for long; the worker has no such limit,
+   because imports and backups take longer. PgBouncer refuses that setting at connection time: connect
+   the API to the database directly, or add `statement_timeout` to PgBouncer's
+   `ignore_startup_parameters`, which drops the limit.
 2. **Backend service** from `ghcr.io/<owner>/<repo>-backend`, port 4000, health check `/api/health`.
    Mount persistent storage at `/app/backend/storage` and `/app/backend/backups`.
 3. **Worker service** from the same image with command `node dist/worker.js`, the same environment
@@ -183,7 +202,7 @@ Two independent workflows run only when their part of the repository changes:
 
 | Workflow | Triggers on | Checks | Publishes |
 |---|---|---|---|
-| `.github/workflows/backend-deploy.yml` | `backend/**`, `shared/**`, lockfile | typecheck, lint, build, migrations on a fresh PostGIS (twice) | `ghcr.io/<owner>/<repo>-backend:{sha,latest}` |
+| `.github/workflows/backend-deploy.yml` | `backend/**`, `shared/**`, lockfile | typecheck, lint, build, migrations on a fresh PostGIS (twice), API tests | `ghcr.io/<owner>/<repo>-backend:{sha,latest}` |
 | `.github/workflows/frontend-deploy.yml` | `frontend/**`, `shared/**`, lockfile | typecheck, lint, production build (no API needed) | `ghcr.io/<owner>/<repo>-frontend:{sha,latest}` |
 
 Pull requests run the checks only. Pushes to `main` also publish the image and run the `deploy` job in
@@ -216,6 +235,15 @@ docker compose exec db psql -U pawmap -d pawmap \
 **Users**, and manage everyone else from there. If sign-ups are closed under **Settings**, open them
 briefly or insert the account the same way.
 
+Then set up sign-in security under **Settings → Security**: send yourself a test email, and once it
+arrives, require sign-in codes for the team. If a mail problem ever keeps everyone out, run on the
+server (or with `docker compose run --rm backend node dist/auth-recover.js …`):
+
+```bash
+npm run auth:recover -w backend -- unlock name@example.ph      # end a sign-in pause now
+npm run auth:recover -w backend -- codes-off                   # make codes each person's choice again
+```
+
 ## 6. Backups and recovery
 
 - The worker writes a compressed `pg_dump` daily (configurable under **Settings → Backup and recovery**,
@@ -245,7 +273,11 @@ test restore is unavailable.
 - [ ] `storage` and `backups` are on persistent volumes; backups are copied off-site.
 - [ ] `/api/health` is monitored; **Settings → Backup and recovery** shows the worker online.
 - [ ] Demo accounts (`@pawmap.test`, `@example.com`) do not exist in production.
-- [ ] **Settings → General → Contact email** is an address someone reads: the map services use it to
-      reach you before blocking traffic.
+- [ ] A mail server is set (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`), **Send a test email** under
+      **Settings → Security** arrives, and sign-in codes are required at least for the team.
+- [ ] Every administrator's email can receive mail (no `@pawmap.test` addresses).
+- [ ] The site is served over https (browsers will refuse plain http for half a year once they've seen it).
+- [ ] Optional: `MAP_CONTACT` is an address someone reads, so the public map services can reach you
+      before they block heavy traffic.
 - [ ] Expected traffic fits the free map services' fair use, or `PHOTON_URL`, `NOMINATIM_URL` and
       `OSRM_URL` point at your own instances (see [Map services](#map-services)).

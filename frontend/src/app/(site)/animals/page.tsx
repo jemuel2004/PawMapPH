@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PawPrint } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
-import { FilterBar, FilterSelect, ListProvider, Pagination, PendingRegion, SearchInput } from "@/components/data/list-controls";
+import { FilterBar, FilterSelect, ListProvider, ListSummary, Pagination, PendingRegion } from "@/components/data/list-controls";
 import { IucnBadge } from "@/components/shared/status";
 import { photoCard } from "@/components/shared/listing-card";
-import { EmptyFrame, PageIntro, PagerFrame } from "@/components/shared/page-intro";
+import { EmptyFrame, PageIntro } from "@/components/shared/page-intro";
 import { EmptyState } from "@/components/ui/layout-bits";
 import { IUCN_LABELS } from "@pawmap/shared/constants";
+import { formatNumber } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
 import { api, qs } from "@/services/api-client";
-import { Reveal } from "@/components/shared/reveal";
 
 type Directory = {
   rows: { id: number; slug: string; scientific_name: string; common_name: string | null; rank: string; iucn_status: string | null; observation_count: number; image_url: string | null; category: string | null }[];
@@ -32,8 +32,7 @@ export default async function AnimalsPage({ searchParams }: { searchParams: Prom
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <PageIntro title="Animal directory" description="Species recorded in the Philippines, with their conservation status and where they have been seen." />
       <ListProvider>
-        <FilterBar filterKeys={["q", "category", "iucn", "scope", "sort"]}>
-          <SearchInput placeholder="Search common, scientific or local name" className="sm:w-80" />
+        <FilterBar search="Any animal name" filterKeys={["category", "iucn", "scope"]}>
           <FilterSelect name="category" label="Category" options={categories.map((c) => ({ value: String(c.id), label: c.name }))} />
           <FilterSelect
             name="iucn"
@@ -41,11 +40,12 @@ export default async function AnimalsPage({ searchParams }: { searchParams: Prom
             allLabel="Any"
             options={[{ value: "threatened", label: "Threatened (CR, EN, VU)" }, ...(["CR", "EN", "VU", "NT", "LC", "DD"] as const).map((k) => ({ value: k, label: IUCN_LABELS[k] }))]}
           />
-          <FilterSelect name="sort" label="Sort" allLabel="Most recorded" options={[{ value: "name", label: "Name" }, { value: "threat", label: "Most threatened" }]} />
-          <FilterSelect name="scope" label="Show" allLabel="Species only" options={[{ value: "all", label: "Species and higher groups" }]} />
+          <FilterSelect name="scope" label="Show" allLabel="Species only" options={[{ value: "all", label: "Species and higher groups" }]} className="sm:w-56" />
         </FilterBar>
+        <ListSummary sort={[{ value: "threat", label: "Most threatened first" }, { value: "name", label: "By name" }]} defaultSort="Most recorded first">
+          <b>{formatNumber(total)}</b> {total === 1 ? "result" : "results"}
+        </ListSummary>
         <PendingRegion>
-          <p className="mb-4 text-sm text-muted-foreground"><span className="font-semibold text-foreground">{total.toLocaleString()}</span> {total === 1 ? "result" : "results"}</p>
           {rows.length === 0 ? (
             <EmptyFrame>
               <EmptyState icon={<PawPrint />} title="No animals found" description="Check the spelling or try the scientific name." />
@@ -55,11 +55,9 @@ export default async function AnimalsPage({ searchParams }: { searchParams: Prom
               {rows.map((s) => {
                 const name = s.common_name ?? s.scientific_name;
                 return (
-                  <Reveal as="li" key={s.id}>
+                  <li key={s.id}>
                     <Link href={`/animals/${s.slug}`} className={photoCard}>
-                      <div className="overflow-hidden">
-                        <AnimalPhoto src={s.image_url} alt={name} className="card-media aspect-[4/3] w-full" />
-                      </div>
+                      <AnimalPhoto src={s.image_url} alt={name} className="aspect-[4/3] w-full" />
                       <div className="p-3.5 sm:p-4">
                         <h2 className="truncate text-base font-semibold leading-snug">{name}</h2>
                         <p className="mt-0.5 truncate text-sm italic text-muted-foreground">
@@ -68,20 +66,16 @@ export default async function AnimalsPage({ searchParams }: { searchParams: Prom
                         </p>
                         <div className="mt-3 flex items-center justify-between gap-2">
                           {s.iucn_status ? <IucnBadge value={s.iucn_status} short /> : <span className="text-xs text-subtle-foreground">{s.category}</span>}
-                          <span className="tabular text-xs text-muted-foreground">{s.observation_count.toLocaleString()} records</span>
+                          <span className="tabular text-xs text-muted-foreground">{formatNumber(s.observation_count)} records</span>
                         </div>
                       </div>
                     </Link>
-                  </Reveal>
+                  </li>
                 );
               })}
             </ul>
           )}
-          {total > p.size && (
-            <PagerFrame>
-              <Pagination page={p.page} pageSize={p.size} total={total} pageSizes={[24, 48, 96]} />
-            </PagerFrame>
-          )}
+          <Pagination page={p.page} pageSize={p.size} total={total} pageSizes={[24, 48, 96]} framed />
         </PendingRegion>
       </ListProvider>
     </div>

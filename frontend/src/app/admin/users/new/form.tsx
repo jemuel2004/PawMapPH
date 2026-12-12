@@ -7,10 +7,12 @@ import { useActionForm } from "@/hooks/use-action-form";
 import { TempPassword } from "@/components/shared/temp-password";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form-controls";
-import { ROLE_LABELS, type Role } from "@pawmap/shared/constants";
+import { findRole, RoleOptions } from "@/components/forms/role-options";
+import type { RoleOption } from "@pawmap/shared/permissions";
 
-export function NewUserForm({ shelters }: { shelters: { id: string; name: string }[] }) {
-  const [role, setRole] = useState<Role>("rescuer");
+export function NewUserForm({ shelters, roles }: { shelters: { id: string; name: string }[]; roles: RoleOption[] }) {
+  const [role, setRole] = useState("rescuer");
+  const chosen = findRole(roles, role);
   const [created, setCreated] = useState<{ password: string; id: string } | null>(null);
   const { onSubmit, pending, errors, field } = useActionForm(createUser, {
     resetOnSuccess: true,
@@ -35,12 +37,12 @@ export function NewUserForm({ shelters }: { shelters: { id: string; name: string
         <Field label="Full name" htmlFor="fullName" required error={errors.fullName}><Input {...field("fullName")} /></Field>
         <Field label="Email" htmlFor="email" required error={errors.email}><Input {...field("email")} type="email" /></Field>
         <Field label="Mobile number" htmlFor="phone" optional error={errors.phone}><Input {...field("phone")} type="tel" /></Field>
-        <Field label="Role" htmlFor="role" required>
-          <Select {...field("role")} value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            {Object.entries(ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <Field label="Role" htmlFor="role" required hint={chosen?.description} error={errors.role}>
+          <Select {...field("role")} value={role} onChange={(e) => setRole(e.target.value)}>
+            <RoleOptions roles={roles} />
           </Select>
         </Field>
-        {role === "shelter_manager" && (
+        {chosen?.baseRole === "shelter_manager" && (
           <Field label="Shelter" htmlFor="shelterId" required error={errors.shelterId}>
             <Select {...field("shelterId")} defaultValue="">
               <option value="" disabled>Choose a shelter</option>
@@ -48,7 +50,7 @@ export function NewUserForm({ shelters }: { shelters: { id: string; name: string
             </Select>
           </Field>
         )}
-        {role === "rescuer" && (
+        {chosen?.baseRole === "rescuer" && (
           <Field label="Organization" htmlFor="organization" optional><Input {...field("organization")} placeholder="e.g. Metro Paws Rescue Volunteers" /></Field>
         )}
       </div>

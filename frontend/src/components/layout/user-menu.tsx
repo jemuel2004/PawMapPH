@@ -7,17 +7,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
-import { ROLE_HOME, ROLE_LABELS, type Role } from "@pawmap/shared/constants";
+import { ROLE_HOME, type Role } from "@pawmap/shared/constants";
 import { SignOutMenuItem } from "./sign-out";
-import { ThemeSwitcher } from "./theme";
+import { ThemeMenuItems } from "./theme";
 
-export type MenuUser = { fullName: string; email: string; role: Role; avatarUrl?: string | null };
+export type MenuUser = { fullName: string; email: string; role: Role; roleName: string; avatarUrl?: string | null };
 
 const DASHBOARD_LABEL: Record<Role, string> = {
   admin: "Admin dashboard",
+  staff: "Staff dashboard",
   rescuer: "Rescuer dashboard",
   shelter_manager: "Shelter dashboard",
   client: "My account",
@@ -29,18 +31,18 @@ export function UserMenu({ user, compact, inDashboard }: { user: MenuUser; compa
     <DropdownMenu>
       <DropdownMenuTrigger
         className="flex items-center gap-2 rounded-full p-0.5 pr-1 transition-[background-color,scale] duration-150 hover:bg-surface-muted active:scale-[0.97] data-[state=open]:bg-surface-muted lg:pr-3"
-        aria-label="Account menu"
       >
         <Avatar name={user.fullName} src={user.avatarUrl} />
         {!compact && (
           <span className="hidden max-w-36 truncate text-sm font-medium lg:block">{user.fullName.split(" ")[0]}</span>
         )}
+        <span className="sr-only"> account menu</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-64">
         <div className="px-2.5 py-2">
           <p className="truncate text-sm font-medium">{user.fullName}</p>
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-          <p className="mt-1 text-xs text-subtle-foreground">{ROLE_LABELS[user.role]}</p>
+          <p className="mt-1 text-xs text-subtle-foreground">{user.roleName}</p>
         </div>
         <DropdownMenuSeparator />
         {inDashboard ? (
@@ -70,10 +72,8 @@ export function UserMenu({ user, compact, inDashboard }: { user: MenuUser; compa
           <Link href="/account/profile">Profile and password</Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <div className="px-2.5 py-1.5">
-          <p className="mb-1.5 text-xs text-subtle-foreground">Appearance</p>
-          <ThemeSwitcher />
-        </div>
+        <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+        <ThemeMenuItems />
         <DropdownMenuSeparator />
         <SignOutMenuItem />
       </DropdownMenuContent>

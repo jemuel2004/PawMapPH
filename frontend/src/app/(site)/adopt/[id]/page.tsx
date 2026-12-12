@@ -8,13 +8,13 @@ import { ApplicationStatusBadge, VerificationBadge } from "@/components/shared/s
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, Panel } from "@/components/ui/layout-bits";
 import { getCurrentUser } from "@/services/auth";
+import { offers } from "@pawmap/shared/permissions";
 import { AGE_GROUP_LABELS, ORG_TYPE_LABELS, PET_TYPES, SEX_LABELS, SIZE_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatPeso } from "@pawmap/shared/format";
 import { labelOf, telHref } from "@/utils";
 import { api } from "@/services/api-client";
 import { cache } from "react";
 import { type ListingDetail } from "@pawmap/shared/types";
-import { Reveal } from "@/components/shared/reveal";
 import { DetailTop } from "@/components/shared/share-button";
 
 type ListingPageData = { listing: ListingDetail; existing: { id: number; status: string; reference_code: string } | null };
@@ -56,14 +56,14 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <DetailTop href="/adopt" label="All animals" share={`Adopt ${l.name}`} shareText={l.headline ?? undefined} />
-      <div className="rise mt-4 grid gap-8 lg:grid-cols-[1.25fr_1fr]">
+      <div className="mt-4 grid gap-8 lg:grid-cols-[1.25fr_1fr]">
         <div className="space-y-3">
           <AnimalPhoto photoId={l.photos[0]} type={l.animal_type} alt={l.name} sizes="lg" className="aspect-[4/3] w-full rounded-2xl border border-border shadow-xs" />
           {l.photos.length > 1 && (
             <div className="grid grid-cols-4 gap-2">
               {l.photos.slice(1, 5).map((p) => (
                 <a key={p} href={`/api/files/${p}`} target="_blank" rel="noreferrer">
-                  <AnimalPhoto photoId={p} alt={`${l.name}`} className="aspect-square w-full rounded-xl border border-border transition-[opacity,scale] duration-200 hover:scale-[1.03] hover:opacity-90" />
+                  <AnimalPhoto photoId={p} alt={`${l.name}`} className="aspect-square w-full rounded-xl border border-border transition-opacity duration-150 hover:opacity-85" />
                 </a>
               ))}
             </div>
@@ -89,8 +89,8 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
                 <span>Your application {existing.reference_code}</span>
                 <ApplicationStatusBadge value={existing.status} />
               </div>
-            ) : user && user.role !== "client" ? (
-              <p className="mt-3 text-sm text-muted-foreground">Adoption applications are made from a client account.</p>
+            ) : !offers(user, "adopting.create") ? (
+              <p className="mt-3 text-sm text-muted-foreground">{user?.role === "client" ? "Your account can't send adoption applications." : "Adoption applications are made from a client account."}</p>
             ) : (
               <Link href={user ? `/adopt/${l.id}/apply` : `/login?next=/adopt/${l.id}/apply`} className={buttonClass("primary", "lg", "mt-4 w-full")}>
                 Apply to adopt {l.name}
@@ -122,7 +122,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      <Reveal className="mt-10 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
+      <div className="mt-10 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <div className="space-y-6">
           <Panel title={`About ${l.name}`}>
             <p className="whitespace-pre-line leading-relaxed">{l.story}</p>
@@ -153,7 +153,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
             {l.shelter_email && <div><dt className="text-muted-foreground">Email</dt><dd><a className="text-primary hover:underline" href={`mailto:${l.shelter_email}`}>{l.shelter_email}</a></dd></div>}
           </dl>
         </Panel>
-      </Reveal>
+      </div>
     </div>
   );
 }

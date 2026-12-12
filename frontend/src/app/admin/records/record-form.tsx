@@ -90,7 +90,7 @@ export function RecordForm({ values, categories }: { values?: RecordValues; cate
       </FieldGroup>
 
       <FieldGroup title="Notes">
-        <Textarea {...field("notes")} rows={3} defaultValue={values?.notes ?? ""} />
+        <Textarea {...field("notes")} aria-label="Notes" rows={3} defaultValue={values?.notes ?? ""} />
       </FieldGroup>
 
       <div className="flex justify-end border-t border-border pt-5">

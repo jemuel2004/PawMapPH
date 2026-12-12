@@ -14,7 +14,7 @@ type Listable = {
 export const metadata: Metadata = { title: "New adoption listing" };
 
 export default async function NewListing({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireShelterManager();
+  await requireShelterManager("shelter_listings.create");
   const animal = Number(getParam(await searchParams, "animal")) || undefined;
   const { animals } = await api<Listable>("/api/shelter/listable-animals");
   return (

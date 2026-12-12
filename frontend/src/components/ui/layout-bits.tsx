@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
-import { CountUp } from "@/components/shared/count-up";
+import { Children, type ComponentProps, type ReactNode } from "react";
 import { cn, initials } from "@/utils";
 
 export function PageHeader({
@@ -42,13 +41,18 @@ export function PageHeader({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-foreground sm:text-[1.75rem] sm:leading-9">{title}</h1>
-          {description && <p className="mt-1.5 max-w-3xl text-base text-muted-foreground">{description}</p>}
+          {description && <p className="mt-1.5 max-w-3xl text-pretty text-base text-muted-foreground">{description}</p>}
           {meta && <div className="mt-2.5 flex flex-wrap items-center gap-2">{meta}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </header>
   );
+}
+
+/** A text link, or plain text when there is nowhere to go (for example, a page outside the person's role). */
+export function TextLink({ href, children, className }: { href: string | null | false | undefined; children: ReactNode; className?: string }) {
+  return href ? <Link href={href} className={cn("text-primary hover:underline", className)}>{children}</Link> : <>{children}</>;
 }
 
 /** A bordered surface for grouping related content. */
@@ -86,10 +90,7 @@ export function Panel({
   );
 }
 
-/**
- * What a list or panel shows when there is nothing in it yet: a quiet icon
- * that settles in, one line saying what's missing, and what to do next.
- */
+/** What a list or panel shows when there is nothing in it: what's missing, and what to do next. */
 export function EmptyState({
   icon,
   title,
@@ -104,14 +105,8 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex animate-fade-up flex-col items-center justify-center px-6 py-14 text-center", className)}>
-      {icon && (
-        <div className="mb-4 animate-pop">
-          <div className="flex size-14 animate-float items-center justify-center rounded-full bg-primary-soft text-primary ring-8 ring-primary-soft/40 [&_svg]:size-6 [&_svg]:stroke-[1.75]">
-            {icon}
-          </div>
-        </div>
-      )}
+    <div className={cn("flex flex-col items-center justify-center px-6 py-12 text-center", className)}>
+      {icon && <div className="mb-3 text-subtle-foreground [&_svg]:size-7 [&_svg]:stroke-[1.5]" aria-hidden>{icon}</div>}
       <p className="text-base font-semibold text-foreground">{title}</p>
       {description && <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -163,20 +158,20 @@ export function Avatar({
   );
 }
 
+/** Facts about a record, two to a row on phones. One without a value is left out. */
 export function DescriptionList({ items, columns = 2, className }: {
   items: { label: string; value: ReactNode; wide?: boolean }[];
   columns?: 1 | 2 | 3;
   className?: string;
 }) {
-  const cols = { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3" }[columns];
+  const cols = { 1: "", 2: "grid-cols-2", 3: "grid-cols-2 lg:grid-cols-3" }[columns];
+  const known = items.filter(({ value }) => value !== null && value !== undefined && value !== "" && value !== "—");
   return (
     <dl className={cn("grid gap-x-6 gap-y-5", cols, className)}>
-      {items.map((item) => (
-        <div key={item.label} className={cn("min-w-0", item.wide && "sm:col-span-full")}>
+      {known.map((item) => (
+        <div key={item.label} className={cn("min-w-0", item.wide && "col-span-full")}>
           <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
-          <dd className="mt-1 break-words text-sm text-foreground">
-            {item.value === null || item.value === undefined || item.value === "" ? <span className="text-subtle-foreground">—</span> : item.value}
-          </dd>
+          <dd className="mt-1 break-words text-sm text-foreground">{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -200,17 +195,12 @@ export function ProgressBar({ value, tone = "primary", className, label }: { val
   );
 }
 
-/**
- * A labelled figure (dataviz stat-tile contract: label, value, optional
- * context). Plain numbers count up the first time they are seen.
- */
+/** A labelled figure (dataviz stat-tile contract: label, value, optional context). */
 export function Stat({ label, value, hint, href, className }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; className?: string }) {
   const body = (
     <>
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="font-display mt-1.5 text-[1.75rem] font-semibold leading-8 text-foreground">
-        {typeof value === "string" || typeof value === "number" ? <CountUp text={String(value)} /> : value}
-      </dd>
+      <dd className="font-display mt-1.5 text-[1.75rem] font-semibold leading-8 text-foreground">{value}</dd>
       {hint && <dd className="mt-1 text-xs text-muted-foreground">{hint}</dd>}
     </>
   );
@@ -226,20 +216,22 @@ export function Stat({ label, value, hint, href, className }: { label: string; v
 
 const STRIP_COLUMNS = {
   2: "grid-cols-2",
-  3: "grid-cols-2 sm:grid-cols-3",
+  3: "grid-cols-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3",
   4: "grid-cols-2 lg:grid-cols-4",
-  5: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5",
+  5: "grid-cols-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 xl:grid-cols-5",
   6: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-6",
 } as const;
 
 /**
- * A grid of stats separated by hairlines instead of a row of cards. Each cell
- * draws its right and bottom border; the frame clips the outer ones.
+ * A grid of stats separated by hairlines instead of a row of cards: one row on wide screens unless
+ * `columns` says otherwise. Each cell draws its right and bottom border; the frame clips the outer
+ * ones. Where two share a row, the last of an odd number gets a whole one.
  */
-export function StatStrip({ children, className, columns = 4 }: { children: ReactNode; className?: string; columns?: keyof typeof STRIP_COLUMNS }) {
+export function StatStrip({ children, className, columns }: { children: ReactNode; className?: string; columns?: keyof typeof STRIP_COLUMNS }) {
+  columns ??= Math.min(6, Math.max(2, Children.toArray(children).length)) as keyof typeof STRIP_COLUMNS;
   return (
     <div className={cn("overflow-hidden rounded-xl border border-border bg-surface shadow-xs", className)}>
-      <div className={cn("stagger -mb-px -mr-px grid", STRIP_COLUMNS[columns])}>{children}</div>
+      <div className={cn("-mb-px -mr-px grid", STRIP_COLUMNS[columns])}>{children}</div>
     </div>
   );
 }

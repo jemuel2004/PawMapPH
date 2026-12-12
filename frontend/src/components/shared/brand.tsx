@@ -27,15 +27,16 @@ export function BrandMark({ src, className }: { src?: string | null; className?:
   return <img src={src} alt="" decoding="async" className={cn("size-7 shrink-0 rounded-full object-cover ring-1 ring-border", className)} />;
 }
 
-export function Logo({ href = "/", className, subtitle, src, onClick }: { href?: string; className?: string; subtitle?: string; src?: string | null; onClick?: () => void }) {
+export function Logo({ href = "/", className, markClassName, subtitle, src, onClick }: { href?: string; className?: string; markClassName?: string; subtitle?: string; src?: string | null; onClick?: () => void }) {
   return (
-    <Link href={href} onClick={onClick} className={cn("group flex items-center gap-2.5 rounded-md", className)} aria-label="PawMap PH home">
-      <BrandMark src={src} className="size-8 transition-transform duration-300 ease-out group-hover:-rotate-6 group-hover:scale-105" />
+    <Link href={href} onClick={onClick} className={cn("flex items-center gap-2.5 rounded-md", className)}>
+      <BrandMark src={src} className={cn("size-8", markClassName)} />
       <span className="flex flex-col leading-none">
         <span className="font-display text-xl font-bold leading-none text-foreground">
-          PawMap<span className="ml-0.5 text-xs font-semibold text-primary">PH</span>
+          PawMap<span className="text-xs font-semibold text-primary"> PH</span>
         </span>
         {subtitle && <span className="mt-1 text-2xs font-medium text-muted-foreground">{subtitle}</span>}
+        <span className="sr-only"> home</span>
       </span>
     </Link>
   );

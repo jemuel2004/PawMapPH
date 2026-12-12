@@ -9,6 +9,7 @@ import { PhotoUploader } from "@/components/forms/photo-uploader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/form-controls";
+import { Segmented } from "@/components/ui/segmented";
 import { RESCUE_OUTCOME_LABELS, RESCUER_AVAILABILITY_LABELS, SERVICE_TYPE_LABELS, type RescuerAvailability } from "@pawmap/shared/constants";
 import { toastResult } from "@/utils/toast";
 import { cn, labelOf } from "@/utils";
@@ -26,33 +27,26 @@ export function AvailabilitySwitch({ value }: { value: RescuerAvailability }) {
   const [current, setCurrent] = useState(value);
   const [pending, start] = useTransition();
   return (
-    <div role="radiogroup" aria-label="Your availability" className="inline-flex rounded-md border border-border bg-surface p-0.5">
-      {(Object.keys(RESCUER_AVAILABILITY_LABELS) as RescuerAvailability[]).map((k) => (
-        <button
-          key={k}
-          role="radio"
-          aria-checked={current === k}
-          disabled={pending}
-          onClick={() => {
-            if (k === current) return;
-            const previous = current;
-            setCurrent(k);
-            start(async () => {
-              const r = await setAvailability(k);
-              toastResult(r);
-              if (!r.ok) setCurrent(previous);
-            });
-          }}
-          className={cn(
-            "flex h-8 items-center gap-1.5 rounded px-3 text-sm transition-colors disabled:opacity-70",
-            current === k ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <span className={cn("size-2 rounded-full", k === "available" ? "bg-success" : k === "busy" ? "bg-warning" : "bg-subtle-foreground")} aria-hidden />
-          {RESCUER_AVAILABILITY_LABELS[k]}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Your availability"
+      value={current}
+      disabled={pending}
+      options={(Object.keys(RESCUER_AVAILABILITY_LABELS) as RescuerAvailability[]).map((k) => ({
+        value: k,
+        label: RESCUER_AVAILABILITY_LABELS[k],
+        icon: <span className={cn("block size-2 rounded-full", k === "available" ? "bg-success" : k === "busy" ? "bg-warning" : "bg-subtle-foreground")} />,
+      }))}
+      onChange={(next) => {
+        if (next === current) return;
+        const previous = current;
+        setCurrent(next);
+        start(async () => {
+          const r = await setAvailability(next);
+          toastResult(r);
+          if (!r.ok) setCurrent(previous);
+        });
+      }}
+    />
   );
 }
 

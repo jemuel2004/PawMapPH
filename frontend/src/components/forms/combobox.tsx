@@ -1,8 +1,9 @@
 "use client";
 
-import { LoaderCircle, Search, X } from "lucide-react";
+import { Building2, House, LoaderCircle, MapPin, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/utils";
+import { formatNumber } from "@pawmap/shared/format";
 
 /**
  * Accessible async search box: type to search, arrow keys to move, Enter to
@@ -17,6 +18,7 @@ export function AsyncCombobox<T>({
   placeholder,
   selectedLabel,
   onClear,
+  keepPicked = false,
   className,
   inputClassName,
   emptyText = "No matches",
@@ -28,115 +30,147 @@ export function AsyncCombobox<T>({
   itemLabel: (item: T) => string;
   onSelect: (item: T) => void;
   placeholder: string;
+  /** What is chosen, when the caller keeps the choice; shown in place of the search box. */
   selectedLabel?: string | null;
   onClear?: () => void;
+  /** Leave the picked item's name in the box, so it stays clear what was found. */
+  keepPicked?: boolean;
   className?: string;
   inputClassName?: string;
   emptyText?: string;
   ariaLabel?: string;
 }) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   // The latest answer, tagged with the search it belongs to. Loading means the
   // current search has no answer yet; short searches show nothing.
   const [answer, setAnswer] = useState<{ q: string; items: T[]; failed: boolean } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seq = useRef(0);
   const q = query.trim();
-  const searching = q.length >= 2;
-  const items = searching && answer ? answer.items : [];
+  const searching = q.length >= 2 && query !== picked;
   const loading = searching && answer?.q !== q;
   const failed = searching && answer?.q === q && answer.failed;
-
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current);
-    if (!searching) return;
-    timer.current = setTimeout(async () => {
-      const mine = ++seq.current;
-      try {
-        const result = await fetchItems(q);
-        if (mine === seq.current) {
-          setAnswer({ q, items: result, failed: false });
-          setActive(0);
-        }
-      } catch {
-        if (mine === seq.current) setAnswer((prev) => ({ q, items: prev?.items ?? [], failed: true }));
-      }
-    }, 250);
-    // fetchItems is stable for each caller
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, searching]);
+  // The previous results stay while the next ones load.
+  const items = searching && answer && !failed ? answer.items : [];
 
   const pick = (item: T) => {
-    onSelect(item);
-    setQuery("");
+    const name = keepPicked ? itemLabel(item) : "";
+    setPicked(name);
+    setQuery(name);
     setOpen(false);
+    onSelect(item);
+    // On a touch screen the keyboard would go on covering what was found.
+    if (window.matchMedia("(pointer: coarse)").matches) input.current?.blur();
   };
+  // Enter pressed before the results arrived picks the first one when they do.
+  const pickFirst = useRef(false);
+  const latest = useRef({ fetchItems, pick });
+  useEffect(() => {
+    latest.current = { fetchItems, pick };
+  });
+
+  useEffect(() => {
+    if (!searching) return;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const result = await latest.current.fetchItems(q).catch(() => null);
+      if (!alive) return;
+      setAnswer({ q, items: result ?? [], failed: !result });
+      setActive(0);
+      if (pickFirst.current && result?.length) latest.current.pick(result[0]);
+      pickFirst.current = false;
+    }, 250);
+    return () => {
+      alive = false;
+      pickFirst.current = false;
+      clearTimeout(timer);
+    };
+  }, [q, searching]);
 
   if (selectedLabel) {
     return (
-      <div className={cn("flex h-9 items-center gap-2 rounded-md border border-border-strong bg-primary-soft px-2.5 text-sm", className)}>
+      <div className={cn("flex h-10 items-center gap-2 rounded-lg border border-border-strong bg-primary-soft pl-3 pr-1 text-sm", className)}>
         <span className="min-w-0 flex-1 truncate text-primary-soft-foreground">{selectedLabel}</span>
-        <button type="button" onClick={onClear} className="rounded p-0.5 text-primary-soft-foreground hover:bg-surface/60" aria-label="Clear selection">
-          <X className="size-4" />
-        </button>
+        <ClearButton label="Clear selection" className="text-primary-soft-foreground" onClick={() => onClear?.()} />
       </div>
     );
   }
 
-  const showList = open && query.trim().length >= 2;
+  const showList = open && searching;
+  const popup = "absolute inset-x-0 top-full z-30 mt-1 origin-top animate-dropdown-in rounded-xl border border-border bg-surface shadow-lg";
   return (
     <div className={cn("relative", className)}>
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
       <input
+        ref={input}
         role="combobox"
-        aria-expanded={showList}
+        aria-expanded={showList && items.length > 0}
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
         aria-label={ariaLabel ?? placeholder}
         aria-activedescendant={showList && items[active] ? `${id}-opt-${active}` : undefined}
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         value={query}
         placeholder={placeholder}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          setOpen(true);
+          // A kept name is there to be replaced.
+          if (query && query === picked) e.currentTarget.select();
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
             e.preventDefault();
-            setActive((a) => Math.min(a + 1, items.length - 1));
+            setOpen(true);
+            setActive((a) => Math.min(a + 1, Math.max(items.length - 1, 0)));
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setActive((a) => Math.max(a - 1, 0));
-          } else if (e.key === "Enter" && showList && items[active]) {
+          } else if (e.key === "Enter") {
+            // Never submits the form around the search box.
             e.preventDefault();
-            pick(items[active]);
-          } else if (e.key === "Escape") {
+            if (loading) pickFirst.current = true;
+            else if (showList && items[active]) pick(items[active]);
+          } else if (e.key === "Escape" && showList) {
+            e.preventDefault();
             setOpen(false);
           }
         }}
         className={cn(
-          "h-9 w-full rounded-md border border-border-strong bg-surface pl-8.5 pr-8 text-sm shadow-xs placeholder:text-subtle-foreground focus:border-focus focus:outline-none focus:ring-3 focus:ring-[color-mix(in_srgb,var(--focus)_20%,transparent)]",
+          "h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-10 text-sm shadow-xs placeholder:text-subtle-foreground focus:border-focus focus:outline-none focus:ring-3 focus:ring-[color-mix(in_srgb,var(--focus)_20%,transparent)]",
           inputClassName,
         )}
       />
-      {loading && <LoaderCircle className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-subtle-foreground" aria-hidden />}
-      {showList && (
-        <ul
-          id={`${id}-list`}
-          role="listbox"
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 origin-top animate-dropdown-in overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-lg"
-        >
-          {failed ? (
-            <li className="px-3 py-2 text-sm text-danger-foreground">Search failed. Check your connection.</li>
-          ) : items.length === 0 && !loading ? (
-            <li className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</li>
-          ) : (
-            items.map((item, i) => (
+      {loading ? (
+        <LoaderCircle className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-subtle-foreground" aria-hidden />
+      ) : (
+        query && (
+          <ClearButton
+            label="Clear search"
+            className="absolute right-1 top-1/2 -translate-y-1/2 text-subtle-foreground"
+            onClick={() => {
+              setQuery("");
+              setPicked("");
+              input.current?.focus();
+            }}
+          />
+        )
+      )}
+      {showList &&
+        (items.length ? (
+          <ul id={`${id}-list`} role="listbox" aria-label="Results" className={cn(popup, "max-h-[min(18rem,40dvh)] overflow-y-auto overscroll-contain p-1")}>
+            {items.map((item, i) => (
               <li
                 key={itemKey(item)}
                 id={`${id}-opt-${i}`}
@@ -146,15 +180,26 @@ export function AsyncCombobox<T>({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(item)}
                 onMouseEnter={() => setActive(i)}
-                className={cn("cursor-pointer rounded-md px-2.5 py-1.5 text-sm", i === active && "bg-surface-muted")}
+                className={cn("cursor-pointer rounded-md px-2.5 py-2 text-sm", i === active && "bg-surface-muted")}
               >
                 {renderItem(item)}
               </li>
-            ))
-          )}
-        </ul>
-      )}
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className={cn(popup, "px-3.5 py-2.5 text-sm", failed ? "text-danger-foreground" : "text-muted-foreground")}>
+            {failed ? "Search failed. Check your connection." : loading ? "Searching…" : emptyText}
+          </p>
+        ))}
     </div>
+  );
+}
+
+function ClearButton({ label, className, onClick }: { label: string; className?: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className={cn("inline-flex size-8 items-center justify-center rounded-md hover:bg-surface-muted hover:text-foreground", className)}>
+      <X className="size-4" aria-hidden />
+    </button>
   );
 }
 
@@ -203,7 +248,7 @@ export function SpeciesSearch({
             <span className="block truncate">{s.common_name ?? <i>{s.scientific_name}</i>}</span>
             {s.common_name && <span className="block truncate text-xs italic text-muted-foreground">{s.scientific_name}</span>}
           </span>
-          <span className="tabular shrink-0 text-xs text-subtle-foreground">{s.observation_count.toLocaleString()}</span>
+          <span className="tabular shrink-0 text-xs text-subtle-foreground">{formatNumber(s.observation_count)}</span>
         </span>
       )}
     />
@@ -213,30 +258,43 @@ export function SpeciesSearch({
 /** Barangays and towns come from PawMap's own data; "place" hits (streets, landmarks) from OpenStreetMap. */
 export type PlaceHit = { kind: "city" | "barangay" | "place"; code: string; name: string; parent: string; lng: number; lat: number; type?: string };
 
-export function PlaceSearch({ onSelect, className, placeholder = "Search a place, street or barangay" }: { onSelect: (p: PlaceHit) => void; className?: string; placeholder?: string }) {
+const PLACE_ICONS = { city: Building2, barangay: House, place: MapPin };
+
+export function PlaceSearch({ placeholder = "Search a place or street", ...props }: {
+  onSelect: (p: PlaceHit) => void;
+  keepPicked?: boolean;
+  className?: string;
+  inputClassName?: string;
+  placeholder?: string;
+}) {
   return (
     <AsyncCombobox<PlaceHit>
       fetchItems={async (q) => {
         const res = await fetch(`/api/geo?op=search&q=${encodeURIComponent(q)}`);
         if (!res.ok) throw new Error();
-        return res.json();
+        // A place without coordinates couldn't be shown on the map, so it isn't offered.
+        return ((await res.json()) as PlaceHit[]).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
       }}
       itemKey={(p) => `${p.kind}-${p.code}`}
       itemLabel={(p) => `${p.name}, ${p.parent}`}
-      onSelect={onSelect}
       placeholder={placeholder}
-      className={className}
-      inputClassName="shadow-md"
       emptyText="No places found"
-      renderItem={(p) => (
-        <span className="block">
-          <span className="block truncate">{p.kind === "barangay" ? `Brgy. ${p.name}` : p.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {p.kind === "place" && p.type ? `${p.type.charAt(0).toUpperCase()}${p.type.slice(1)} · ` : ""}
-            {p.parent}
+      renderItem={(p) => {
+        const Icon = PLACE_ICONS[p.kind];
+        return (
+          <span className="flex items-center gap-2.5">
+            <Icon className="size-4 shrink-0 text-subtle-foreground" aria-hidden />
+            <span className="min-w-0">
+              <span className="block truncate">{p.kind === "barangay" ? `Brgy. ${p.name}` : p.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {p.kind === "place" && p.type ? `${p.type.charAt(0).toUpperCase()}${p.type.slice(1)} · ` : ""}
+                {p.parent}
+              </span>
+            </span>
           </span>
-        </span>
-      )}
+        );
+      }}
+      {...props}
     />
   );
 }

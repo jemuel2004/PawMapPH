@@ -7,9 +7,11 @@ import { AnimalStatusBadge, ApplicationStatusBadge, ConditionBadge, ListingStatu
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { INTAKE_TYPE_LABELS, SHELTER_ANIMAL_TYPES } from "@pawmap/shared/constants";
 import { formatDate, formatRelative } from "@pawmap/shared/format";
 import { labelOf, pluralize } from "@/utils";
+import { AnimalDetails } from "../animal-details";
 import { AnimalForm, type AnimalValues } from "../animal-form";
 import { StatusDialog, WalkInAdoption } from "./animal-controls";
 import { api } from "@/services/api-client";
@@ -25,7 +27,9 @@ type AnimalPage = {
 export const metadata: Metadata = { title: "Animal record" };
 
 export default async function AnimalPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireShelterManager();
+  const user = await requireShelterManager("shelter_animals.view");
+  const seesListings = can(user, "shelter_listings.view");
+  const canEdit = can(user, "shelter_animals.edit");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { a, photos, listings, applications, adoption } = await api<AnimalPage>(`/api/shelter/animals/${id}`);
@@ -47,20 +51,18 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
         actions={
           inCare && (
             <>
-              {openListing ? (
-                <Link href={`/shelter/listings/${openListing.id}`} className={buttonClass("secondary", "md")}><Heart /> Edit listing</Link>
-              ) : (
-                <Link href={`/shelter/listings/new?animal=${a.id}`} className={buttonClass("primary", "md")}><Heart /> List for adoption</Link>
-              )}
-              <WalkInAdoption animalId={a.id} name={a.name} applicationsOpen={openApps} />
-              <StatusDialog animalId={a.id} name={a.name} current={a.status} />
+              {openListing
+                ? seesListings && <Link href={`/shelter/listings/${openListing.id}`} className={buttonClass("secondary", "md")}><Heart /> {can(user, "shelter_listings.edit") ? "Edit listing" : "View listing"}</Link>
+                : can(user, "shelter_listings.create") && <Link href={`/shelter/listings/new?animal=${a.id}`} className={buttonClass("primary", "md")}><Heart /> List for adoption</Link>}
+              {can(user, "shelter_adoptions.create") && <WalkInAdoption animalId={a.id} name={a.name} applicationsOpen={openApps} />}
+              {canEdit && <StatusDialog animalId={a.id} name={a.name} current={a.status} />}
             </>
           )
         }
       />
 
       <div className="space-y-6">
-        <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="grid items-start gap-6 lg:grid-flow-col lg:auto-cols-fr">
           <Panel title="Summary">
             <DescriptionList
               columns={2}
@@ -80,39 +82,45 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
               </Link>
             )}
           </Panel>
-          <Panel title="Adoption listings" bodyClassName="p-0">
-            {listings.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-muted-foreground">{inCare ? "Not listed yet. Listing an animal lets families apply online." : "This animal was never listed."}</p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {listings.map((l) => (
-                  <li key={l.id}>
-                    <Link href={`/shelter/listings/${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-surface-muted">
-                      <span className="min-w-0 truncate">{l.headline}</span>
-                      <ListingStatusBadge value={l.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          <Panel title="Applications" bodyClassName="p-0">
-            {applications.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No applications yet.</p> : (
-              <ul className="divide-y divide-border">
-                {applications.map((ap) => (
-                  <li key={ap.id}>
-                    <Link href={`/shelter/applications/${ap.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-surface-muted">
-                      <span><span className="font-medium">{ap.applicant}</span> <span className="text-xs text-subtle-foreground">· {formatRelative(ap.created_at)}</span></span>
-                      <ApplicationStatusBadge value={ap.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
+          {seesListings && (
+            <Panel title="Adoption listings" bodyClassName="p-0">
+              {listings.length === 0 ? (
+                <p className="px-5 py-4 text-sm text-muted-foreground">{inCare ? "Not listed yet. Listing an animal lets families apply online." : "This animal was never listed."}</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {listings.map((l) => (
+                    <li key={l.id}>
+                      <Link href={`/shelter/listings/${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-surface-muted">
+                        <span className="min-w-0 truncate">{l.headline}</span>
+                        <ListingStatusBadge value={l.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
+          {can(user, "shelter_applications.view") && (
+            <Panel title="Applications" bodyClassName="p-0">
+              {applications.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No applications yet.</p> : (
+                <ul className="divide-y divide-border">
+                  {applications.map((ap) => (
+                    <li key={ap.id}>
+                      <Link href={`/shelter/applications/${ap.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-surface-muted">
+                        <span><span className="font-medium">{ap.applicant}</span> <span className="text-xs text-subtle-foreground">· {formatRelative(ap.created_at)}</span></span>
+                        <ApplicationStatusBadge value={ap.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
         </div>
         <Panel title="Record">
-          <AnimalForm animal={a} photos={photos.map((p) => ({ id: p.id, url: `/api/files/${p.id}` }))} />
+          {canEdit
+            ? <AnimalForm animal={a} photos={photos.map((p) => ({ id: p.id, url: `/api/files/${p.id}` }))} />
+            : <AnimalDetails animal={a} photos={photos.map((p) => p.id)} />}
         </Panel>
       </div>
     </div>

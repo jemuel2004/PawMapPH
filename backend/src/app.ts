@@ -12,12 +12,21 @@ function trustProxy(value: string) {
   return value;
 }
 
-/** Same baseline headers the web app sends. */
+/** The API answers with data and pictures only, so a browser showing an answer by itself may run nothing in it. */
 function securityHeaders(_req: Request, res: Response, next: NextFunction) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
   next();
+}
+
+/** Browsers say which site a request comes from. A page of another site may not change anything here. */
+function refuseCrossSite(req: Request, res: Response, next: NextFunction) {
+  const from = req.get("sec-fetch-site");
+  const reads = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+  if (reads || !from || from === "same-origin" || from === "none" || corsOrigins.includes(req.get("origin") ?? "")) return next();
+  res.status(403).json({ error: "This request came from another website, so it was refused.", code: "cross_site" });
 }
 
 /** Lets listed browser origins call the API directly with cookies. */
@@ -37,13 +46,17 @@ function cors(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/** PostgreSQL text can't hold the NUL character, which only arrives from broken or hostile clients. */
+const withoutNul = (_key: string, value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "") : value);
+
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", trustProxy(env.TRUST_PROXY));
   app.use(securityHeaders);
   if (corsOrigins.length) app.use(cors);
-  app.use(express.json({ limit: "2mb" }));
+  app.use(refuseCrossSite);
+  app.use(express.json({ limit: "2mb", reviver: withoutNul }));
   app.use(cookieParser());
   app.use(requestContext);
 

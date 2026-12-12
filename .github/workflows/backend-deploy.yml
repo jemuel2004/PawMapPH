@@ -56,6 +56,9 @@ jobs:
         run: npm run db:migrate -w backend
       - name: Migrations are idempotent
         run: npm run db:migrate -w backend
+      # Each test file makes a database of its own next to this one and removes it again.
+      - name: Tests
+        run: npm test -w backend
 
   image:
     needs: check

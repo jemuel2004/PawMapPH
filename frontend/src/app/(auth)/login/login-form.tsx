@@ -10,14 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 
-const DEMO_ACCOUNTS = [
-  { label: "Administrator", email: "admin@pawmap.test" },
-  { label: "Rescuer", email: "rescuer@pawmap.test" },
-  { label: "Shelter manager", email: "shelter@pawmap.test" },
-  { label: "Client", email: "client@pawmap.test" },
-];
+/** Ready-made accounts for trying the system, when they are switched on. */
+export type Demo = { password: string; accounts: { label: string; email: string }[] };
 
-export function LoginForm({ next, demo, supportEmail }: { next?: string; demo: boolean; supportEmail: string }) {
+export function LoginForm({ next, demo, supportEmail }: { next?: string; demo: Demo | null; supportEmail: string }) {
   const [done, setDone] = useState(false);
   const [paused, startPause] = useCountdown();
   const formRef = useRef<HTMLFormElement>(null);
@@ -37,19 +33,18 @@ export function LoginForm({ next, demo, supportEmail }: { next?: string; demo: b
 
   const emailField = field("email");
 
-  const fillDemo = (email: string) => {
+  const signInAs = (email: string, password: string) => {
     const form = formRef.current;
     if (!form) return;
     (form.elements.namedItem("email") as HTMLInputElement).value = email;
-    (form.elements.namedItem("password") as HTMLInputElement).value = "PawMap#2026";
+    (form.elements.namedItem("password") as HTMLInputElement).value = password;
     form.requestSubmit();
   };
 
   return (
     <>
       {done && <AuthSuccess title="You're signed in" text="Opening your page…" />}
-      {/* Fields arrive one after another (.stagger). A refused field shakes once (form-controls.tsx). */}
-      <form ref={formRef} method="post" onSubmit={onSubmit} className="stagger mt-6 space-y-4" noValidate>
+      <form ref={formRef} method="post" onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
         <input type="hidden" name="next" value={next ?? ""} />
         <Field label="Email" htmlFor="email" error={errors.email}>
           <Input
@@ -91,12 +86,12 @@ export function LoginForm({ next, demo, supportEmail }: { next?: string; demo: b
         <div className="mt-6 rounded-xl border border-dashed border-border-strong p-3">
           <p className="text-xs font-medium text-muted-foreground">Demo accounts</p>
           <div className="mt-2 grid grid-cols-2 gap-1.5">
-            {DEMO_ACCOUNTS.map((a) => (
+            {demo.accounts.map((a) => (
               <button
                 key={a.email}
                 type="button"
                 disabled={pending}
-                onClick={() => fillDemo(a.email)}
+                onClick={() => signInAs(a.email, demo.password)}
                 className="rounded-lg border border-border px-2.5 py-2 text-left text-xs transition-colors duration-150 hover:border-border-strong hover:bg-surface-muted disabled:opacity-50"
               >
                 <span className="block font-medium">{a.label}</span>

@@ -3,10 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { saveService } from "@/actions/directory";
 import { ServiceForm, type ServiceFormValues } from "@/components/forms/listing-forms";
+import { ServiceDetails } from "@/components/shared/listing-details";
 import { FeedbackStatusBadge, VerificationBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { FEEDBACK_ISSUE_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatDateTime } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
@@ -21,7 +23,7 @@ type AdminService = {
 export const metadata: Metadata = { title: "Veterinary service" };
 
 export default async function AdminServicePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole("admin");
+  const user = await requirePermission("services.view");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { v, feedback } = await api<AdminService>(`/api/admin/services/${id}`);
@@ -34,13 +36,13 @@ export default async function AdminServicePage({ params }: { params: Promise<{ i
         meta={<VerificationBadge value={v.verification_status} />}
         actions={
           <>
-            <ServiceVerify id={v.id} status={v.verification_status} />
             <Link href={`/services/vets/${v.slug}`} className={buttonClass("ghost", "sm")}>Public page</Link>
+            {can(user, "services.approve") && <ServiceVerify id={v.id} status={v.verification_status} />}
           </>
         }
       />
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-        <Panel><ServiceForm values={v} action={saveService} /></Panel>
+        <Panel className="self-start">{can(user, "services.edit") ? <ServiceForm values={v} action={saveService} /> : <ServiceDetails v={v} />}</Panel>
         <div className="space-y-6">
           <Panel title="Provenance">
             <DescriptionList columns={1} items={[
@@ -52,22 +54,24 @@ export default async function AdminServicePage({ params }: { params: Promise<{ i
               { label: "Verification note", value: v.verification_note },
             ]} />
           </Panel>
-          <Panel title="Reported problems" bodyClassName="p-0">
-            {feedback.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No one has reported a problem with this listing.</p> : (
-              <ul className="divide-y divide-border">
-                {feedback.map((f) => (
-                  <li key={f.id} className="px-5 py-3 text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{labelOf(FEEDBACK_ISSUE_LABELS, f.issue_type)}</span>
-                      <FeedbackStatusBadge value={f.status} />
-                    </div>
-                    <p className="mt-1 text-muted-foreground">{f.message}</p>
-                    <Link href="/admin/feedback?status=all" className="mt-1 inline-block text-xs text-primary hover:underline">{f.reference_code}</Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
+          {can(user, "feedback.view") && (
+            <Panel title="Reported problems" bodyClassName="p-0">
+              {feedback.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No one has reported a problem with this listing.</p> : (
+                <ul className="divide-y divide-border">
+                  {feedback.map((f) => (
+                    <li key={f.id} className="px-5 py-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{labelOf(FEEDBACK_ISSUE_LABELS, f.issue_type)}</span>
+                        <FeedbackStatusBadge value={f.status} />
+                      </div>
+                      <p className="mt-1 text-muted-foreground">{f.message}</p>
+                      <Link href="/admin/feedback?status=all" className="mt-1 inline-block text-xs text-primary hover:underline">{f.reference_code}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
         </div>
       </div>
     </div>

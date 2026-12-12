@@ -2,6 +2,7 @@
 
 import { Marker, type Map as MapLibre } from "maplibre-gl";
 import { useCallback } from "react";
+import { pinElement } from "./icons";
 import { MapCanvas } from "./map-canvas";
 
 /** A circle of `meters` around a point, as polygon coordinates. */
@@ -42,9 +43,7 @@ export function PointMap({
         map.addLayer({ id: "pm-area-fill", type: "fill", source: "pm-area", paint: { "fill-color": color, "fill-opacity": 0.12 } });
         map.addLayer({ id: "pm-area-line", type: "line", source: "pm-area", paint: { "line-color": color, "line-width": 2, "line-opacity": 0.7 } });
       } else {
-        const el = document.createElement("div");
-        el.innerHTML = `<svg width="30" height="40" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.6 15.4 42 16 42.6a1.4 1.4 0 0 0 2 0C18.6 42 33 28.6 33 16.7 33 8 25.8 1 17 1Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16.5" r="5.5" fill="#fff"/></svg>`;
-        new Marker({ element: el, anchor: "bottom" }).setLngLat([lng, lat]).addTo(map);
+        new Marker({ element: pinElement(color), anchor: "bottom" }).setLngLat([lng, lat]).addTo(map);
       }
     },
     [lat, lng, approximateMeters, color],
@@ -56,6 +55,7 @@ export function PointMap({
       center={[lng, lat]}
       zoom={approximateMeters ? Math.min(zoom, 14) : zoom}
       geolocate={false}
+      embedded
       onReady={onReady}
       ariaLabel={approximateMeters ? "Approximate location" : "Location"}
     />

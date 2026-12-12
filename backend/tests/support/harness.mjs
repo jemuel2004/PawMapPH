@@ -150,6 +150,12 @@ export async function start({ worker = false, settings = {}, env: extra = {} } =
   try {
     await run("src/database/migrate.ts", env);
     await run("tests/support/reference.ts", env);
+    // One square of land (region, province, city, barangay) around Manila to report animals on.
+    await sql.unsafe(`
+      INSERT INTO regions (code, name, geom) VALUES ('1300000000', 'Test Region', ST_Multi(ST_MakeEnvelope(120.5, 14, 121.5, 15, 4326)));
+      INSERT INTO provinces (code, region_code, name, geom) SELECT '1380000000', code, 'Test Province', geom FROM regions;
+      INSERT INTO cities (code, province_code, region_code, name, kind, geom) SELECT '1380600000', code, region_code, 'Test City', 'city', geom FROM provinces;
+      INSERT INTO barangays (code, city_code, name, geom) SELECT '1380600001', code, 'Test Barangay', geom FROM cities;`);
     // The worker would otherwise start with a backup of the test database.
     for (const [key, value] of Object.entries({ "backups.daily": false, ...settings })) {
       await sql`INSERT INTO system_settings (key, value) VALUES (${key}, ${sql.json(value)})`;
@@ -166,6 +172,7 @@ export async function start({ worker = false, settings = {}, env: extra = {} } =
   function browser({ ip = "203.0.113.10", agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36" } = {}) {
     const jar = new Map();
     async function call(method, route, body, headers = {}) {
+      const json = body && !(body instanceof FormData);
       const res = await fetch(`http://127.0.0.1:${port}/api${route}`, {
         method,
         redirect: "manual",
@@ -173,10 +180,10 @@ export async function start({ worker = false, settings = {}, env: extra = {} } =
           "x-forwarded-for": ip,
           "user-agent": agent,
           ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
-          ...(body ? { "content-type": "application/json" } : {}),
+          ...(json ? { "content-type": "application/json" } : {}),
           ...headers,
         },
-        body: body ? JSON.stringify(body) : undefined,
+        body: json ? JSON.stringify(body) : body,
       });
       for (const cookie of res.headers.getSetCookie()) {
         const [pair, ...attributes] = cookie.split(";");
@@ -224,5 +231,5 @@ export async function start({ worker = false, settings = {}, env: extra = {} } =
     return { ...b, user };
   }
 
-  return { sql, port, mail: smtp.mail, browser, person, signedIn, log, stop, PASSWORD };
+  return { sql, port, mail: smtp.mail, storage: env.STORAGE_DIR, browser, person, signedIn, log, stop, PASSWORD };
 }

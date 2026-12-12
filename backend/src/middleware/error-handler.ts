@@ -21,9 +21,27 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res.status(400).json({ error: "The request body isn't valid JSON.", code: "bad_json" });
     return;
   }
-  console.error(`[api] ${req.method} ${req.originalUrl} failed:`, err);
   if (res.headersSent) {
+    console.error(`[api] ${req.method} ${req.originalUrl} failed:`, err);
     res.end();
+    return;
+  }
+  const code = String((err as { code?: unknown }).code ?? "");
+  // PostgreSQL class 22: a value that isn't what it should be, such as a broken id in an address.
+  if (/^22[0-9A-Z]{3}$/.test(code)) {
+    console.warn(`[api] ${req.method} ${req.originalUrl} had a value the database can't read: ${(err as Error).message}`);
+    res.status(400).json({ error: "Part of this address isn't valid.", code: "invalid_value" });
+    return;
+  }
+  console.error(`[api] ${req.method} ${req.originalUrl} failed:`, err);
+  // The database stopped a statement that ran too long (see config/database.ts).
+  if (code === "57014") {
+    res.status(503).json({ error: "This is taking too long. Try fewer filters or a shorter period, or try again in a moment.", code: "timeout" });
+    return;
+  }
+  // The database is restarting or can't be reached.
+  if (/^(57P0[123]|08\d{3}|ECONNREFUSED|ECONNRESET|CONNECT_TIMEOUT|CONNECTION_(CLOSED|ENDED|DESTROYED))$/.test(code)) {
+    res.status(503).setHeader("Retry-After", "10").json({ error: "PawMap PH is restarting. Please try again in a moment.", code: "unavailable" });
     return;
   }
   res.status(500).json({ error: "Something went wrong on our side. Please try again.", code: "server_error" });

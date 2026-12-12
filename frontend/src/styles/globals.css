@@ -18,7 +18,7 @@
   --border-strong: #cdc2ad;
   --foreground: #1d1b16;
   --muted-foreground: #5d574b;
-  --subtle-foreground: #7f7767;
+  --subtle-foreground: #716a5b;
 
   --primary: #1d5c4d;
   --primary-hover: #164a3e;
@@ -89,7 +89,7 @@
     --border-strong: #34433c;
     --foreground: #eef2ee;
     --muted-foreground: #a8b4ad;
-    --subtle-foreground: #7e8b84;
+    --subtle-foreground: #84918a;
     --primary: #5cbc9c;
     --primary-hover: #74c9ac;
     --primary-foreground: #0a1f18;
@@ -141,7 +141,7 @@
   --border-strong: #34433c;
   --foreground: #eef2ee;
   --muted-foreground: #a8b4ad;
-  --subtle-foreground: #7e8b84;
+  --subtle-foreground: #84918a;
   --primary: #5cbc9c;
   --primary-hover: #74c9ac;
   --primary-foreground: #0a1f18;
@@ -290,8 +290,6 @@
   --animate-shake: shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
   --animate-pop: pop 300ms cubic-bezier(0.34, 1.3, 0.64, 1) backwards;
   --animate-ring: ring 700ms ease-in-out;
-  --animate-float: float 5s ease-in-out infinite;
-  --animate-beacon: beacon 2s cubic-bezier(0, 0, 0.2, 1) infinite;
   --animate-draw: draw 700ms var(--ease-soft) forwards;
   --animate-confirm: confirm 1.6s var(--ease-soft) forwards;
 }
@@ -358,7 +356,7 @@
   to { background-position: -50% 0; }
 }
 @keyframes page-enter {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes shake {
@@ -378,15 +376,6 @@
   45% { transform: rotate(8deg); }
   60% { transform: rotate(-6deg); }
   75% { transform: rotate(3deg); }
-}
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
-}
-/* A ring that expands and fades around a live or urgent dot. */
-@keyframes beacon {
-  0% { transform: scale(1); opacity: 0.65; }
-  70%, 100% { transform: scale(2.6); opacity: 0; }
 }
 /* A mark that pops in to confirm something finished, holds, then fades away. */
 @keyframes confirm {
@@ -410,36 +399,10 @@
 /* Deliberately outside the layers: it replaces the simple fade-in some pages
    still put on their outermost element, so every page enters the same way. */
 .page-enter > * {
-  animation: page-enter 320ms var(--ease-soft) backwards;
+  animation: page-enter 200ms var(--ease-soft) backwards;
 }
 
 @layer components {
-  /* Children appear one after another (stat tiles, short lists). */
-  .stagger > * {
-    animation: fade-up 300ms var(--ease-soft) backwards;
-  }
-  .stagger > :nth-child(2) { animation-delay: 40ms; }
-  .stagger > :nth-child(3) { animation-delay: 80ms; }
-  .stagger > :nth-child(4) { animation-delay: 120ms; }
-  .stagger > :nth-child(5) { animation-delay: 160ms; }
-  .stagger > :nth-child(6) { animation-delay: 200ms; }
-  .stagger > :nth-child(7) { animation-delay: 240ms; }
-  .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
-
-  /* Table rows arrive in quick sequence whenever a page of results appears. */
-  :is(.rows-enter, .data-table > tbody) > * {
-    animation: fade-in 260ms var(--ease-soft) backwards;
-  }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(2) { animation-delay: 18ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(3) { animation-delay: 36ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(4) { animation-delay: 54ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(5) { animation-delay: 72ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(6) { animation-delay: 90ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(7) { animation-delay: 108ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(8) { animation-delay: 126ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(9) { animation-delay: 144ms; }
-  :is(.rows-enter, .data-table > tbody) > :nth-child(n + 10) { animation-delay: 162ms; }
-
   /* The light band that sweeps across anything still loading (skeletons, photos). */
   .shimmer {
     background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 60%, transparent), transparent);
@@ -516,34 +479,6 @@
   }
 }
 
-/* --- Public site motion ------------------------------------------------------ */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-/* Entrance for content that is on screen when a page opens. */
-.rise {
-  animation: rise 400ms var(--ease-soft) backwards;
-  animation-delay: var(--rise-delay, 0ms);
-}
-
-/* Scroll reveal (see components/shared/reveal.tsx). */
-[data-reveal] {
-  transition: opacity 400ms var(--ease-soft), transform 400ms var(--ease-soft);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-[data-reveal="hidden"] {
-  opacity: 0;
-  transform: translateY(16px);
-}
-/* Printing and full-page captures show everything, revealed or not. */
-@media print {
-  [data-reveal="hidden"] {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /*
  * Forest-green shade over the home hero's photo: deepest behind the text (the top on
  * phones, the left from lg up) so it reads clearly, lightest behind the map card so the
@@ -570,20 +505,6 @@
   }
 }
 
-/* Soft color wash behind the status screens (404, errors). */
-.hero-glow {
-  background:
-    radial-gradient(60rem 26rem at 88% -12%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 70%),
-    radial-gradient(38rem 22rem at -6% 112%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
-}
-
-/* A faint dot grid, fading out toward the bottom (status screens and the sign-in backdrop). */
-.dot-grid {
-  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 16%, transparent) 1px, transparent 1.5px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(to bottom, black, transparent 85%);
-}
-
 /*
  * Height of the public site's top bar (header-frame.tsx), not counting the
  * phone's safe area. Full-height pages, such as the map, are sized to it.
@@ -599,40 +520,162 @@
 }
 
 /*
- * The public site's tab bar on phones and tablets (site-nav.tsx). Pages leave
- * room for it at the bottom, and toasts sit above it (toaster.tsx).
+ * iOS zooms the page into a field whose text is smaller than 16px, and leaves it zoomed, so
+ * fields with the small text sizes grow to 16px on touch screens. Outside the layers, to win
+ * over those utilities.
+ */
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(.text-xs, .text-sm) {
+    font-size: 1rem;
+  }
+}
+
+/*
+ * A page that fills the screen exactly, such as the map: its frame is marked data-one-screen and
+ * takes the height that the header, announcements and the phone tab bar leave. Without a footer
+ * the page itself doesn't scroll, so the wheel and fingers always belong to the map.
+ */
+.app-shell:has([data-one-screen]) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.app-shell:has([data-one-screen])::after {
+  content: "";
+  flex: none;
+  height: calc(var(--mobile-bottom-ui, 0px) + env(safe-area-inset-bottom));
+}
+.app-shell:has([data-one-screen]) > main {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+.app-shell:has([data-one-screen]) > main > :not([data-one-screen]) {
+  margin: 0.75rem;
+}
+.app-shell:has([data-one-screen]) > footer {
+  display: none;
+}
+[data-one-screen] {
+  flex: 1;
+  min-height: 15rem; /* A phone on its side: the page then scrolls a little after all. */
+  contain: size; /* Long panels inside it scroll by themselves instead of stretching the page. */
+}
+
+/*
+ * Rows of tabs that scroll sideways fade at an edge while there is more behind it. Browsers
+ * without scroll-driven animations show them without the fade.
+ */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes edge-fade {
+  from { --fade-left: 0px; --fade-right: 2.5rem; }
+  15%, 85% { --fade-left: 2.5rem; --fade-right: 2.5rem; }
+  to { --fade-left: 2.5rem; --fade-right: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .edge-fade {
+    mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/*
+ * Tables on phones (components/ui/table.tsx): each row is a card. The cell that names it comes
+ * first on a line of its own, next to the checkbox if there is one; the others flow after it, with
+ * the buttons at the end. The header keeps what can be pressed (sorting, "select all"); its other
+ * names, and cells without a value, stay for screen readers so that every cell keeps its column.
+ */
+@media (width < 40rem) {
+  .table-cards,
+  .table-cards > :is(thead, tbody) {
+    display: block;
+  }
+  .table-cards > * > tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.875rem;
+    padding: 0.875rem 1rem;
+  }
+  .table-cards > * > tr > * {
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+  }
+  .table-cards > thead > tr {
+    gap: 0 1.25rem;
+    padding-block: 0.5rem;
+  }
+  .table-cards > thead:not(:has(button, input)) {
+    border: 0;
+  }
+  .table-cards > thead:not(:has(button, input)) > tr {
+    padding: 0;
+  }
+  .table-cards th button {
+    min-height: 2.25rem;
+  }
+  .table-cards > tbody > tr > :first-child {
+    flex: 1 0 100%;
+  }
+  .table-cards > tbody > tr > :first-child:has(> label > input) {
+    flex: none;
+    order: -2;
+  }
+  .table-cards > tbody > tr > [data-names-row] {
+    flex: 1 0 calc(100% - 3rem);
+    order: -1;
+  }
+  .table-cards > tbody > tr > :last-child:has(button) {
+    flex: 1 0 auto;
+  }
+  .table-cards > thead th:not(:has(button, input)),
+  .table-cards > tbody > tr > [data-empty] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/*
+ * What is fixed to the bottom of the screen on phones and tablets: the public
+ * site's tab bar (site-nav.tsx), for which pages leave room, and the buttons of
+ * a long form (form-bar.tsx). Toasts sit above both (toaster.tsx).
  */
 @media (width < 64rem) {
   :root:has(.mobile-tab-bar) {
     --mobile-bottom-ui: 5.5rem;
   }
+  :root:has([data-form-bar]) {
+    --mobile-bottom-ui: 4.0625rem;
+  }
 }
 
 @layer components {
-  /* Cards that answer the pointer: lift, deepen the shadow, tint the edge. */
-  .card-lift {
-    transition:
-      transform 240ms var(--ease-soft),
-      box-shadow 240ms var(--ease-soft),
-      border-color 240ms var(--ease-soft),
-      background-color 240ms var(--ease-soft);
-  }
-  .card-media {
-    transition: transform 400ms var(--ease-soft), opacity 300ms var(--ease-soft);
+  /* Cards that are links answer the pointer with their edge and shadow. */
+  .card-hover {
+    transition: box-shadow 150ms ease-out, border-color 150ms ease-out;
   }
   @media (hover: hover) {
-    .card-lift:hover {
-      transform: translateY(-4px);
-      box-shadow: var(--shadow-lg);
-      border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+    .card-hover:hover {
+      box-shadow: var(--shadow-md);
+      border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
     }
-    .card-lift:hover .card-media {
-      transform: scale(1.05);
-    }
-  }
-  .card-lift:active {
-    transform: translateY(-1px);
-    transition-duration: 120ms;
   }
 }
 
@@ -743,11 +786,54 @@
 .maplibregl-ctrl-group button + button {
   border-top-color: var(--border) !important;
 }
-:root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+/* Big enough for a finger. */
+@media (pointer: coarse) {
+  .maplibregl-map .maplibregl-ctrl-group button {
+    width: 42px;
+    height: 42px;
+  }
+}
+/* The main map's controls start below its search row on phones. */
+@media (width < 40rem) {
+  [data-explore-map] .maplibregl-ctrl-top-right {
+    top: 3.75rem;
+  }
+}
+/* On phones, held either way, the compass appears once the map is turned or tilted. */
+@media (width < 40rem) or (height < 30rem) {
+  .maplibregl-map:not([data-turned]) .maplibregl-ctrl-compass {
+    display: none;
+  }
+}
+@media (height < 30rem) {
+  [data-explore-map] .maplibregl-ctrl-group:has(.maplibregl-ctrl-fullscreen) {
+    display: none;
+  }
+}
+/* The scale and the credits follow the theme as well. */
+.maplibregl-map .maplibregl-ctrl-scale {
+  background-color: color-mix(in srgb, var(--surface) 80%, transparent);
+  border-color: var(--muted-foreground);
+  color: var(--foreground);
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: color-mix(in srgb, var(--surface) 75%, transparent);
+  color: var(--muted-foreground);
+}
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--surface);
+  color: var(--foreground);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon,
+:root[data-theme="dark"] .maplibregl-ctrl-attrib.maplibregl-compact::after {
   filter: invert(1);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  :root:not([data-theme="light"]) .maplibregl-ctrl-group button .maplibregl-ctrl-icon,
+  :root:not([data-theme="light"]) .maplibregl-ctrl-attrib.maplibregl-compact::after {
     filter: invert(1);
   }
 }

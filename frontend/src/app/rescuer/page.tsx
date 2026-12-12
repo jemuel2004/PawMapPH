@@ -6,6 +6,7 @@ import { AvailabilitySwitch, QuickAccept } from "@/components/rescue/rescuer-act
 import { RescueStatusBadge, UrgencyBadge } from "@/components/shared/status";
 import { EmptyState, PageHeader, Panel, Stat, StatStrip } from "@/components/ui/layout-bits";
 import { requireRole } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUE_ANIMAL_TYPES, RESCUE_SITUATIONS, ROLE_LABELS } from "@pawmap/shared/constants";
 import { formatDuration, formatNumber, formatRelative } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
@@ -31,18 +32,19 @@ function CaseRow({ c, action }: { c: RescuerCase; action?: React.ReactNode }) {
           {c.status !== "assigned" && <RescueStatusBadge value={c.status} />}
         </div>
         <p className="mt-0.5 truncate text-sm text-muted-foreground">
-          <span className="font-mono text-xs">{c.reference_code}</span> · {c.place ?? "Location on map"}
+          <span className="font-mono text-xs">{c.reference_code}</span>{c.place && ` · ${c.place}`}
           {c.distance_km != null && ` · ${c.distance_km} km from your base`}
         </p>
         <p className="text-xs text-subtle-foreground">Assigned {c.assigned_at ? formatRelative(c.assigned_at) : formatRelative(c.created_at)}</p>
       </Link>
-      {action ?? <ChevronRight className="size-4 shrink-0 text-subtle-foreground" aria-hidden />}
+      {action || <ChevronRight className="size-4 shrink-0 text-subtle-foreground" aria-hidden />}
     </li>
   );
 }
 
 export default async function RescuerDashboard() {
   const user = await requireRole("rescuer");
+  const canRespond = can(user, "cases.edit");
   const { profile, cases, stats, updates } = await api<Dashboard>("/api/rescuer/dashboard");
   const waiting = cases.filter((c) => c.status === "assigned");
   const active = cases.filter((c) => c.status !== "assigned");
@@ -50,16 +52,31 @@ export default async function RescuerDashboard() {
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const points = [
     ...cases.map((c) => ({ id: String(c.id), lat: c.latitude, lng: c.longitude, label: c.reference_code, kind: "rescue" as const, href: `/rescuer/cases/${c.id}` })),
-    ...(profile.base_latitude != null && profile.base_longitude != null ? [{ id: "base", lat: profile.base_latitude, lng: profile.base_longitude, label: "Your base", kind: "home" as const, href: "" }] : []),
+    ...(profile.base_latitude != null && profile.base_longitude != null ? [{ id: "base", lat: profile.base_latitude, lng: profile.base_longitude, label: "Your base", kind: "home" as const }] : []),
   ];
+
+  const header = (
+    <PageHeader
+      title={`${greeting}, ${user.fullName.split(" ")[0]}`}
+      description={profile.organization ?? "Thank you for helping animals in your area."}
+      actions={<AvailabilitySwitch value={profile.availability} />}
+    />
+  );
+
+  if (!can(user, "cases.view")) {
+    return (
+      <div className="animate-fade-in">
+        {header}
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState title="Your role doesn't include rescue cases" description="You can still set your availability and keep your profile up to date. Ask an administrator if you should be handling cases." />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="animate-fade-in">
-      <PageHeader
-        title={`${greeting}, ${user.fullName.split(" ")[0]}`}
-        description={profile.organization ?? "Thank you for helping animals in your area."}
-        actions={<AvailabilitySwitch value={profile.availability} />}
-      />
+      {header}
 
       {profile.base_latitude == null && (
         <div className="mb-6 flex gap-3 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-foreground">
@@ -80,14 +97,14 @@ export default async function RescuerDashboard() {
         <div className="space-y-6">
           <Panel
             title="Waiting for your response"
-            description={waiting.length ? "Accept to let the reporter know help is coming. Open a case to decline with a reason." : undefined}
+            description={waiting.length && canRespond ? "Accept to let the reporter know help is coming. Open a case to decline with a reason." : undefined}
             bodyClassName="p-0"
           >
             {waiting.length === 0 ? (
               <p className="px-5 py-4 text-sm text-muted-foreground">No new assignments. You&apos;ll get a notification when a coordinator assigns you a case.</p>
             ) : (
               <ul className="divide-y divide-border">
-                {waiting.map((c) => <CaseRow key={c.id} c={c} action={<QuickAccept reportId={c.id} refCode={c.reference_code} />} />)}
+                {waiting.map((c) => <CaseRow key={c.id} c={c} action={canRespond && <QuickAccept reportId={c.id} refCode={c.reference_code} />} />)}
               </ul>
             )}
           </Panel>

@@ -3,15 +3,17 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from "lucide-react";
 import { Toaster as Sonner } from "sonner";
 
+/** Notices sit at the left: forms, tables and pagers have their buttons at the right. */
 export function Toaster() {
   return (
     <Sonner
-      position="bottom-right"
+      position="bottom-left"
       visibleToasts={4}
       closeButton
       gap={8}
-      offset={{ bottom: "calc(16px + env(safe-area-inset-bottom))", right: "calc(16px + env(safe-area-inset-right))" }}
-      // --mobile-bottom-ui: the public site's tab bar on phones (0 elsewhere).
+      style={{ fontFamily: "inherit" }}
+      offset={{ bottom: "calc(16px + env(safe-area-inset-bottom))", left: "calc(16px + env(safe-area-inset-left))" }}
+      // --mobile-bottom-ui: what is fixed to the bottom of a phone's screen (globals.css).
       mobileOffset={{ bottom: "calc(12px + var(--mobile-bottom-ui, 0px) + env(safe-area-inset-bottom))", left: "12px", right: "12px" }}
       icons={{
         success: <CircleCheck className="size-[18px] text-success" />,

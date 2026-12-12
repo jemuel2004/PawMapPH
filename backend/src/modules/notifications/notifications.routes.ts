@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { allow, signedIn } from "@/middleware/auth";
+import { permit, signedIn } from "@/middleware/auth";
 import { notificationsController as c } from "./notifications.controller";
 
 export const notificationsRoutes = Router();
-const admin = allow("admin");
+const manage = permit("notifications.manage");
 
 notificationsRoutes.get("/announcements/active", c.active);
 notificationsRoutes.get("/notifications/inbox", c.inbox);
@@ -11,9 +11,10 @@ notificationsRoutes.get("/notifications", c.list);
 notificationsRoutes.post("/notifications", c.markRead);
 notificationsRoutes.get("/notifications/stream", c.stream);
 notificationsRoutes.post("/announcements/:id/dismiss", signedIn, c.dismissAnnouncement);
-notificationsRoutes.post("/admin/announcements", admin, c.saveAnnouncement);
-notificationsRoutes.delete("/admin/announcements/:id", admin, c.deleteAnnouncement);
-notificationsRoutes.post("/admin/notification-events", admin, c.updateEvent);
-notificationsRoutes.post("/admin/notification-events/:key/toggle", admin, c.toggleEvent);
-notificationsRoutes.post("/admin/notification-events/:key/test", admin, c.testEvent);
-notificationsRoutes.get("/admin/notifications", allow("admin"), c.adminOverview);
+
+notificationsRoutes.get("/admin/notifications", permit("notifications.view"), c.adminOverview);
+notificationsRoutes.post("/admin/announcements", permit("notifications.create"), c.saveAnnouncement);
+notificationsRoutes.delete("/admin/announcements/:id", permit("notifications.delete"), c.deleteAnnouncement);
+notificationsRoutes.post("/admin/notification-events", manage, c.updateEvent);
+notificationsRoutes.post("/admin/notification-events/:key/toggle", manage, c.toggleEvent);
+notificationsRoutes.post("/admin/notification-events/:key/test", manage, c.testEvent);

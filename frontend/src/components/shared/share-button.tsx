@@ -69,8 +69,8 @@ export function ShareButton({ title, text }: { title: string; text?: string }) {
 export function DetailTop({ href, label, share, shareText }: { href: string; label: string; share?: string; shareText?: string }) {
   return (
     <div className="flex min-h-9 items-center justify-between gap-3">
-      <Link href={href} className="group -ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:bg-surface-muted hover:text-foreground">
-        <ArrowLeft className="size-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" aria-hidden /> {label}
+      <Link href={href} className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:bg-surface-muted hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> {label}
       </Link>
       {share && <ShareButton title={share} text={shareText} />}
     </div>

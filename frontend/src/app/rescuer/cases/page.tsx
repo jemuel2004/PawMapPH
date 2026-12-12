@@ -7,7 +7,8 @@ import { QuickAccept } from "@/components/rescue/rescuer-actions";
 import { RescueStatusBadge, UrgencyBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUE_ANIMAL_TYPES, RESCUE_SITUATIONS } from "@pawmap/shared/constants";
 import { formatRelative } from "@pawmap/shared/format";
 import { getParam, type SearchParams } from "@pawmap/shared/list-params";
@@ -25,14 +26,14 @@ export const metadata: Metadata = { title: "Assigned cases" };
 const ACTIVE = ["assigned", "accepted", "in_progress"];
 
 export default async function RescuerCases({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("rescuer");
+  const canRespond = can(await requirePermission("cases.view"), "cases.edit");
   const status = getParam(await searchParams, "status");
   const { profile, all } = await api<Cases>("/api/rescuer/cases");
   const cases = status && ACTIVE.includes(status) ? all.filter((c) => c.status === status) : all;
   const count = (s: string) => all.filter((c) => c.status === s).length;
   const points = [
     ...cases.map((c) => ({ id: String(c.id), lat: c.latitude, lng: c.longitude, label: c.reference_code, kind: "rescue" as const, href: `/rescuer/cases/${c.id}` })),
-    ...(profile.base_latitude != null && profile.base_longitude != null ? [{ id: "base", lat: profile.base_latitude, lng: profile.base_longitude, label: "Your base", kind: "home" as const, href: "" }] : []),
+    ...(profile.base_latitude != null && profile.base_longitude != null ? [{ id: "base", lat: profile.base_latitude, lng: profile.base_longitude, label: "Your base", kind: "home" as const }] : []),
   ];
 
   return (
@@ -74,7 +75,7 @@ export default async function RescuerCases({ searchParams }: { searchParams: Pro
                           <RescueStatusBadge value={c.status} />
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          <span className="font-mono text-xs">{c.reference_code}</span> · {c.place ?? "See map"}
+                          <span className="font-mono text-xs">{c.reference_code}</span>{c.place && ` · ${c.place}`}
                           {c.distance_km != null && <> · <strong className="font-medium text-foreground">{c.distance_km} km</strong> from your base</>}
                         </p>
                       </div>
@@ -83,8 +84,8 @@ export default async function RescuerCases({ searchParams }: { searchParams: Pro
                     <p className="mt-3 text-sm">{truncate(c.description, 220)}</p>
                     {c.landmark && <p className="mt-1 text-sm text-muted-foreground">Landmark: {c.landmark}</p>}
                     <div className="mt-4 flex flex-wrap gap-2">
-                      {c.status === "assigned" && <QuickAccept reportId={c.id} refCode={c.reference_code} />}
-                      <Link href={`/rescuer/cases/${c.id}`} className={buttonClass(c.status === "assigned" ? "secondary" : "primary", "sm")}>Open case</Link>
+                      {c.status === "assigned" && canRespond && <QuickAccept reportId={c.id} refCode={c.reference_code} />}
+                      <Link href={`/rescuer/cases/${c.id}`} className={buttonClass(c.status === "assigned" && canRespond ? "secondary" : "primary", "sm")}>Open case</Link>
                       <a href={directionsUrl(c.latitude, c.longitude)} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}><Navigation /> Directions</a>
                     </div>
                   </li>

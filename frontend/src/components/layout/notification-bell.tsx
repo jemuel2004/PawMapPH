@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, CheckCheck } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger, Tooltip } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/layout-bits";
+import { useLiveStream } from "@/hooks/use-live-stream";
 import { formatRelative } from "@pawmap/shared/format";
 import { toast } from "@/utils/toast";
 import { cn } from "@/utils";
@@ -35,26 +36,21 @@ export function NotificationBell({ initialUnread, allHref = "/notifications" }: 
     }
   }, []);
 
-  // Real-time updates over Server-Sent Events; the browser reconnects on its own.
-  useEffect(() => {
-    const es = new EventSource("/api/notifications/stream");
-    es.addEventListener("notification", (e) => {
-      const data = JSON.parse((e as MessageEvent).data) as { items: Item[]; unread: number };
-      setUnread(data.unread);
-      setRings((n) => n + 1);
-      setItems((prev) => (prev ? [...data.items.slice().reverse(), ...prev].slice(0, 8) : prev));
-      for (const n of data.items) {
-        if (shown.current.has(n.id)) continue;
-        shown.current.add(n.id);
-        toast.info(n.title, {
-          id: `notif-${n.id}`,
-          description: n.body ?? undefined,
-          action: n.link ? { label: "View", onClick: () => router.push(n.link!) } : undefined,
-        });
-      }
-    });
-    return () => es.close();
-  }, [router]);
+  const arrived = (data: { items: Item[]; unread: number }) => {
+    setUnread(data.unread);
+    setRings((n) => n + 1);
+    setItems((prev) => (prev ? [...data.items.slice().reverse(), ...prev].slice(0, 8) : prev));
+    for (const n of data.items) {
+      if (shown.current.has(n.id)) continue;
+      shown.current.add(n.id);
+      toast.info(n.title, {
+        id: `notif-${n.id}`,
+        description: n.body ?? undefined,
+        action: n.link ? { label: "View", onClick: () => router.push(n.link!) } : undefined,
+      });
+    }
+  };
+  useLiveStream("/api/notifications/stream", { notification: (data) => arrived(JSON.parse(data)) }, { onReturn: load });
 
   const markRead = async (body: { ids?: number[]; all?: boolean }) => {
     const prevItems = items;
@@ -86,7 +82,7 @@ export function NotificationBell({ initialUnread, allHref = "/notifications" }: 
           className="group relative inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-surface-muted hover:text-foreground active:scale-95 data-[state=open]:bg-surface-muted data-[state=open]:text-foreground"
           aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
         >
-          <Bell key={rings} className={cn("size-5 origin-top", rings > 0 ? "animate-ring" : "group-hover:animate-ring")} />
+          <Bell key={rings} className={cn("size-5 origin-top", rings > 0 && "animate-ring")} />
           {unread > 0 && (
             <span key={unread} className="tabular absolute right-1 top-1 flex h-[18px] min-w-[18px] animate-pop items-center justify-center rounded-full bg-accent px-1 text-2xs font-bold leading-none text-accent-foreground ring-2 ring-nav">
               {unread > 99 ? "99+" : unread}
@@ -126,7 +122,7 @@ export function NotificationBell({ initialUnread, allHref = "/notifications" }: 
               You&apos;re all caught up.
             </div>
           ) : (
-            <ul className="rows-enter">
+            <ul>
               {items.map((n) => (
                 <li key={n.id} className="border-b border-border last:border-0">
                   <button

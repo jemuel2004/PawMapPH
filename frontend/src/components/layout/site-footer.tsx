@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Mail, Phone } from "lucide-react";
 import { Logo } from "@/components/shared/brand";
-import { Reveal } from "@/components/shared/reveal";
+import { getCurrentUser } from "@/services/auth";
 import { getPublicSettings } from "@/services/settings";
 import { telHref } from "@/utils";
+import { offers, type Permission } from "@pawmap/shared/permissions";
 
-const COLUMNS = [
+/** `needs`: left out for a role that can't do it. */
+const COLUMNS: { title: string; links: { href: string; label: string; needs?: Permission }[] }[] = [
   {
     title: "Explore",
     links: [
@@ -19,22 +21,22 @@ const COLUMNS = [
   {
     title: "Take action",
     links: [
-      { href: "/report", label: "Report an animal in need" },
-      { href: "/lost-found/new", label: "Post a lost or found pet" },
+      { href: "/report", label: "Report an animal in need", needs: "reporting.create" },
+      { href: "/lost-found/new", label: "Post a lost or found pet", needs: "posts.create" },
       { href: "/account/reports", label: "Track my reports" },
-      { href: "/feedback", label: "Send a correction" },
+      { href: "/feedback", label: "Send a correction", needs: "corrections.create" },
     ],
   },
 ];
 
 export async function SiteFooter() {
-  const settings = await getPublicSettings();
+  const [settings, user] = await Promise.all([getPublicSettings(), getCurrentUser()]);
   const hotline = settings.hotline;
   const email = settings.contactEmail;
   return (
     // The bottom padding keeps the last line clear of the phone tab bar.
     <footer className="on-nav no-print mt-20 bg-nav-deep pb-[var(--mobile-bottom-ui,0px)]">
-      <Reveal className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr] lg:gap-16">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr] lg:gap-16">
         <div className="max-w-sm">
           <Logo src={settings.logoUrl} />
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
@@ -69,7 +71,7 @@ export async function SiteFooter() {
           <nav key={col.title} aria-label={col.title}>
             <h2 className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{col.title}</h2>
             <ul className="mt-4 space-y-2.5">
-              {col.links.map((l) => (
+              {col.links.filter((l) => !l.needs || offers(user, l.needs)).map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className="link-grow text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">
                     {l.label}
@@ -79,7 +81,7 @@ export async function SiteFooter() {
             </ul>
           </nav>
         ))}
-      </Reveal>
+      </div>
       <div className="border-t border-border">
         <p className="mx-auto max-w-7xl px-4 py-5 text-xs leading-relaxed text-subtle-foreground sm:px-6">
           © {new Date().getFullYear()} PawMap PH. Wildlife records from{" "}

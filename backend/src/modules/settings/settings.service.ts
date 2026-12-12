@@ -1,22 +1,24 @@
 import fs from "node:fs";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { env } from "@/config/environment";
+import { deleteFiles } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
+import { requirePermission, requireRole } from "@/lib/auth";
 import { codeProblem } from "@/lib/auth/challenge";
 import { BACKUP_DIR, queueBackup, workerStatus } from "@/lib/backup";
 import { canDeliverTo, mailMode, MailError, sendMail } from "@/lib/email/mailer";
 import { testEmail } from "@/lib/email/templates";
-import { sql } from "@/config/database";
-import { enqueueJob } from "@/lib/jobs/queue";
+import { sql, takeTurns, type Tx } from "@/config/database";
+import { enqueueJob, oneAtATime } from "@/lib/jobs/queue";
 import { clearTileCache } from "@/lib/map-tiles";
 import type { PublicSettings } from "@pawmap/shared/settings";
-import { getSettings, saveSettings, type Settings } from "@/lib/settings";
-import { getParam, likePattern } from "@pawmap/shared/list-params";
+import { forgetSettings, getSettings, saveSettings, type Settings } from "@/lib/settings";
+import { getParam } from "@pawmap/shared/list-params";
 import { slugify } from "@pawmap/shared/text";
 import { notFound } from "@/utils/http-error";
 import type { SessionUser } from "@/lib/auth";
-import { deleteAttachment, saveSquareImage } from "../files/files.service";
+import { contains } from "@/lib/search";
+import { dropImage, replaceSquareImage } from "../files/files.service";
 import { systemSettingsSchema, backupSchema, categorySchema, securitySchema } from "./settings.validation";
 
 const LABELS: Partial<Record<keyof Settings, string>> = {
@@ -42,7 +44,7 @@ const LABELS: Partial<Record<keyof Settings, string>> = {
 };
 
 export async function saveSystemSettings(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("settings.manage");
   const parsed = parseInput(systemSettingsSchema, input);
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
@@ -61,14 +63,14 @@ export async function saveSystemSettings(input: Record<string, unknown>): Promis
     "duplicates.rescue_hours": d.rescueHours,
     "imports.max_file_mb": d.importMaxMb,
   };
-  return applySettings(admin, next);
+  return applySettings(user, next);
 }
 
 export async function saveBackupSettings(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("backups.manage");
   const parsed = parseInput(backupSchema, input);
   if (!parsed.success) return parsed.result;
-  return applySettings(admin, { "backups.daily": parsed.data.daily, "backups.keep": parsed.data.keep });
+  return applySettings(user, { "backups.daily": parsed.data.daily, "backups.keep": parsed.data.keep });
 }
 
 /**
@@ -139,15 +141,15 @@ export async function adminSecurity() {
   };
 }
 
-async function applySettings(admin: { id: string; fullName: string; role: string }, next: Partial<Settings>): Promise<ActionResult> {
+async function applySettings(user: SessionUser, next: Partial<Settings>): Promise<ActionResult> {
   try {
     const current = await getSettings();
     const changed = (Object.keys(next) as (keyof Settings)[]).filter((k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]));
     if (!changed.length) return { ok: true, message: "No changes to save." };
-    await saveSettings(Object.fromEntries(changed.map((k) => [k, next[k]])) as Partial<Settings>, admin.id);
+    await saveSettings(Object.fromEntries(changed.map((k) => [k, next[k]])) as Partial<Settings>, user.id);
     if (changed.includes("privacy.sensitive_grid_km")) clearTileCache();
     await audit({
-      actor: admin,
+      actor: user,
       action: "settings.updated",
       entityType: "settings",
       summary: `Changed ${changed.map((k) => LABELS[k] ?? k).join(", ")}`,
@@ -162,64 +164,70 @@ async function applySettings(admin: { id: string; fullName: string; role: string
 // --- Animal categories ------------------------------------------------------
 
 export async function saveCategory(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("settings.manage");
   const parsed = parseInput(categorySchema, input);
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   const groups = [...new Set((d.taxonGroups ?? "").split(/[,\n]/).map((s) => s.trim()).filter(Boolean))];
   if (groups.some((g) => !/^[A-Za-z]+$/.test(g))) return fail("Taxon groups are single words such as Aves or Mammalia.", { taxonGroups: "Use class names separated by commas" });
   try {
-    const clash = await sql`SELECT 1 FROM animal_categories WHERE lower(name) = lower(${d.name}) AND id IS DISTINCT FROM ${d.id ?? null}`;
-    if (clash.length) return fail("Another category already has this name.", { name: "Already used" });
-    let id = d.id;
-    if (id) {
-      await sql`
-        UPDATE animal_categories SET name = ${d.name}, description = ${d.description ?? null}, kind = ${d.kind},
-               taxon_groups = ${groups}, sort_order = ${d.sortOrder}, is_active = ${d.isActive}
-         WHERE id = ${id}`;
-    } else {
-      let slug = slugify(d.name) || "category";
-      const [taken] = await sql`SELECT 1 FROM animal_categories WHERE slug = ${slug}`;
-      if (taken) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
-      const [row] = await sql<{ id: number }[]>`
-        INSERT INTO animal_categories (slug, name, description, kind, taxon_groups, sort_order, is_active)
-        VALUES (${slug}, ${d.name}, ${d.description ?? null}, ${d.kind}, ${groups}, ${d.sortOrder}, ${d.isActive})
-        RETURNING id`;
-      id = row.id;
-    }
-    // Species in the listed classes that have no category yet join this one.
-    const assigned = groups.length
-      ? await sql`UPDATE species SET category_id = ${id} WHERE category_id IS NULL AND class_name = ANY(${groups})`
-      : { count: 0 };
-    if (assigned.count) await sql`UPDATE observations o SET category_id = s.category_id FROM species s WHERE s.id = o.species_id AND o.category_id IS NULL AND s.category_id = ${id}`;
-    await audit({ actor: admin, action: d.id ? "category.updated" : "category.created", entityType: "animal_category", entityId: id, summary: `${d.id ? "Updated" : "Created"} animal category "${d.name}"${assigned.count ? ` and assigned ${assigned.count} species` : ""}` });
-    return { ok: true, message: assigned.count ? `Saved. ${assigned.count} uncategorized species were added to it.` : "Category saved." };
+    const { id, assigned } = await sql.begin(async (tx) => {
+      await takeTurns(tx, "animal-categories");
+      const [clash] = await tx`SELECT 1 FROM animal_categories WHERE lower(name) = lower(${d.name}) AND id IS DISTINCT FROM ${d.id ?? null}`;
+      if (clash) throw refuse("Another category already has this name.", { name: "Already used" });
+      let id = d.id;
+      if (id) {
+        const updated = await tx`
+          UPDATE animal_categories SET name = ${d.name}, description = ${d.description ?? null}, kind = ${d.kind},
+                 taxon_groups = ${groups}, sort_order = ${d.sortOrder}, is_active = ${d.isActive}
+           WHERE id = ${id}`;
+        if (!updated.count) throw refuse("This category was deleted.");
+      } else {
+        let slug = slugify(d.name) || "category";
+        const [taken] = await tx`SELECT 1 FROM animal_categories WHERE slug = ${slug}`;
+        if (taken) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+        const [row] = await tx<{ id: number }[]>`
+          INSERT INTO animal_categories (slug, name, description, kind, taxon_groups, sort_order, is_active)
+          VALUES (${slug}, ${d.name}, ${d.description ?? null}, ${d.kind}, ${groups}, ${d.sortOrder}, ${d.isActive})
+          RETURNING id`;
+        id = row.id;
+      }
+      // Species in the listed classes that have no category yet join this one.
+      const assigned = groups.length ? (await tx`UPDATE species SET category_id = ${id} WHERE category_id IS NULL AND class_name = ANY(${groups})`).count : 0;
+      if (assigned) await tx`UPDATE observations o SET category_id = s.category_id FROM species s WHERE s.id = o.species_id AND o.category_id IS NULL AND s.category_id = ${id}`;
+      return { id, assigned };
+    });
+    if (assigned) clearTileCache();
+    await audit({ actor: user, action: d.id ? "category.updated" : "category.created", entityType: "animal_category", entityId: id, summary: `${d.id ? "Updated" : "Created"} animal category "${d.name}"${assigned ? ` and assigned ${assigned} species` : ""}` });
+    return { ok: true, message: assigned ? `Saved. ${assigned} uncategorized species were added to it.` : "Category saved." };
   } catch (err) {
     return unexpected(err, "saveCategory");
   }
 }
 
 export async function deleteCategory(id: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [c] = await sql<{ name: string; species: number; records: number }[]>`
-    SELECT c.name, (SELECT count(*)::int FROM species s WHERE s.category_id = c.id) AS species,
-           (SELECT count(*)::int FROM observations o WHERE o.category_id = c.id) AS records
-      FROM animal_categories c WHERE c.id = ${id}`;
-  if (!c) return fail("Category not found.");
-  if (c.species || c.records) return fail(`"${c.name}" is used by ${c.species.toLocaleString()} species and ${c.records.toLocaleString()} records. Turn it off instead, or move them first.`);
-  await sql`DELETE FROM animal_categories WHERE id = ${id}`;
-  await audit({ actor: admin, action: "category.deleted", entityType: "animal_category", entityId: id, summary: `Deleted animal category "${c.name}"` });
-  return { ok: true, message: `"${c.name}" deleted.` };
+  const user = await requirePermission("settings.manage");
+  const name = await sql.begin(async (tx) => {
+    const [c] = await tx<{ name: string; species: number; records: number }[]>`
+      SELECT c.name, (SELECT count(*)::int FROM species s WHERE s.category_id = c.id) AS species,
+             (SELECT count(*)::int FROM observations o WHERE o.category_id = c.id) AS records
+        FROM animal_categories c WHERE c.id = ${id} FOR UPDATE`;
+    if (!c) throw refuse("Category not found.");
+    if (c.species || c.records) throw refuse(`"${c.name}" is used by ${c.species.toLocaleString()} species and ${c.records.toLocaleString()} records. Turn it off instead, or move them first.`);
+    await tx`DELETE FROM animal_categories WHERE id = ${id}`;
+    return c.name;
+  });
+  await audit({ actor: user, action: "category.deleted", entityType: "animal_category", entityId: id, summary: `Deleted animal category "${name}"` });
+  return { ok: true, message: `"${name}" deleted.` };
 }
 
 // --- Geography ----------------------------------------------------------------
 
 export async function reassignAreas(): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [running] = await sql`SELECT 1 FROM jobs WHERE type = 'refresh_stats' AND status IN ('queued', 'running')`;
-  if (running) return fail("Area assignment is already queued or running.");
-  await enqueueJob("refresh_stats", {}, admin.id);
-  await audit({ actor: admin, action: "job.started", entityType: "job", entityId: "refresh_stats", summary: "Started area assignment and statistics refresh" });
+  const user = await requirePermission("settings.manage");
+  const id = await oneAtATime("refresh_stats", (tx) => enqueueJob("refresh_stats", {}, user.id, tx));
+  if (!id) return fail("Area assignment is already queued or running.");
+  await audit({ actor: user, action: "job.started", entityType: "job", entityId: "refresh_stats", summary: "Started area assignment and statistics refresh" });
   const worker = await workerStatus();
   return worker.online
     ? { ok: true, message: "Queued. Unplaced records will be matched to their barangay." }
@@ -229,11 +237,10 @@ export async function reassignAreas(): Promise<ActionResult> {
 // --- Backups ------------------------------------------------------------------
 
 export async function createBackup(): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [running] = await sql`SELECT 1 FROM jobs WHERE type = 'backup' AND status IN ('queued', 'running')`;
-  if (running) return fail("A backup is already queued or running.");
-  const id = await queueBackup(admin.id);
-  await audit({ actor: admin, action: "backup.started", entityType: "backup", entityId: id, summary: `Started backup #${id}` });
+  const user = await requirePermission("backups.create");
+  const id = await oneAtATime("backup", (tx) => queueBackup(user.id, "manual", tx));
+  if (!id) return fail("A backup is already queued or running.");
+  await audit({ actor: user, action: "backup.started", entityType: "backup", entityId: id, summary: `Started backup #${id}` });
   const worker = await workerStatus();
   return worker.online
     ? { ok: true, message: "Backup started. It usually takes under a minute." }
@@ -241,30 +248,38 @@ export async function createBackup(): Promise<ActionResult> {
 }
 
 export async function verifyBackupNow(id: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("backups.create");
   const [b] = await sql<{ status: string }[]>`SELECT status FROM backups WHERE id = ${id}`;
   if (!b) return fail("Backup not found.");
   if (b.status !== "completed") return fail("Only completed backups can be tested.");
-  const [running] = await sql`SELECT 1 FROM jobs WHERE type = 'backup' AND status IN ('queued', 'running')`;
-  if (running) return fail("Another backup task is running. Try again when it finishes.");
-  await enqueueJob("backup", { backupId: id, verify: true }, admin.id);
-  await audit({ actor: admin, action: "backup.verify_started", entityType: "backup", entityId: id, summary: `Started a test restore of backup #${id}` });
+  const job = await oneAtATime("backup", (tx) => enqueueJob("backup", { backupId: id, verify: true }, user.id, tx));
+  if (!job) return fail("Another backup task is running. Try again when it finishes.");
+  await audit({ actor: user, action: "backup.verify_started", entityType: "backup", entityId: id, summary: `Started a test restore of backup #${id}` });
   return { ok: true, message: "Test restore started. The result appears here when it finishes." };
 }
 
 export async function deleteBackup(id: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const [b] = await sql<{ file_name: string; file_path: string; status: string }[]>`SELECT file_name, file_path, status FROM backups WHERE id = ${id}`;
-  if (!b) return fail("Backup not found.");
-  const [{ n }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM backups WHERE status = 'completed' AND id <> ${id}`;
-  if (b.status === "completed" && n === 0) return fail("This is the only completed backup. Make a new one before deleting it.");
+  const user = await requirePermission("backups.delete");
+  const b = await sql.begin(async (tx) => {
+    // Two deletions at once can't each leave the other as "the last one".
+    await takeTurns(tx, "backups");
+    const [b] = await tx<{ file_name: string; file_path: string; status: string }[]>`SELECT file_name, file_path, status FROM backups WHERE id = ${id}`;
+    if (!b) throw refuse("This backup was already deleted.");
+    if (b.status === "queued" || b.status === "running") throw refuse("This backup is still being made. Wait for it to finish.");
+    const [{ n }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM backups WHERE status = 'completed' AND id <> ${id}`;
+    if (b.status === "completed" && n === 0) throw refuse("This is the only completed backup. Make a new one before deleting it.");
+    await tx`DELETE FROM backups WHERE id = ${id}`;
+    return b;
+  });
   if (b.file_path.startsWith(BACKUP_DIR)) fs.rmSync(b.file_path, { force: true });
-  await sql`DELETE FROM backups WHERE id = ${id}`;
-  await audit({ actor: admin, action: "backup.deleted", entityType: "backup", entityId: id, summary: `Deleted backup ${b.file_name}` });
+  await audit({ actor: user, action: "backup.deleted", entityType: "backup", entityId: id, summary: `Deleted backup ${b.file_name}` });
   return { ok: true, message: "Backup deleted." };
 }
 
-/** A completed backup's file, for download. Every download is written to the audit log. */
+/**
+ * A completed backup's file, for download. A backup holds every account and report, so only
+ * administrators can take one away, and every download is written to the audit log.
+ */
 export async function backupDownload(id: number) {
   const admin = await requireRole("admin");
   const [b] = await sql<{ file_name: string; file_path: string; status: string }[]>`SELECT file_name, file_path, status FROM backups WHERE id = ${id}`;
@@ -285,23 +300,29 @@ export async function publicSettings(): Promise<PublicSettings> {
   };
 }
 
+/** Sets the site logo, or with "" the built-in one, and returns the uploaded logo there was. */
+async function swapLogo(tx: Tx, userId: string, id: string) {
+  await takeTurns(tx, "site-logo");
+  const [before] = await tx<{ id: string | null }[]>`SELECT value #>> '{}' AS id FROM system_settings WHERE key = 'site.logo'`;
+  await saveSettings({ "site.logo": id }, userId, tx);
+  return before?.id || null;
+}
+
 /** Replaces the site logo with an image cropped to a circle in the browser. */
 export async function setLogo(user: SessionUser, fileName: string, data: Buffer): Promise<ActionResult<{ url: string }>> {
-  const saved = await saveSquareImage(user, "site_logo", "site", fileName, data);
-  const previous = (await getSettings())["site.logo"];
-  await saveSettings({ "site.logo": saved.id }, user.id);
-  if (previous) await deleteAttachment(previous);
+  const saved = await replaceSquareImage(user, "site_logo", "site", fileName, data, (tx, id) => swapLogo(tx, user.id, id));
+  forgetSettings();
   await audit({ actor: user, action: "settings.logo_updated", entityType: "settings", summary: "Changed the site logo" });
   return { ok: true, message: "Logo updated. It now appears across the site.", data: { url: saved.url } };
 }
 
 /** Goes back to the built-in PawMap logo. */
 export async function removeLogo(): Promise<ActionResult> {
-  const user = await requireRole("admin");
-  const previous = (await getSettings())["site.logo"];
-  if (!previous) return { ok: true, message: "The built-in logo is already in use." };
-  await saveSettings({ "site.logo": "" }, user.id);
-  await deleteAttachment(previous);
+  const user = await requirePermission("settings.manage");
+  const unused = await sql.begin(async (tx) => dropImage(tx, await swapLogo(tx, user.id, "")));
+  if (!unused.length) return { ok: true, message: "The built-in logo is already in use." };
+  forgetSettings();
+  await deleteFiles(unused);
   await audit({ actor: user, action: "settings.logo_removed", entityType: "settings", summary: "Restored the built-in logo" });
   return { ok: true, message: "The built-in PawMap logo is back." };
 }
@@ -409,19 +430,18 @@ export async function geography(sp: Record<string, string | undefined>) {
   const parent: [Level | null, string | null] =
     level === "barangay" ? ["city", path.city] : level === "city" ? ["province", path.province] : level === "province" ? ["region", path.region] : [null, null];
 
-  const pattern = q ? likePattern(q) : null;
   const [rows, matches] = await Promise.all([
-    pattern ? Promise.resolve([] as Row[]) : children(level, parent[0], parent[1]),
-    pattern
+    q ? Promise.resolve([] as Row[]) : children(level, parent[0], parent[1]),
+    q
       ? sql<{ level: Level; code: string; name: string; context: string }[]>`
-          (SELECT 'region' AS level, code, name, '' AS context FROM regions WHERE name ILIKE ${pattern} LIMIT 10)
+          (SELECT 'region' AS level, code, name, '' AS context FROM regions WHERE ${contains(q, "name")} LIMIT 10)
           UNION ALL
-          (SELECT 'province', p.code, p.name, r.name FROM provinces p JOIN regions r ON r.code = p.region_code WHERE p.name ILIKE ${pattern} LIMIT 20)
+          (SELECT 'province', p.code, p.name, r.name FROM provinces p JOIN regions r ON r.code = p.region_code WHERE ${contains(q, "p.name")} LIMIT 20)
           UNION ALL
-          (SELECT 'city', c.code, c.name, p.name FROM cities c JOIN provinces p ON p.code = c.province_code WHERE c.name ILIKE ${pattern} LIMIT 30)
+          (SELECT 'city', c.code, c.name, p.name FROM cities c JOIN provinces p ON p.code = c.province_code WHERE ${contains(q, "c.name")} LIMIT 30)
           UNION ALL
           (SELECT 'barangay', b.code, b.name, c.name || ', ' || p.name FROM barangays b JOIN cities c ON c.code = b.city_code JOIN provinces p ON p.code = c.province_code
-            WHERE b.name ILIKE ${pattern} ORDER BY b.name LIMIT 40)`
+            WHERE ${contains(q, "b.name")} ORDER BY b.name LIMIT 40)`
       : Promise.resolve([]),
   ]);
   return { totals, path, level, rows, matches };

@@ -16,8 +16,8 @@ export function AnalyticsFilters({ regions, children }: { regions: { code: strin
   return (
     <ListProvider>
       <FilterBar filterKeys={["region"]} className="no-print">
-        <FilterTabs name="period" options={PERIOD_TABS} />
-        <FilterSelect name="region" label="Region" allLabel="All regions" options={regions.map((r) => ({ value: r.code, label: r.name }))} className="sm:ml-auto" />
+        <FilterTabs name="period" label="Period" options={PERIOD_TABS} />
+        <FilterSelect name="region" label="Region" options={regions.map((r) => ({ value: r.code, label: r.name }))} className="sm:ml-auto" />
       </FilterBar>
       <PendingRegion>{children}</PendingRegion>
     </ListProvider>

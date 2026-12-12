@@ -19,7 +19,7 @@ export function LostFoundForm({ defaultKind, defaultPhone }: { defaultKind: "los
   const lost = kind === "lost";
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-8" noValidate>
+    <form onSubmit={onSubmit} className="space-y-8" noValidate>
       <FieldGroup title="Lost or found?" description="Choose one to tailor the form.">
         <ChoiceCards
           name="kind"
@@ -96,11 +96,11 @@ export function LostFoundForm({ defaultKind, defaultPhone }: { defaultKind: "los
         </Field>
       </FieldGroup>
 
-      <FieldGroup title={lost ? "When and where was it last seen?" : "When and where did you find it?"} description="The public map shows only an approximate area.">
+      <FieldGroup title={lost ? "When and where was it last seen?" : kind ? "When and where did you find it?" : "When and where?"} description="The public map shows only an approximate area.">
         <Field label="Date" htmlFor="eventDate" required error={errors.eventDate} className="sm:max-w-xs">
           <Input {...field("eventDate")} type="date" max={todayInManila()} defaultValue={todayInManila()} />
         </Field>
-        <LazyLocationPicker error={errors.latitude} />
+        <LazyLocationPicker askBarangay error={errors.latitude} />
         <Field label="Nearby landmark" htmlFor="landmark" optional>
           <Input {...field("landmark")} placeholder="e.g. near the chapel on Rizal St." />
         </Field>
@@ -125,7 +125,7 @@ export function LostFoundForm({ defaultKind, defaultPhone }: { defaultKind: "los
 
       <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-end">
         {uploading && <p className="text-sm text-muted-foreground sm:mr-auto">Waiting for photos to finish uploading…</p>}
-        <Button type="submit" size="lg" loading={pending} disabled={uploading || !kind}>
+        <Button type="submit" size="lg" loading={pending} disabled={uploading}>
           {pending ? "Posting…" : "Post"}
         </Button>
       </div>

@@ -15,7 +15,7 @@ const STEPS: Record<string, Step> = {
   under_review: { status: "under_review", label: "Start review", icon: <Search />, variant: "secondary", noteLabel: "Message to the applicant", noteHint: "Optional. e.g. We're checking your references this week." },
   interview: { status: "interview", label: "Schedule interview", icon: <CalendarClock />, variant: "secondary", noteLabel: "Interview details", noteHint: "When and how: date, time, place or video call link." },
   approved: { status: "approved", label: "Approve", icon: <CircleCheck />, variant: "primary", noteLabel: "Next steps for the applicant", noteHint: "e.g. Please visit on Saturday to meet Bantay and sign the adoption agreement." },
-  rejected: { status: "rejected", label: "Not approve", icon: <CircleX />, variant: "danger", noteLabel: "Reason", noteHint: "Be kind and specific. The applicant sees this.", requireNote: true },
+  rejected: { status: "rejected", label: "Decline", icon: <CircleX />, variant: "danger", noteLabel: "Reason", noteHint: "Be kind and specific. The applicant sees this.", requireNote: true },
 };
 
 const NEXT: Record<string, (keyof typeof STEPS)[]> = {
@@ -48,12 +48,15 @@ function StepDialog({ applicationId, step, applicant }: { applicationId: number;
   );
 }
 
-export function ApplicationActions({ applicationId, status, applicant, animal }: { applicationId: number; status: string; applicant: string; animal: string }) {
-  const steps = NEXT[status] ?? [];
-  if (!steps.length) return null;
+export function ApplicationActions({ applicationId, status, applicant, animal, canReview, canComplete }: {
+  applicationId: number; status: string; applicant: string; animal: string; canReview: boolean; canComplete: boolean;
+}) {
+  const steps = canReview ? (NEXT[status] ?? []) : [];
+  const complete = canComplete && status === "approved";
+  if (!steps.length && !complete) return null;
   return (
-    <div className="flex flex-wrap gap-2">
-      {status === "approved" && <CompleteAdoption applicationId={applicationId} applicant={applicant} animal={animal} />}
+    <div className="mt-3 flex flex-wrap gap-2">
+      {complete && <CompleteAdoption applicationId={applicationId} applicant={applicant} animal={animal} />}
       {steps.map((s) => <StepDialog key={s} applicationId={applicationId} step={STEPS[s]} applicant={applicant} />)}
     </div>
   );

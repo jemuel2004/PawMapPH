@@ -1,5 +1,7 @@
-// Visual smoke test: screenshots pages as a given role.
-//   npm run shots -w frontend -- <outDir> [--as admin@pawmap.test] [--mobile] [--dark] [--full] /path /other-path
+// Screenshots of pages of a running site (BASE_URL, by default the dev server), as a visitor
+// or signed in as a test account whose password is in E2E_PASSWORD. Use an account made for
+// testing: a wrong password counts against the account.
+//   npm run shots -w frontend -- <outDir> [--as tester@example.ph] [--mobile] [--dark] [--full] /path /other-path
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -44,10 +46,19 @@ page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
 
 if (as) {
+  if (!process.env.E2E_PASSWORD) {
+    console.error("Set E2E_PASSWORD to the password of the account given with --as.");
+    process.exit(1);
+  }
   await page.goto(`${base}/login`, { waitUntil: "load" });
   await page.fill("input[name=email]", as);
-  await page.fill("input[name=password]", "PawMap#2026");
-  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 }), page.click("button[type=submit]")]);
+  await page.fill("input[name=password]", process.env.E2E_PASSWORD);
+  await page.click("button[type=submit]");
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 }).catch(async () => {
+    console.error(`Signing in as ${as} didn't work. Check E2E_PASSWORD.`);
+    await browser.close();
+    process.exit(1);
+  });
 }
 
 for (const p of args) {

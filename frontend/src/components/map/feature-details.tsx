@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Copy, ExternalLink, Eye, Navigation, Phone, ShieldAlert, Siren, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
-import { buttonClass } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/layout-bits";
+import { ArrowRight, Copy, ExternalLink, Eye, Navigation, Phone, ShieldAlert, Siren } from "lucide-react";
+import type { ReactNode } from "react";
 import { IucnBadge, RescueStatusBadge, UrgencyBadge, VerificationBadge } from "@/components/shared/status";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/layout-bits";
+import { useFetched } from "@/hooks/use-fetched";
 import {
   BASIS_OF_RECORD_LABELS,
   LF_KIND_LABELS,
@@ -17,18 +18,23 @@ import {
   RESCUE_SITUATIONS,
   SERVICE_TYPE_LABELS,
 } from "@pawmap/shared/constants";
-import { formatDate, formatRelative } from "@pawmap/shared/format";
-import { Button } from "@/components/ui/button";
-import { directionsUrl, labelOf, streetViewUrl, telHref } from "@/utils";
-import { formatCoordinate } from "@pawmap/shared/format";
+import { formatCoordinate, formatDate, formatNumber, formatRelative } from "@pawmap/shared/format";
+import { labelOf, streetViewUrl, telHref } from "@/utils";
 import { toast } from "@/utils/toast";
 import type { RouteTarget } from "./directions";
+import type { PlaceLayer } from "./explore-layers";
+import { MapPanel } from "./map-panel";
 
+type Coords = [lng: number, lat: number];
+type Place = { kind: PlaceLayer; props: Record<string, unknown>; coords: Coords };
+
+/** What the card shows. `back` is the list it was opened from. */
 export type Selection =
-  | { kind: "observation"; id: string; back?: Selection }
-  | { kind: "cell"; lng: number; lat: number; z: number; count: number; query: string }
-  | { kind: "rescues" | "lostfound" | "shelters" | "services"; props: Record<string, unknown>; coords: [number, number] }
-  | { kind: "here"; coords: [number, number] };
+  | { kind: "observation"; id: string; coords: Coords; back?: Selection }
+  | { kind: "cell"; coords: Coords; z: number; count: number; query: string }
+  | { kind: "several"; coords: Coords; places: Place[] }
+  | (Place & { back?: Selection })
+  | { kind: "here"; coords: Coords; name?: string; area?: string };
 
 type Observation = {
   id: string;
@@ -48,8 +54,25 @@ type Observation = {
   category: string | null;
   place: string | null;
   locality: string | null;
+  verification_status: string;
   gridKm: number;
 };
+
+/** What the administrators' map adds to a record's card. `refresh` loads the record again after a change. */
+export type RecordActions = (record: Pick<Observation, "id" | "verification_status">, refresh: () => void) => ReactNode;
+
+/** What a place is called, on its card and in lists. */
+export function placeTitle(layer: PlaceLayer, p: Record<string, unknown>) {
+  if (layer === "rescues") return `Rescue case ${p.ref}`;
+  if (layer === "lostfound" && !p.name) return `${labelOf(LF_KIND_LABELS, String(p.kind))} ${labelOf(PET_TYPES, String(p.animal)).toLowerCase()}`;
+  return String(p.name);
+}
+
+function placeSummary(layer: PlaceLayer, p: Record<string, unknown>) {
+  if (layer === "rescues") return `${labelOf(RESCUE_ANIMAL_TYPES, String(p.animal))}, ${labelOf(RESCUE_SITUATIONS, String(p.situation)).toLowerCase()}`;
+  if (layer === "lostfound") return `${labelOf(LF_KIND_LABELS, String(p.kind))} on ${formatDate(String(p.date))}`;
+  return labelOf(layer === "shelters" ? ORG_TYPE_LABELS : SERVICE_TYPE_LABELS, String(p.type));
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   if (children === null || children === undefined || children === "") return null;
@@ -61,69 +84,61 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Card({ title, subtitle, onClose, children }: { title: ReactNode; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
+const Actions = ({ children }: { children: ReactNode }) => <div className="mt-3 flex flex-wrap gap-2">{children}</div>;
+
+function Failed({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   return (
-    <div className="max-h-[60dvh] animate-fade-up overflow-y-auto rounded-xl border border-border bg-surface shadow-lg" role="dialog" aria-label="Selected place details">
-      <div className="sticky top-0 flex items-start justify-between gap-2 border-b border-border bg-surface px-4 py-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold leading-snug">{title}</h3>
-          {subtitle && <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
-        </div>
-        <button onClick={onClose} className="-mr-1 rounded-md p-1 text-subtle-foreground hover:bg-surface-muted hover:text-foreground" aria-label="Close details">
-          <X className="size-4" />
-        </button>
-      </div>
-      <div className="px-4 py-3">{children}</div>
-    </div>
+    <p className="text-sm text-muted-foreground" role="alert">
+      {children} <button type="button" className="font-medium text-primary hover:underline" onClick={onRetry}>Try again</button>
+    </p>
   );
 }
 
-function ObservationDetails({ id, onClose, actions, precise }: { id: string; onClose: () => void; actions?: (id: string, refresh: () => void) => ReactNode; precise: boolean }) {
-  const [version, setVersion] = useState(0);
-  // The loaded record is tagged with the request it answers; a new id or refresh shows loading.
-  const request = `${id}:${version}`;
-  const [loaded, setLoaded] = useState<{ request: string; data: Observation | null; error: boolean } | null>(null);
-  const data = loaded?.request === request ? loaded.data : null;
-  const error = loaded?.request === request && loaded.error;
-  useEffect(() => {
-    let alive = true;
-    fetch(`/api/records/${id}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => alive && setLoaded({ request, data: d, error: false }))
-      .catch(() => alive && setLoaded({ request, data: null, error: true }));
-    return () => {
-      alive = false;
-    };
-  }, [id, request]);
-
-  if (error) {
+function ObservationDetails({
+  id,
+  actions,
+  precise,
+  mayCorrect,
+  ...panel
+}: {
+  id: string;
+  actions?: RecordActions;
+  precise: boolean;
+  mayCorrect: boolean;
+  onClose: () => void;
+  onBack?: () => void;
+}) {
+  const { data, problem, reload } = useFetched<Observation>(`/api/records/${id}`);
+  if (problem) {
     return (
-      <Card title="Record unavailable" onClose={onClose}>
-        <p className="text-sm text-muted-foreground">This record could not be loaded. It may have been archived.</p>
-      </Card>
+      <MapPanel label="Wildlife record" title="Record unavailable" {...panel}>
+        <Failed onRetry={reload}>This record couldn&apos;t be loaded. It may have been archived.</Failed>
+      </MapPanel>
     );
   }
   if (!data) {
     return (
-      <Card title={<Skeleton className="h-4 w-40" />} onClose={onClose}>
-        <div className="space-y-2">
+      <MapPanel label="Wildlife record" title={<Skeleton className="h-4 w-40" />} {...panel}>
+        <div className="space-y-2" role="status" aria-label="Loading the record">
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-3 w-3/4" />
           <Skeleton className="h-3 w-1/2" />
         </div>
-      </Card>
+      </MapPanel>
     );
   }
   const title = data.common_name ?? data.scientific_name;
   const page = data.slug ? `/animals/${data.slug}` : null;
-  // eslint-disable-next-line @next/next/no-img-element
-  const photo = data.image_url && <img src={data.image_url} alt={title} loading="lazy" referrerPolicy="no-referrer" className="aspect-[16/9] w-full bg-surface-sunken object-cover transition-transform duration-300 group-hover:scale-[1.03]" />;
+  const photo = data.image_url && (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={data.image_url} alt={title} loading="lazy" referrerPolicy="no-referrer" className="aspect-[16/9] max-h-36 w-full bg-surface-sunken object-cover sm:max-h-none" />
+  );
   return (
-    <Card
-      // The photo and the name lead to the animal's page.
+    <MapPanel
+      label={`Wildlife record: ${title}`}
       title={page ? <Link href={page} className="hover:text-primary hover:underline">{title}</Link> : title}
       subtitle={data.common_name ? <i>{data.scientific_name}</i> : data.category}
-      onClose={onClose}
+      {...panel}
     >
       {photo && (page ? (
         <Link href={page} className="group relative mb-3 block overflow-hidden rounded-md" aria-label={`View ${title}`}>
@@ -148,171 +163,135 @@ function ObservationDetails({ id, onClose, actions, precise }: { id: string; onC
         <Row label="Recorded by">{data.recorded_by}</Row>
         <Row label="Source">{[data.source_name, data.license].filter(Boolean).join(" · ")}</Row>
       </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {page && <Link href={page} className={buttonClass("secondary", "sm")}>View animal page</Link>}
+      <Actions>
+        {page && !photo && <Link href={page} className={buttonClass("secondary", "sm")}>View animal page</Link>}
         {data.source_url && (
           <a href={data.source_url} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
             Original record <ExternalLink />
           </a>
         )}
-        <Link href={`/feedback?target=observation&id=${data.id}&label=${encodeURIComponent(title)}`} className={buttonClass("ghost", "sm", "text-muted-foreground")}>
-          Report a problem
-        </Link>
-      </div>
-      {actions && <div className="mt-3 border-t border-border pt-3">{actions(data.id, () => setVersion((v) => v + 1))}</div>}
-    </Card>
+        {mayCorrect && (
+          <Link href={`/feedback?target=observation&id=${data.id}&label=${encodeURIComponent(title)}`} className={buttonClass("ghost", "sm", "text-muted-foreground")}>
+            Report a problem
+          </Link>
+        )}
+      </Actions>
+      {actions && <div className="mt-3 border-t border-border pt-3">{actions(data, reload)}</div>}
+    </MapPanel>
   );
 }
 
-type CellRecord = { id: string; name: string; scientific_name: string; observed_on: string | null; is_sensitive: boolean };
-
-function CellList({ selection, onClose, onSelect }: { selection: Extract<Selection, { kind: "cell" }>; onClose: () => void; onSelect: (s: Selection) => void }) {
-  const [rows, setRows] = useState<CellRecord[] | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const qs = new URLSearchParams(selection.query);
-    qs.set("lng", String(selection.lng));
-    qs.set("lat", String(selection.lat));
-    qs.set("z", String(selection.z));
-    fetch(`/api/records/at?${qs}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => alive && setRows(d))
-      .catch(() => alive && setError(true));
-    return () => {
-      alive = false;
-    };
-  }, [selection]);
+/** A row of a list in the card; it opens what it names. */
+function ListRow({ title, note, aside, onClick }: { title: string; note?: ReactNode; aside?: ReactNode; onClick: () => void }) {
   return (
-    <Card title={`${selection.count.toLocaleString()} records here`} subtitle="Records too close together to separate on the map" onClose={onClose}>
-      {error ? (
-        <p className="text-sm text-muted-foreground">Couldn&apos;t load these records. Try again.</p>
+    <li>
+      <button type="button" onClick={onClick} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-surface-muted">
+        <span className="min-w-0">
+          <span className="block truncate text-sm">{title}</span>
+          {note && <span className="block truncate text-xs text-muted-foreground">{note}</span>}
+        </span>
+        {aside && <span className="shrink-0 text-xs text-subtle-foreground">{aside}</span>}
+      </button>
+    </li>
+  );
+}
+
+type CellRecord = { id: string; name: string; scientific_name: string; observed_on: string | null };
+
+/** Wildlife records that lie too close together to tell apart on the map. */
+function CellList({ selection, onClose, onSelect }: { selection: Extract<Selection, { kind: "cell" }>; onClose: () => void; onSelect: (s: Selection) => void }) {
+  const { coords, z, count, query } = selection;
+  const { data: rows, problem, reload } = useFetched<CellRecord[]>(`/api/records/at?${query}&lng=${coords[0]}&lat=${coords[1]}&z=${z}`);
+  return (
+    <MapPanel label="Records here" title={`${formatNumber(count)} records here`} subtitle="Records too close together to separate on the map" onClose={onClose}>
+      {problem ? (
+        <Failed onRetry={reload}>These records couldn&apos;t be loaded.</Failed>
       ) : !rows ? (
-        <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+        <div className="space-y-2" role="status" aria-label="Loading the records">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
       ) : (
         <>
           <ul className="-mx-2 divide-y divide-border">
             {rows.map((r) => (
-              <li key={r.id}>
-                <button
-                  onClick={() => onSelect({ kind: "observation", id: r.id, back: selection })}
-                  className="flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-surface-muted"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm">{r.name}</span>
-                    {r.name !== r.scientific_name && <span className="block truncate text-xs italic text-muted-foreground">{r.scientific_name}</span>}
-                  </span>
-                  <span className="shrink-0 text-xs text-subtle-foreground">{r.observed_on ? formatDate(r.observed_on) : "No date"}</span>
-                </button>
-              </li>
+              <ListRow
+                key={r.id}
+                title={r.name}
+                note={r.name !== r.scientific_name && <i>{r.scientific_name}</i>}
+                aside={r.observed_on ? formatDate(r.observed_on) : "No date"}
+                onClick={() => onSelect({ kind: "observation", id: r.id, coords, back: selection })}
+              />
             ))}
           </ul>
-          {selection.count > rows.length && (
+          {count > rows.length && (
             <p className="mt-2 text-xs text-muted-foreground">Showing the {rows.length} most recent. Filter by species to narrow the list.</p>
           )}
         </>
       )}
-    </Card>
+    </MapPanel>
   );
 }
 
-/** Directions (in-app when available, else Google Maps) and Street View for a place. */
-function RouteActions({ lat, lng, name, onDirections }: { lat: number; lng: number; name: string; onDirections?: (t: RouteTarget) => void }) {
+/** Directions on this map, and Street View. */
+function RouteActions({ coords: [lng, lat], name, onDirections }: { coords: Coords; name: string; onDirections: (t: RouteTarget) => void }) {
   return (
     <>
-      {onDirections ? (
-        <Button size="sm" variant="ghost" onClick={() => onDirections({ lat, lng, name })}><Navigation /> Directions</Button>
-      ) : (
-        <a href={directionsUrl(lat, lng)} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}><Navigation /> Directions</a>
-      )}
+      <Button size="sm" variant="ghost" onClick={() => onDirections({ lat, lng, name })}><Navigation /> Directions</Button>
       <a href={streetViewUrl(lat, lng)} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}><Eye /> Street View</a>
     </>
   );
 }
 
-type Address = { outside?: boolean; label?: string | null; street?: string | null; landmark?: string | null; area?: string | null };
+type Address = { outside?: boolean; label?: string | null; street?: string | null; area?: string | null };
 
-/** A dropped pin (right-click or long-press): its address, coordinates and what you can do there. */
-function HereDetails({ coords, onClose, onDirections }: { coords: [number, number]; onClose: () => void; onDirections?: (t: RouteTarget) => void }) {
+/** A place found by name, or a pin dropped by right-click or long press: its address and what can be done there. */
+function HereDetails({ selection, mayReport, onClose, onDirections }: {
+  selection: Extract<Selection, { kind: "here" }>;
+  mayReport: boolean;
+  onClose: () => void;
+  onDirections: (t: RouteTarget) => void;
+}) {
+  const { coords, name, area } = selection;
   const [lng, lat] = coords;
-  const key = coords.join(",");
-  const [loaded, setLoaded] = useState<{ key: string; data: Address | null } | null>(null);
-  const address = loaded?.key === key ? loaded : null;
-  useEffect(() => {
-    let alive = true;
-    fetch(`/api/geo?op=address&lat=${lat}&lng=${lng}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d: Address) => alive && setLoaded({ key, data: d }))
-      .catch(() => alive && setLoaded({ key, data: null }));
-    return () => {
-      alive = false;
-    };
-  }, [key, lat, lng]);
+  const { data: address, problem } = useFetched<Address>(`/api/geo?op=address&lat=${lat}&lng=${lng}`);
   const copy = () =>
     navigator.clipboard
       .writeText(`${lat.toFixed(6)}, ${lng.toFixed(6)}`)
       .then(() => toast.success("Coordinates copied."))
       .catch(() => toast.error("Couldn't copy. Select the coordinates instead."));
-  const label = address?.data?.outside ? "Outside the Philippines" : (address?.data?.label ?? null);
   return (
-    <Card title="Dropped pin" subtitle={<span className="tabular">{formatCoordinate(lat, lng)}</span>} onClose={onClose}>
+    <MapPanel label={name ?? "Dropped pin"} title={name ?? "Dropped pin"} onClose={onClose}>
       <dl>
-        <Row label="Address">{!address ? <Skeleton className="h-3.5 w-48" /> : (label ?? "No address found here")}</Row>
+        <Row label="Address">
+          {!address && !problem ? <Skeleton className="my-1 h-3.5 w-48" /> : address?.outside ? "Outside the Philippines" : (address?.label ?? area ?? "No address found here")}
+        </Row>
+        <Row label="Coordinates"><span className="tabular">{formatCoordinate(lat, lng)}</span></Row>
       </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!address?.data?.outside && (
+      <Actions>
+        {mayReport && !address?.outside && (
           <Link href={`/report?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`} className={buttonClass("accent", "sm")}><Siren /> Report a rescue here</Link>
         )}
-        <RouteActions lat={lat} lng={lng} name={address?.data?.street ?? address?.data?.area ?? "the dropped pin"} onDirections={onDirections} />
+        <RouteActions coords={coords} name={name ?? address?.street ?? address?.area ?? "the dropped pin"} onDirections={onDirections} />
         <Button size="sm" variant="ghost" onClick={copy}><Copy /> Copy coordinates</Button>
-      </div>
-    </Card>
+      </Actions>
+    </MapPanel>
   );
 }
 
-export function FeatureDetails({
-  selection,
-  onClose,
-  onSelect,
-  observationActions,
-  precise,
-  onDirections,
-}: {
-  selection: Selection;
-  onClose: () => void;
-  onSelect: (s: Selection) => void;
-  observationActions?: (id: string, refresh: () => void) => ReactNode;
+/** A rescue case, lost or found pet, shelter or clinic. Its marker carries everything the card shows. */
+function PlaceDetails({ place, precise, onClose, onBack, onDirections }: {
+  place: Place;
   precise: boolean;
-  /** Opens in-app directions; without it, Directions opens Google Maps. */
-  onDirections?: (target: RouteTarget) => void;
+  onClose: () => void;
+  onBack?: () => void;
+  onDirections: (t: RouteTarget) => void;
 }) {
-  if (selection.kind === "here") {
-    return <HereDetails coords={selection.coords} onClose={onClose} onDirections={onDirections} />;
-  }
-  if (selection.kind === "cell") {
-    return <CellList selection={selection} onClose={onClose} onSelect={onSelect} />;
-  }
-  if (selection.kind === "observation") {
-    return (
-      <div>
-        {selection.back && (
-          <button
-            onClick={() => onSelect(selection.back!)}
-            className="mb-2 inline-flex items-center gap-1 rounded-md bg-surface px-2.5 py-1 text-xs font-medium shadow-sm hover:bg-surface-muted"
-          >
-            ← Back to the list
-          </button>
-        )}
-        <ObservationDetails id={selection.id} onClose={onClose} actions={observationActions} precise={precise} />
-      </div>
-    );
-  }
-  const p = selection.props as Record<string, string | number | boolean | null>;
-  const [lng, lat] = selection.coords;
+  const { kind, coords } = place;
+  const p = place.props as Record<string, string | number | boolean | null>;
+  const title = placeTitle(kind, p);
+  const panel = { label: title, title, onClose, onBack };
 
-  if (selection.kind === "rescues") {
+  if (kind === "rescues") {
     return (
-      <Card title={`Rescue case ${p.ref}`} subtitle={`Reported ${formatRelative(String(p.created))}`} onClose={onClose}>
+      <MapPanel {...panel} subtitle={`Reported ${formatRelative(String(p.created))}`}>
         <div className="mb-2 flex flex-wrap gap-1.5">
           <RescueStatusBadge value={String(p.status)} />
           <UrgencyBadge value={String(p.urgency)} />
@@ -324,24 +303,23 @@ export function FeatureDetails({
           {p.outcome && <Row label="Outcome">{labelOf(RESCUE_OUTCOME_LABELS, String(p.outcome))}</Row>}
         </dl>
         {precise && p.id ? (
-          <div className="mt-3 flex gap-2">
+          <Actions>
             <Link href={`/admin/rescues/${p.id}`} className={buttonClass("secondary", "sm")}>Open case</Link>
-            <RouteActions lat={lat} lng={lng} name={`case ${p.ref}`} onDirections={onDirections} />
-          </div>
+            <RouteActions coords={coords} name={`case ${p.ref}`} onDirections={onDirections} />
+          </Actions>
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">Shown at an approximate location to protect the people involved.</p>
         )}
-      </Card>
+      </MapPanel>
     );
   }
 
-  if (selection.kind === "lostfound") {
-    const name = p.name ? String(p.name) : `${labelOf(LF_KIND_LABELS, String(p.kind))} ${labelOf(PET_TYPES, String(p.animal)).toLowerCase()}`;
+  if (kind === "lostfound") {
     return (
-      <Card title={name} subtitle={`${labelOf(LF_KIND_LABELS, String(p.kind))} on ${formatDate(String(p.date))}`} onClose={onClose}>
+      <MapPanel {...panel} subtitle={placeSummary(kind, p)}>
         {p.photo && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/api/files/${p.photo}`} alt={name} loading="lazy" className="mb-3 aspect-[4/3] w-full rounded-md bg-surface-sunken object-cover" />
+          <img src={`/api/files/${p.photo}`} alt={title} loading="lazy" className="mb-3 aspect-[4/3] max-h-40 w-full rounded-md bg-surface-sunken object-cover sm:max-h-none" />
         )}
         <div className="mb-2"><Badge tone={p.kind === "lost" ? "serious" : "info"}>{labelOf(LF_KIND_LABELS, String(p.kind))}</Badge></div>
         <dl>
@@ -349,18 +327,14 @@ export function FeatureDetails({
           <Row label="Color">{p.color}</Row>
           <Row label="Area">{p.place}</Row>
         </dl>
-        <Link href={`/lost-found/${p.id}`} className={buttonClass("secondary", "sm", "mt-3")}>View details and contact</Link>
-      </Card>
+        <Actions><Link href={`/lost-found/${p.id}`} className={buttonClass("secondary", "sm")}>View details and contact</Link></Actions>
+      </MapPanel>
     );
   }
 
-  const isShelter = selection.kind === "shelters";
+  const isShelter = kind === "shelters";
   return (
-    <Card
-      title={String(p.name)}
-      subtitle={isShelter ? labelOf(ORG_TYPE_LABELS, String(p.type)) : labelOf(SERVICE_TYPE_LABELS, String(p.type))}
-      onClose={onClose}
-    >
+    <MapPanel {...panel} subtitle={placeSummary(kind, p)}>
       <div className="mb-2 flex flex-wrap gap-1.5">
         <VerificationBadge value={p.verified ? "verified" : "pending"} />
         {!isShelter && p.open24 && <Badge tone="info">Open 24 hours</Badge>}
@@ -371,11 +345,54 @@ export function FeatureDetails({
         <Row label="Area">{p.place}</Row>
         {isShelter && p.available !== null && p.available !== undefined && <Row label="Space">{`${p.available} available`}</Row>}
       </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <Actions>
         <Link href={isShelter ? `/services/shelters/${p.slug}` : `/services/vets/${p.slug}`} className={buttonClass("secondary", "sm")}>View details</Link>
         {!isShelter && p.phone && <a href={telHref(String(p.phone))} className={buttonClass("ghost", "sm")}><Phone /> Call</a>}
-        <RouteActions lat={lat} lng={lng} name={String(p.name)} onDirections={onDirections} />
-      </div>
-    </Card>
+        <RouteActions coords={coords} name={title} onDirections={onDirections} />
+      </Actions>
+    </MapPanel>
   );
+}
+
+/** The card for whatever was chosen on the map. */
+export function FeatureDetails({
+  selection,
+  precise,
+  may,
+  observationActions,
+  onClose,
+  onSelect,
+  onDirections,
+}: {
+  selection: Selection;
+  /** The viewer sees exact places. */
+  precise: boolean;
+  may: { report: boolean; correct: boolean };
+  observationActions?: RecordActions;
+  onClose: () => void;
+  onSelect: (s: Selection) => void;
+  onDirections: (target: RouteTarget) => void;
+}) {
+  const back = "back" in selection ? selection.back : undefined;
+  const onBack = back && (() => onSelect(back));
+  switch (selection.kind) {
+    case "here":
+      return <HereDetails selection={selection} mayReport={may.report} onClose={onClose} onDirections={onDirections} />;
+    case "cell":
+      return <CellList selection={selection} onClose={onClose} onSelect={onSelect} />;
+    case "observation":
+      return <ObservationDetails id={selection.id} actions={observationActions} precise={precise} mayCorrect={may.correct} onClose={onClose} onBack={onBack} />;
+    case "several":
+      return (
+        <MapPanel label="Places here" title={`${selection.places.length} places here`} subtitle="They share the same spot on the map" onClose={onClose}>
+          <ul className="-mx-2 divide-y divide-border">
+            {selection.places.map((place, i) => (
+              <ListRow key={i} title={placeTitle(place.kind, place.props)} note={placeSummary(place.kind, place.props)} onClick={() => onSelect({ ...place, back: selection })} />
+            ))}
+          </ul>
+        </MapPanel>
+      );
+    default:
+      return <PlaceDetails place={selection} precise={precise} onClose={onClose} onBack={onBack} onDirections={onDirections} />;
+  }
 }

@@ -76,7 +76,7 @@ function Tab({ href, label, icon: Icon, active, onClick }: { href: string; label
  * reporting in the middle, and a Menu tab that slides the rest up from the bar.
  * It reserves --mobile-bottom-ui (globals.css) so toasts stay above it.
  */
-export function MobileTabBar({ signedIn, hotline }: { signedIn: boolean; hotline?: string }) {
+export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boolean; canReport: boolean; hotline?: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -97,14 +97,16 @@ export function MobileTabBar({ signedIn, hotline }: { signedIn: boolean; hotline
       >
         <Tab href="/" label="Home" icon={House} active={at("/")} onClick={close} />
         <Tab href="/map" label="Map" icon={Map} active={at("/map")} onClick={close} />
-        <Link
-          href="/report"
-          onClick={close}
-          aria-label="Report an animal in need"
-          className="relative -top-4 mx-1 flex size-14 shrink-0 items-center justify-center self-center rounded-full bg-accent text-accent-foreground shadow-[0_8px_20px_-6px_rgb(0_0_0/0.55)] ring-4 ring-nav outline-none transition-[scale,background-color] duration-150 hover:bg-accent-hover focus-visible:ring-focus active:scale-95"
-        >
-          <Siren className="size-6" />
-        </Link>
+        {canReport && (
+          <Link
+            href="/report"
+            onClick={close}
+            aria-label="Report an animal in need"
+            className="relative -top-4 mx-1 flex size-14 shrink-0 items-center justify-center self-center rounded-full bg-accent text-accent-foreground shadow-[0_8px_20px_-6px_rgb(0_0_0/0.55)] ring-4 ring-nav outline-none transition-[scale,background-color] duration-150 hover:bg-accent-hover focus-visible:ring-focus active:scale-95"
+          >
+            <Siren className="size-6" />
+          </Link>
+        )}
         <Tab href="/lost-found" label="Lost pets" icon={Search} active={at("/lost-found")} onClick={close} />
         <D.Trigger
           className={cn(
@@ -135,7 +137,7 @@ export function MobileTabBar({ signedIn, hotline }: { signedIn: boolean; hotline
         >
           <D.Title className="sr-only">Menu</D.Title>
           <D.Description className="sr-only">All sections of PawMap PH</D.Description>
-          <ul className="stagger space-y-1">
+          <ul className="space-y-1">
             {SITE_NAV.map((item) => {
               const active = isActive(pathname, item.href);
               return (

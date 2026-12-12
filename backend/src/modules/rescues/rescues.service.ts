@@ -7,12 +7,13 @@ import { requirePermission, requireUser, type SessionUser } from "@/lib/auth";
 import { RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_STATUS_LABELS, URGENCY_LABELS, type RescueStatus } from "@pawmap/shared/constants";
 import { sql, takeTurns, type Db, type Tx } from "@/config/database";
 import { detectRescueDuplicates, findRepeatRescueReport } from "@/lib/duplicates";
-import { locateAdminArea, listProvinces } from "@/lib/geo";
+import { chosenBarangay, listProvinces, locateOnLand } from "@/lib/geo";
 import { notify, teamIds } from "@/lib/notify";
+import { rescueListWhere } from "@/lib/rescue-filters";
 import { getSettings } from "@/lib/settings";
 import { enumOf, idList, optionalText, requiredText } from "@pawmap/shared/validation";
 import { reportSchema } from "./rescues.validation";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { readListParams } from "@pawmap/shared/list-params";
 import { getReportPhotos, getRescueDetail, getRescueTimeline, suggestRescuers } from "@/database/queries/rescues";
 import { notFound } from "@/utils/http-error";
 
@@ -100,18 +101,9 @@ export async function submitRescueReport(input: Record<string, unknown>): Promis
   const d = parsed.data;
 
   try {
-    const area = await locateAdminArea(d.latitude, d.longitude);
-    if (!area.provinceCode) {
-      return fail("That location doesn't look like it's inside the Philippines. Move the pin onto land.", {
-        latitude: "Choose a location inside the Philippines",
-      });
-    }
+    const area = await locateOnLand(d.latitude, d.longitude);
     const settings = await getSettings();
     const status: RescueStatus = settings["rescue.auto_approve"] ? "approved" : "pending";
-    // Keep the barangay the user corrected, if it belongs to the detected city.
-    const barangay =
-      d.barangayCode && area.cityCode && d.barangayCode.startsWith(area.cityCode.slice(0, 7)) ? d.barangayCode : area.barangayCode;
-
     const place = [area.cityName, area.provinceName].filter(Boolean).join(", ");
     const report = await sql.begin(async (tx) => {
       await takeTurns(tx, `rescue-report:${user.id}`);
@@ -125,7 +117,7 @@ export async function submitRescueReport(input: Record<string, unknown>): Promis
           contact_name, contact_phone, status)
         VALUES (${user.id}, ${d.animalType}, ${d.animalType === "wildlife" ? (d.speciesId ?? null) : null}, ${d.situation},
           ${d.urgency}, ${d.animalCount}, ${d.description}, ${d.latitude}, ${d.longitude}, ${d.address}, ${d.landmark},
-          ${area.regionCode}, ${area.provinceCode}, ${area.cityCode}, ${barangay}, ${d.contactName}, ${d.contactPhone}, ${status})
+          ${area.regionCode}, ${area.provinceCode}, ${area.cityCode}, ${chosenBarangay(d.barangayCode, area)}, ${d.contactName}, ${d.contactPhone}, ${status})
         RETURNING id, reference_code`;
       await addUpdate(tx, { reportId: r.id, authorId: user.id, kind: "created", to: status, body: "Report submitted." });
       await claimAttachments(d.photoIds, "rescue_report", r.id, user.id, tx);
@@ -459,29 +451,8 @@ export async function markRescueDuplicate(reportId: number, originalId: number):
 
 /** Data for /admin/rescues. */
 export async function adminList(sp: Record<string, string | undefined>) {
-  const GROUPS: Record<string, string[]> = {
-    pending: ["pending"],
-    approved: ["approved"],
-    open: ["assigned", "accepted", "in_progress"],
-    assigned: ["assigned"],
-    resolved: ["resolved"],
-    closed: ["unable_to_locate", "rejected", "cancelled"],
-  };
   const p = readListParams(sp, { sorts: ["created", "urgency", "updated"] as const, defaultSort: "created" });
-  const status = p.get("status");
-  const urgency = p.get("urgency");
-  const animal = p.get("animal");
-  const province = p.get("province");
-  const pattern = p.q ? likePattern(p.q) : null;
-  const statuses = status && GROUPS[status] ? GROUPS[status] : null;
-
-  const where = sql`
-    TRUE
-    ${statuses ? sql`AND r.status = ANY(${statuses})` : sql``}
-    ${urgency && urgency in URGENCY_LABELS ? sql`AND r.urgency = ${urgency}` : sql``}
-    ${animal && animal in RESCUE_ANIMAL_TYPES ? sql`AND r.animal_type = ${animal}` : sql``}
-    ${province ? sql`AND r.province_code = ${province}` : sql``}
-    ${pattern ? sql`AND (r.reference_code ILIKE ${pattern} OR r.description ILIKE ${pattern} OR rep.full_name ILIKE ${pattern} OR r.contact_phone ILIKE ${pattern})` : sql``}`;
+  const where = rescueListWhere(p.get);
   const dir = p.dir === "asc" ? sql`ASC` : sql`DESC`;
   const order =
     p.sort === "urgency" ? sql`array_position(ARRAY['critical','high','medium','low']::text[], r.urgency) ${p.dir === "asc" ? sql`DESC` : sql`ASC`}, r.created_at DESC` :

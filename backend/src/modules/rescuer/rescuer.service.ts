@@ -8,8 +8,9 @@ import { isWithinPhilippines } from "@/lib/geo";
 import { profileSchema } from "./rescuer.validation";
 import { getRescuerProfile, listRescuerCases, nearbyDestinations } from "@/database/queries/rescuer";
 import { getReportPhotos, getRescueDetail, getRescueTimeline } from "@/database/queries/rescues";
+import { contains } from "@/lib/search";
 import { notFound } from "@/utils/http-error";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { readListParams } from "@pawmap/shared/list-params";
 
 export async function updateRescuerProfile(input: Record<string, unknown>): Promise<ActionResult> {
   const rescuer = await requireRole("rescuer");
@@ -103,12 +104,11 @@ export async function history(user: SessionUser, sp: Record<string, string | und
   const p = readListParams(await searchParams, { sorts: ["closed"] as const, defaultSort: "closed" });
   const view = p.get("view") === "declined" ? "declined" : "closed";
   const outcome = p.get("outcome");
-  const pattern = p.q ? likePattern(p.q) : null;
 
   const where = sql`
     r.assigned_rescuer_id = ${user.id} AND r.status IN ('resolved', 'unable_to_locate')
     ${outcome === "unable" ? sql`AND r.status = 'unable_to_locate'` : outcome && outcome in RESCUE_OUTCOME_LABELS ? sql`AND r.outcome = ${outcome}` : sql``}
-    ${pattern ? sql`AND (r.reference_code ILIKE ${pattern} OR r.description ILIKE ${pattern} OR r.outcome_notes ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "r.reference_code", "r.description", "r.outcome_notes")})` : sql``}`;
 
   const [[summary], monthly, outcomes, rows, [{ total }], declined] = await Promise.all([
     sql<{ resolved: number; unable: number; animals: number; median_h: number | null; declined: number }[]>`

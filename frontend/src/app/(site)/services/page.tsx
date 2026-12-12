@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Stethoscope } from "lucide-react";
-import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput } from "@/components/data/list-controls";
-import { EmptyFrame, PageIntro, PagerFrame } from "@/components/shared/page-intro";
+import { FilterBar, FilterSelect, FilterTabs, ListProvider, ListSummary, Pagination, PendingRegion } from "@/components/data/list-controls";
+import { EmptyFrame, PageIntro } from "@/components/shared/page-intro";
 import { EmptyState } from "@/components/ui/layout-bits";
 import { ORG_TYPE_LABELS, SERVICE_TYPE_LABELS } from "@pawmap/shared/constants";
+import { formatNumber } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
 import { LocatorResults, NearMeButton, type ResultRow } from "./locator-client";
 import { api, qs } from "@/services/api-client";
@@ -42,19 +43,17 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
             { value: "shelters", label: "Shelters and rescue groups", count: counts[0].shelters },
           ]}
         />
-        <FilterBar filterKeys={["q", "kind", "province", "verified", "open24"]}>
-          <SearchInput placeholder="Search by name or city" />
-          <NearMeButton />
+        <FilterBar search="Name or city" filterKeys={["kind", "province", "verified", "open24"]} beside={<NearMeButton />}>
           <FilterSelect name="province" label="Province" options={provinces.map((x) => ({ value: x.code, label: x.name }))} />
           <FilterSelect name="kind" label="Type" options={Object.entries(kindOptions).map(([value, label]) => ({ value, label }))} />
           <FilterSelect name="verified" label="Listings" allLabel="All" options={[{ value: "1", label: "Verified only" }]} />
           {tab !== "shelters" && <FilterSelect name="open24" label="Hours" allLabel="Any" options={[{ value: "1", label: "Open 24 hours" }]} />}
         </FilterBar>
+        <ListSummary>
+          <b>{formatNumber(total)}</b> {total === 1 ? "place" : "places"}{near ? ", nearest first" : ""}.
+          {" "}Verified listings were confirmed by the PawMap team; the rest come from OpenStreetMap.
+        </ListSummary>
         <PendingRegion>
-          <p className="mb-4 text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">{total.toLocaleString()}</span> {total === 1 ? "place" : "places"}{near ? ", nearest first" : ""}.
-            {" "}Verified listings were confirmed by the PawMap team; the rest come from OpenStreetMap.
-          </p>
           {results.length === 0 ? (
             <EmptyFrame>
               <EmptyState icon={<Stethoscope />} title="No places match" description="Try another province or remove a filter." />
@@ -62,11 +61,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
           ) : (
             <LocatorResults rows={results} />
           )}
-          {total > p.size && (
-            <PagerFrame>
-              <Pagination page={p.page} pageSize={p.size} total={total} pageSizes={[20, 50]} />
-            </PagerFrame>
-          )}
+          <Pagination page={p.page} pageSize={p.size} total={total} pageSizes={[20, 50]} framed />
         </PendingRegion>
       </ListProvider>
     </div>

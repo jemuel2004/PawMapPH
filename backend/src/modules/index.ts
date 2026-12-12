@@ -17,6 +17,7 @@ import { publicRoutes } from "./public/public.routes";
 import { recordsRoutes } from "./records/records.routes";
 import { rescuerRoutes } from "./rescuer/rescuer.routes";
 import { rescuesRoutes } from "./rescues/rescues.routes";
+import { rolesRoutes } from "./roles/roles.routes";
 import { settingsRoutes } from "./settings/settings.routes";
 import { lookupsRoutes } from "./lookups/lookups.routes";
 import { auditRoutes } from "./audit/audit.routes";
@@ -52,6 +53,7 @@ for (const routes of [
   duplicatesRoutes,
   feedbackRoutes,
   usersRoutes,
+  rolesRoutes,
   settingsRoutes,
   lookupsRoutes,
   auditRoutes,

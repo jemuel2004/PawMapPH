@@ -1,8 +1,14 @@
+import path from "node:path";
 import postgres from "postgres";
 
 declare global {
   var __pawmapSql: postgres.Sql | undefined;
 }
+
+/** What the database shows beside our connections: pawmap-server (the API), pawmap-worker or the script being run. */
+const PROCESS = `pawmap-${path.parse(process.argv[1] ?? "").name}`;
+/** The API gives up on a statement after this long, so a stuck one can't keep a connection from everyone else. */
+const API_STATEMENT_TIMEOUT_MS = 30_000;
 
 function createClient() {
   const url = process.env.DATABASE_URL;
@@ -17,7 +23,7 @@ function createClient() {
     connect_timeout: 10,
     onnotice: () => {},
     transform: { undefined: null },
-    connection: { application_name: process.env.PAWMAP_PROCESS ?? (/worker/.test(process.argv[1] ?? "") ? "pawmap-worker" : "pawmap-api") },
+    connection: { application_name: PROCESS, ...(PROCESS === "pawmap-server" && { statement_timeout: API_STATEMENT_TIMEOUT_MS }) },
   });
 }
 

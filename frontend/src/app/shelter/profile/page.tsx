@@ -4,10 +4,12 @@ import { ExternalLink } from "lucide-react";
 import { updateShelterProfile } from "@/actions/shelter";
 import { ShelterForm, type ShelterFormValues } from "@/components/forms/listing-forms";
 import { VerificationNotice } from "@/components/shelter/verification-notice";
+import { ShelterDetails } from "@/components/shared/listing-details";
 import { VerificationBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { PageHeader, Panel } from "@/components/ui/layout-bits";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { api } from "@/services/api-client";
 import { type ManagedShelter } from "@pawmap/shared/types";
 
@@ -34,8 +36,8 @@ export default async function ShelterProfile() {
       />
       <VerificationNotice shelter={shelter} />
       <div className="grid gap-6 xl:grid-cols-[1fr_18rem]">
-        <Panel><ShelterForm values={values} action={updateShelterProfile} submitLabel="Save profile" /></Panel>
-        <Panel title="Team">
+        <Panel className="self-start">{can(user, "shelter.edit") ? <ShelterForm values={values} action={updateShelterProfile} submitLabel="Save profile" /> : <ShelterDetails v={values} />}</Panel>
+        <Panel title="Team" className="h-fit">
           <ul className="space-y-2 text-sm">
             {managers.map((m) => (
               <li key={m.id}>

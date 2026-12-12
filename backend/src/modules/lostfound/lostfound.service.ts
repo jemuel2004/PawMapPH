@@ -6,14 +6,15 @@ import { audit } from "@/lib/audit";
 import { requirePermission, requireUser, type SessionUser } from "@/lib/auth";
 import { LF_AGE_LABELS, LF_LOCATION_LABELS, LF_STATUS_LABELS, PET_TYPES, SEX_LABELS, SIZE_LABELS } from "@pawmap/shared/constants";
 import { sql, takeTurns, type Tx } from "@/config/database";
-import { locateAdminArea, listProvinces } from "@/lib/geo";
+import { chosenBarangay, listProvinces, locateOnLand } from "@/lib/geo";
 import { notify } from "@/lib/notify";
 import { findMatches, getLostFound } from "@/database/queries/lostfound";
 import { findRepeatLostFoundPost } from "@/lib/duplicates";
 import { notFound } from "@/utils/http-error";
 import { getSettings } from "@/lib/settings";
+import { contains } from "@/lib/search";
 import { checkbox, enumOf, idList, latitude, longitude, optionalBool, optionalEnum, optionalText, pastDate, phoneNumber, requiredText } from "@pawmap/shared/validation";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { readListParams } from "@pawmap/shared/list-params";
 
 const schema = z
   .object({
@@ -57,11 +58,9 @@ export async function createLostFoundReport(input: Record<string, unknown>): Pro
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   try {
-    const area = await locateAdminArea(d.latitude, d.longitude);
-    if (!area.provinceCode) return fail("Move the pin onto a location inside the Philippines.", { latitude: "Choose a location in the Philippines" });
+    const area = await locateOnLand(d.latitude, d.longitude);
     const settings = await getSettings();
     const status = settings["lostfound.require_review"] ? "pending" : "active";
-    const barangay = d.barangayCode && area.cityCode && d.barangayCode.startsWith(area.cityCode.slice(0, 7)) ? d.barangayCode : area.barangayCode;
     const report = await sql.begin(async (tx) => {
       await takeTurns(tx, `lost-found:${user.id}`);
       const already = await findRepeatLostFoundPost({
@@ -77,7 +76,7 @@ export async function createLostFoundReport(input: Record<string, unknown>): Pro
           region_code, province_code, city_code, barangay_code, contact_phone, show_phone, current_location, status)
         VALUES (${d.kind}, ${user.id}, ${d.kind === "lost" ? d.petName : null}, ${d.animalType}, ${d.breed}, ${d.color},
           ${d.sex}, ${d.size}, ${d.ageGroup}, ${d.marks}, ${d.hasCollar}, ${d.microchipped}, ${d.description}, ${d.eventDate},
-          ${d.latitude}, ${d.longitude}, ${d.landmark}, ${area.regionCode}, ${area.provinceCode}, ${area.cityCode}, ${barangay},
+          ${d.latitude}, ${d.longitude}, ${d.landmark}, ${area.regionCode}, ${area.provinceCode}, ${area.cityCode}, ${chosenBarangay(d.barangayCode, area)},
           ${d.contactPhone}, ${d.showPhone}, ${d.kind === "found" ? (d.currentLocation ?? "with_finder") : null}, ${status})
         RETURNING id, reference_code`;
       await claimAttachments(d.photoIds, "lost_found", r.id, user.id, tx);
@@ -212,14 +211,13 @@ export async function list(sp: Record<string, string | undefined>) {
   const kind = p.get("kind");
   const type = p.get("type");
   const province = p.get("province");
-  const pattern = p.q ? likePattern(p.q) : null;
 
   const where = sql`
     l.status = 'active'
     ${kind === "lost" || kind === "found" ? sql`AND l.kind = ${kind}` : sql``}
     ${type && type in PET_TYPES ? sql`AND l.animal_type = ${type}` : sql``}
     ${province ? sql`AND l.province_code = ${province}` : sql``}
-    ${pattern ? sql`AND (l.pet_name ILIKE ${pattern} OR l.breed ILIKE ${pattern} OR l.color ILIKE ${pattern} OR l.distinguishing_marks ILIKE ${pattern} OR l.reference_code ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "l.pet_name", "l.breed", "l.color", "l.distinguishing_marks", "l.reference_code")})` : sql``}`;
 
   const [rows, [{ total, lost, found }], provinces, [{ n: filtered }]] = await Promise.all([
     sql<{ id: number; kind: string; pet_name: string | null; animal_type: string; breed: string | null; color: string; event_date: string; place: string | null; photo: string | null }[]>`
@@ -248,12 +246,11 @@ export async function adminList(sp: Record<string, string | undefined>) {
   const p = readListParams(sp, { sorts: ["created"] as const, defaultSort: "created" });
   const status = p.get("status");
   const kind = p.get("kind");
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`
     TRUE
     ${status ? sql`AND l.status = ${status}` : sql``}
     ${kind === "lost" || kind === "found" ? sql`AND l.kind = ${kind}` : sql``}
-    ${pattern ? sql`AND (l.reference_code ILIKE ${pattern} OR l.pet_name ILIKE ${pattern} OR l.color ILIKE ${pattern} OR u.full_name ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "l.reference_code", "l.pet_name", "l.color", "u.full_name")})` : sql``}`;
   const [rows, [{ total }], counts] = await Promise.all([
     sql<{ id: number; reference_code: string; kind: string; pet_name: string | null; animal_type: string; breed: string | null; color: string; status: string; event_date: string; created_at: Date; reporter: string; place: string | null; responses: number; photo: string | null }[]>`
       SELECT l.id, l.reference_code, l.kind, l.pet_name, l.animal_type, l.breed, l.color, l.status, l.event_date::text, l.created_at,

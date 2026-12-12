@@ -40,7 +40,7 @@ export async function bounds(level: keyof typeof TABLE, code: string) {
 export async function search(q: string) {
   if (q.length < 2) return [];
   const [areas, places] = await Promise.all([searchAreas(q), q.length >= 3 ? searchPlaces(q) : Promise.resolve([])]);
-  return [...areas, ...places];
+  return [...areas, ...places.filter((p) => !isListed(p, areas))];
 }
 
 /** A readable address for a point: street and landmark when known, then barangay, city and province. */
@@ -57,20 +57,52 @@ export async function address(lat: number, lng: number) {
   };
 }
 
+/** An area or place name in plain letters: "Las Piñas" becomes "las pinas". */
+const plain = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const plainSql = (name: ReturnType<typeof sql>) => sql`translate(lower(${name}), 'áéíóúñ', 'aeioun')`;
+
+// What people shorten or add when they type an address.
+const LONG: Record<string, string> = { sto: "santo", sta: "santa", gen: "general" };
+const ADDED = new Set(["brgy", "bgy", "barangay"]);
+const words = (q: string) => plain(q).split(/[^a-z0-9]+/).filter((w) => w && !ADDED.has(w)).map((w) => LONG[w] ?? w).slice(0, 8);
+
+type AreaHit = { kind: "city" | "barangay"; code: string; name: string; parent: string; lng: number; lat: number };
+
+/**
+ * Cities and barangays by the words of their name. Further words can name the town or province
+ * they are in ("Poblacion San Esteban"), as many barangays share a name.
+ */
 async function searchAreas(q: string) {
-  const pattern = likePattern(q);
-  return sql<{ kind: string; code: string; name: string; parent: string; lng: number; lat: number; score: number }[]>`
-    (SELECT 'city' AS kind, c.code, c.name, p.name AS parent, ST_X(c.centroid) AS lng, ST_Y(c.centroid) AS lat,
-            similarity(c.name, ${q}) AS score
-       FROM cities c JOIN provinces p ON p.code = c.province_code
-      WHERE c.name ILIKE ${pattern}
-      ORDER BY score DESC, c.name LIMIT 6)
-    UNION ALL
-    (SELECT 'barangay' AS kind, b.code, b.name, c.name || ', ' || p.name AS parent,
-            ST_X(b.centroid) AS lng, ST_Y(b.centroid) AS lat, similarity(b.name, ${q}) AS score
-       FROM barangays b JOIN cities c ON c.code = b.city_code JOIN provinces p ON p.code = c.province_code
-      WHERE b.name ILIKE ${pattern}
-      ORDER BY score DESC, b.name LIMIT 6)`;
+  const typed = words(q);
+  if (!typed.length) return [];
+  const patterns = typed.map(likePattern);
+  const term = typed.join(" ");
+  const city = plainSql(sql`c.name`), barangay = plainSql(sql`b.name`), place = plainSql(sql`c.name || ' ' || p.name`);
+  // An area without a stored centre gets a point inside its outline; one with neither can't be shown.
+  return sql<AreaHit[]>`
+    SELECT kind, code, name, parent, ST_X(point) AS lng, ST_Y(point) AS lat FROM (
+      (SELECT 'city' AS kind, c.code, c.name, p.name AS parent, coalesce(c.centroid, ST_PointOnSurface(c.geom)) AS point,
+              similarity(${city}, ${term}) AS score
+         FROM cities c JOIN provinces p ON p.code = c.province_code
+        WHERE ${city} LIKE ANY(${patterns}) AND ${place} LIKE ALL(${patterns}) AND (c.centroid IS NOT NULL OR c.geom IS NOT NULL)
+        ORDER BY score DESC, c.name LIMIT 6)
+      UNION ALL
+      (SELECT 'barangay', b.code, b.name, c.name || ', ' || p.name, coalesce(b.centroid, ST_PointOnSurface(b.geom)),
+              greatest(similarity(${barangay}, ${term}), similarity(${barangay} || ' ' || ${city}, ${term})) AS score
+         FROM barangays b JOIN cities c ON c.code = b.city_code JOIN provinces p ON p.code = c.province_code
+        WHERE ${barangay} LIKE ANY(${patterns}) AND (${barangay} || ' ' || ${place}) LIKE ALL(${patterns}) AND (b.centroid IS NOT NULL OR b.geom IS NOT NULL)
+        ORDER BY score DESC, b.name LIMIT 6)
+    ) areas
+    ORDER BY kind DESC, score DESC, name`;
+}
+
+/** Whether a hit from OpenStreetMap is an area we already list (the middle of a city can be far from its town). */
+function isListed(place: { name: string; lng: number; lat: number }, areas: AreaHit[]) {
+  const key = (name: string) => words(name).filter((w) => w !== "city" && w !== "of").join(" ");
+  return areas.some((a) => {
+    const reach = a.kind === "city" ? 0.5 : 0.05;
+    return key(a.name) === key(place.name) && Math.abs(a.lng - place.lng) < reach && Math.abs(a.lat - place.lat) < reach;
+  });
 }
 
 /** Simplified region or province polygons (GeoJSON) for choropleth maps. */

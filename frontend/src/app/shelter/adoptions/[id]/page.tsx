@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Phone } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
 import { AnimalStatusBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
-import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
+import { DescriptionList, PageHeader, Panel, TextLink } from "@/components/ui/layout-bits";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { FOLLOWUP_METHOD_LABELS, SHELTER_ANIMAL_TYPES, WELLBEING_LABELS } from "@pawmap/shared/constants";
-import { formatDate, formatPeso, formatRelative } from "@pawmap/shared/format";
-import { labelOf, telHref } from "@/utils";
+import { formatDate, formatPeso } from "@pawmap/shared/format";
+import { labelOf, pluralize, telHref } from "@/utils";
 import { FollowupForm } from "./followup-form";
 import { api } from "@/services/api-client";
 
@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Adoption" };
 const WELLBEING_TONE = { thriving: "success", adjusting: "info", concerns: "warning", returned: "danger" } as const;
 
 export default async function AdoptionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireShelterManager();
+  const user = await requireShelterManager("shelter_adoptions.view");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { d, followups } = await api<AdoptionPage>(`/api/shelter/adoptions/${id}`);
@@ -38,7 +38,7 @@ export default async function AdoptionPage({ params }: { params: Promise<{ id: s
       />
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
-          {!returned && (
+          {!returned && can(user, "shelter_adoptions.create") && (
             <Panel title="Record a follow-up" description="Check in at about two weeks, three months and six months after adoption.">
               <FollowupForm adoptionId={d.id} animal={d.animal} />
             </Panel>
@@ -65,10 +65,11 @@ export default async function AdoptionPage({ params }: { params: Promise<{ id: s
             <DescriptionList
               columns={2}
               items={[
+                { label: "Animal", value: <><TextLink href={can(user, "shelter_animals.view") && `/shelter/animals/${d.animal_id}`}>{d.animal}</TextLink>, {labelOf(SHELTER_ANIMAL_TYPES, d.animal_type).toLowerCase()}</> },
                 { label: "Adopted", value: formatDate(d.adopted_on) },
-                { label: "Home for", value: returned ? "Returned" : formatRelative(d.adopted_on).replace(" ago", "") },
+                { label: "Home for", value: returned ? "Returned" : pluralize(d.days_home, "day") },
                 { label: "Fee paid", value: d.fee_paid ? formatPeso(Number(d.fee_paid)) : "None" },
-                { label: "Through", value: d.application_id ? <Link className="text-primary hover:underline" href={`/shelter/applications/${d.application_id}`}>Application {d.reference_code}</Link> : "In-person adoption" },
+                { label: "Through", value: d.application_id ? <TextLink href={can(user, "shelter_applications.view") && `/shelter/applications/${d.application_id}`}>Application {d.reference_code}</TextLink> : "In-person adoption" },
                 { label: "Recorded by", value: d.recorded_by },
               ]}
             />
@@ -78,10 +79,6 @@ export default async function AdoptionPage({ params }: { params: Promise<{ id: s
             <p className="font-medium">{d.adopter_name}</p>
             {d.adopter_phone && <a href={telHref(d.adopter_phone)} className="mt-1 flex items-center gap-2 text-sm text-primary hover:underline"><Phone className="size-4" aria-hidden /> {d.adopter_phone}</a>}
             {d.adopter_email && <a href={`mailto:${d.adopter_email}`} className="mt-1 block text-sm text-primary hover:underline">{d.adopter_email}</a>}
-          </Panel>
-          <Panel title="Animal">
-            <Link href={`/shelter/animals/${d.animal_id}`} className="text-sm text-primary hover:underline">{d.animal}&apos;s record</Link>
-            <p className="mt-1 text-xs text-muted-foreground">{labelOf(SHELTER_ANIMAL_TYPES, d.animal_type)}</p>
           </Panel>
         </div>
       </div>

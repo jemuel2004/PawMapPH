@@ -19,13 +19,14 @@ export function CreateBackupButton({ disabled }: { disabled: boolean }) {
   );
 }
 
-export function BackupActions({ id, name, canDownload, canVerify }: { id: number; name: string; canDownload: boolean; canVerify: boolean }) {
+/** `test`: whether a test restore can start now, must wait for the running job, or isn't offered. */
+export function BackupActions({ id, name, test, canDownload, canDelete }: { id: number; name: string; test: "ready" | "busy" | "hidden"; canDownload: boolean; canDelete: boolean }) {
   const [pending, start] = useTransition();
   return (
     <div className="flex justify-end gap-1">
-      {canDownload && (
+      {test !== "hidden" && (
         <Tooltip content="Test restore">
-          <Button variant="ghost" size="icon-sm" aria-label={`Test restoring ${name}`} disabled={!canVerify || pending} onClick={() => start(async () => toastResult(await verifyBackupNow(id)))}>
+          <Button variant="ghost" size="icon-sm" aria-label={`Test restoring ${name}`} disabled={test === "busy" || pending} onClick={() => start(async () => toastResult(await verifyBackupNow(id)))}>
             <FlaskConical />
           </Button>
         </Tooltip>
@@ -37,14 +38,16 @@ export function BackupActions({ id, name, canDownload, canVerify }: { id: number
           </a>
         </Tooltip>
       )}
-      <ConfirmDialog
-        trigger={<Button variant="ghost" size="icon-sm" aria-label={`Delete ${name}`}><Trash /></Button>}
-        title="Delete this backup?"
-        description={`${name} will be removed from the server. This can't be undone.`}
-        confirmLabel="Delete backup"
-        tone="danger"
-        onConfirm={() => deleteBackup(id)}
-      />
+      {canDelete && (
+        <ConfirmDialog
+          trigger={<Button variant="ghost" size="icon-sm" aria-label={`Delete ${name}`}><Trash /></Button>}
+          title="Delete this backup?"
+          description={`${name} will be removed from the server. This can't be undone.`}
+          confirmLabel="Delete backup"
+          tone="danger"
+          onConfirm={() => deleteBackup(id)}
+        />
+      )}
     </div>
   );
 }

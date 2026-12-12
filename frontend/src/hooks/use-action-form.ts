@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, useTransition, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import type { ActionResult } from "@pawmap/shared/action";
 import { toast } from "@/utils/toast";
 
@@ -17,10 +18,23 @@ type Options<T> = {
   replace?: boolean;
 };
 
+/** Whether the form itself says all of this, next to the fields. */
+function isWritten(form: HTMLFormElement, errors: Record<string, string>) {
+  const alerts = new Set([...form.querySelectorAll("[role=alert]")].map((el) => el.textContent?.trim()));
+  return Object.values(errors).every((message) => alerts.has(message.trim()));
+}
+
+/** The control to go to for a field: its own, or the first one inside a group marked with its name. */
+function controlOf(form: HTMLFormElement, name: string) {
+  const usable = ":is(input, select, textarea, button):not([type=hidden], :disabled)";
+  return form.querySelector<HTMLElement>(`${usable}:is([name="${name}"], [name="${name}[]"])`)
+    ?? form.querySelector<HTMLElement>(`[data-field="${name}"] ${usable}`);
+}
+
 /**
  * Submits a form to a server action without React's automatic form reset,
- * so typed values survive validation errors. Shows one toast with the real
- * outcome and focuses the first invalid field.
+ * so typed values survive validation errors. Says the real outcome once: at
+ * the fields it concerns (focusing the first one), otherwise as a toast.
  */
 export function useActionForm<T = undefined>(
   action: (fd: FormData) => Promise<ActionResult<T>>,
@@ -64,20 +78,24 @@ export function useActionForm<T = undefined>(
             else router.push(result.redirect);
           }
         } else {
-          const fieldErrors = result.fieldErrors ?? {};
-          setErrors(fieldErrors);
+          const names = Object.keys(result.fieldErrors ?? {});
+          // A single field gets the whole message. Written before the focus moves there, so a
+          // screen reader reads the field together with what is wrong.
+          const fieldErrors = names.length === 1 ? { [names[0]]: result.message } : (result.fieldErrors ?? {});
+          flushSync(() => setErrors(fieldErrors));
+          const atTheFields = names.length > 0 && isWritten(form, fieldErrors);
           // One message at a time: the newest refusal replaces the one before it.
-          if (lastError.current && lastError.current !== result.message) toast.dismiss(`err:${lastError.current}`);
+          if (lastError.current && (atTheFields || lastError.current !== result.message)) toast.dismiss(`err:${lastError.current}`);
           lastError.current = null;
-          if (options.onFailure?.(result) !== true) {
+          if (options.onFailure?.(result) !== true && !atTheFields) {
             toast.error(result.message);
             lastError.current = result.message;
           }
-          const first = Object.keys(fieldErrors)[0];
+          const first = names[0];
           if (first) {
-            const el = form.querySelector<HTMLElement>(`[name="${first}"], [name="${first}[]"], [data-field="${first}"]`);
+            const el = controlOf(form, first);
             el?.focus({ preventScroll: true });
-            el?.scrollIntoView({ block: "center", behavior: "smooth" });
+            (el?.closest("[data-field]") ?? el)?.scrollIntoView({ block: "center", behavior: "smooth" });
           }
         }
       });
@@ -86,15 +104,16 @@ export function useActionForm<T = undefined>(
   );
 
   /**
-   * Props to spread on an input so it shows its error and clears it on edit. `id` (default: the
-   * name) must match the Field's htmlFor; pass one when two forms on a page share a field name.
+   * Props to spread on an input so it shows its error and clears it on edit, and so its Field's
+   * hint or error is read with it. `id` (default: the name) must match the Field's htmlFor; pass
+   * one when two forms on a page share a field name.
    */
   const field = useCallback(
     (name: string, id: string = name) => ({
       name,
       id,
       "aria-invalid": errors[name] ? true : undefined,
-      "aria-describedby": errors[name] ? `${id}-error` : undefined,
+      "aria-describedby": `${id}-${errors[name] ? "error" : "hint"}`,
       onInput: () => {
         if (errors[name]) setErrors(({ [name]: _removed, ...rest }) => rest);
       },

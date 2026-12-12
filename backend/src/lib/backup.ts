@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
-import { sql } from "@/config/database";
+import { sql, type Db } from "@/config/database";
 
 export const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR ?? path.join(process.cwd(), "backups"));
 
@@ -160,13 +160,13 @@ export async function verifyBackup(backupId: number) {
 /** Records a backup and queues the worker job that writes it. */
 export type BackupKind = "manual" | "scheduled" | "command_line" | "pre_restore";
 
-export async function queueBackup(createdBy: string | null, kind: BackupKind = "manual") {
+export async function queueBackup(createdBy: string | null, kind: BackupKind = "manual", db: Db = sql) {
   const { enqueueJob } = await import("@/lib/jobs/queue");
   const name = backupFileName();
-  const [b] = await sql<{ id: number }[]>`
+  const [b] = await db<{ id: number }[]>`
     INSERT INTO backups (file_name, file_path, created_by, kind) VALUES (${name}, ${path.join(BACKUP_DIR, name)}, ${createdBy}, ${kind})
     RETURNING id`;
-  await enqueueJob("backup", { backupId: b.id }, createdBy);
+  await enqueueJob("backup", { backupId: b.id }, createdBy, db);
   return b.id;
 }
 

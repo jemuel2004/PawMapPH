@@ -1,15 +1,14 @@
 import type { Request, Response } from "express";
-import { getCurrentUser } from "@/lib/auth";
-import { action, body, parseBody, searchParams, query, intParam, queryRecord } from "@/utils/handlers";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import { action, body, parseBody, searchParams, query, queryRecord } from "@/utils/handlers";
 import { badRequest } from "@/utils/http-error";
 import * as service from "./records.service";
-import { moveBody } from "./records.validation";
+import { moveBody, recordIdText } from "./records.validation";
 
-/** Record ids are bigints, kept as strings. */
 function recordId(req: Request) {
-  const id = String(req.params.id ?? "");
-  if (!/^\d+$/.test(id)) throw badRequest("Invalid record id");
-  return id;
+  const id = recordIdText.safeParse(req.params.id);
+  if (!id.success) throw badRequest("Invalid record id");
+  return id.data;
 }
 
 export const recordsController = {
@@ -26,11 +25,11 @@ export const recordsController = {
     res.json(await service.popup(recordId(req), await getCurrentUser()));
   },
   async position(req: Request, res: Response) {
-    res.set("Cache-Control", "no-store").json(await service.position(recordId(req)));
+    res.set("Cache-Control", "no-store").json(await service.position(recordId(req), await requireUser()));
   },
   async at(req: Request, res: Response) {
     res.json(await service.recordsAt(searchParams(req), await getCurrentUser()));
   },
-  adminRecord: query((req) => service.adminRecord(intParam(req))),
-  adminList: query((req) => service.adminList(queryRecord(req))),
+  adminRecord: query(async (req) => service.adminRecord(recordId(req), await requireUser())),
+  adminList: query(async (req) => service.adminList(queryRecord(req), await requireUser())),
 };

@@ -1,28 +1,32 @@
 import { z } from "zod";
 import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
 import type { CodeChallenge } from "@pawmap/shared/types";
+import { deleteFiles } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
 import { requireUser, type SessionUser } from "@/lib/auth";
 import { checkCode, codeProblem, currentChallenge, openChallenge, resendCode } from "@/lib/auth/challenge";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { hashPassword } from "@/lib/auth/password";
-import { revokeUserSessions } from "@/lib/auth/session";
+import { currentSessionId, revokeUserSessions } from "@/lib/auth/session";
 import { mailMode } from "@/lib/email/mailer";
 import { queueEmailChanged } from "@/lib/email/outbox";
-import { getSettings } from "@/lib/settings";
-import { sql } from "@/config/database";
+import { sql, type Tx } from "@/config/database";
 import { email, optionalPhone, password, requiredText } from "@pawmap/shared/validation";
 import { getReportPhotos, getRescueDetail, getRescueTimeline } from "@/database/queries/rescues";
 import { notFound } from "@/utils/http-error";
 import { needsCode } from "../auth/auth.service";
-import { deleteAttachment, saveSquareImage } from "../files/files.service";
+import { dropImage, replaceSquareImage } from "../files/files.service";
+
+/** Gives the account another profile photo, or none, and returns the one it had. */
+async function swapAvatar(tx: Tx, userId: string, id: string | null) {
+  const [before] = await tx<{ avatar_id: string | null }[]>`SELECT avatar_id::text FROM users WHERE id = ${userId} FOR UPDATE`;
+  await tx`UPDATE users SET avatar_id = ${id} WHERE id = ${userId}`;
+  return before?.avatar_id ?? null;
+}
 
 /** Sets the account's profile photo (cropped to a circle in the browser). */
 export async function setAvatar(user: SessionUser, fileName: string, data: Buffer): Promise<ActionResult<{ url: string }>> {
-  const saved = await saveSquareImage(user, "user_avatar", user.id, fileName, data);
-  const [prev] = await sql<{ avatar_id: string | null }[]>`SELECT avatar_id::text FROM users WHERE id = ${user.id}`;
-  await sql`UPDATE users SET avatar_id = ${saved.id} WHERE id = ${user.id}`;
-  if (prev?.avatar_id) await deleteAttachment(prev.avatar_id);
+  const saved = await replaceSquareImage(user, "user_avatar", user.id, fileName, data, (tx, id) => swapAvatar(tx, user.id, id));
   await audit({ actor: user, action: "account.photo_updated", entityType: "user", entityId: user.id, summary: "Changed profile photo" });
   return { ok: true, message: "Profile photo updated.", data: { url: saved.url } };
 }
@@ -30,10 +34,9 @@ export async function setAvatar(user: SessionUser, fileName: string, data: Buffe
 /** Removes the profile photo; the account's initials show instead. */
 export async function removeAvatar(): Promise<ActionResult> {
   const user = await requireUser();
-  const [prev] = await sql<{ avatar_id: string | null }[]>`SELECT avatar_id::text FROM users WHERE id = ${user.id}`;
-  if (!prev?.avatar_id) return { ok: true, message: "There is no profile photo to remove." };
-  await sql`UPDATE users SET avatar_id = NULL WHERE id = ${user.id}`;
-  await deleteAttachment(prev.avatar_id);
+  const unused = await sql.begin(async (tx) => dropImage(tx, await swapAvatar(tx, user.id, null)));
+  if (!unused.length) return { ok: true, message: "There is no profile photo to remove." };
+  await deleteFiles(unused);
   await audit({ actor: user, action: "account.photo_removed", entityType: "user", entityId: user.id, summary: "Removed profile photo" });
   return { ok: true, message: "Profile photo removed." };
 }
@@ -247,16 +250,15 @@ export async function lostFound(user: SessionUser) {
 export async function profile(user: SessionUser) {
   const [details] = await sql<{ notify_email: boolean; created_at: Date; last_login_at: Date | null; two_factor: boolean }[]>`
     SELECT notify_email, created_at, last_login_at, two_factor FROM users WHERE id = ${user.id}`;
-  const sessions = await sql<{ id: string; created_at: Date; last_seen_at: Date; user_agent: string | null; ip: string | null }[]>`
-    SELECT id, created_at, last_seen_at, user_agent, host(ip) AS ip FROM sessions
-     WHERE user_id = ${user.id} AND expires_at > now() ORDER BY last_seen_at DESC`;
-  const policy = (await getSettings())["security.two_factor"];
+  const sessions = await sql<{ current: boolean; last_seen_at: Date; user_agent: string | null; ip: string | null }[]>`
+    SELECT id = ${(await currentSessionId()) ?? ""} AS current, last_seen_at, user_agent, host(ip) AS ip FROM sessions
+     WHERE user_id = ${user.id} AND expires_at > now() ORDER BY current DESC, last_seen_at DESC`;
   return {
     details,
     sessions,
     security: {
       codesOn: details.two_factor,
-      codesRequired: policy === "everyone" || (policy === "staff" && user.role === "admin"),
+      codesRequired: await needsCode({ role: user.role, two_factor: false }),
       /** Why codes can't be turned on right now, or null. */
       codesProblem: codeProblem(user.email),
       emailsWork: mailMode !== "off",

@@ -3,7 +3,7 @@ import { fail, refuse, type Failure } from "@pawmap/shared/action";
 import { findDuplicateListing } from "@/lib/duplicates";
 import { ORG_TYPE_LABELS } from "@pawmap/shared/constants";
 import { takeTurns, type Tx } from "@/config/database";
-import { locateAdminArea } from "@/lib/geo";
+import { locateOnLand } from "@/lib/geo";
 import { slugify } from "@pawmap/shared/text";
 import { checkbox, enumOf, latitude, longitude, optionalInt, optionalPhone, optionalText, optionalUrl, requiredText } from "@pawmap/shared/validation";
 
@@ -64,7 +64,7 @@ export async function releaseReservation(tx: Tx, animalId: number) {
  * their own (new registrations wait for verification).
  */
 export async function writeShelter(d: ShelterInput, actorId: string, verified: boolean, tx: Tx) {
-  const area = await locateAdminArea(d.latitude, d.longitude);
+  const area = await locateOnLand(d.latitude, d.longitude, tx);
   if (d.id) {
     const saved = await tx`
       UPDATE shelters SET name = ${d.name}, org_type = ${d.orgType}, description = ${d.description}, address = ${d.address},

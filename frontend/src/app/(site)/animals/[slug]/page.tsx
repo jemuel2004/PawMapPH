@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Flag, MapPinned, ShieldAlert } from "lucide-react";
+import { ChevronRight, MapPinned, ShieldAlert } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
 import { BarList, ColumnChart } from "@/components/charts/charts";
 import { LazyPreviewMap } from "@/components/map/lazy";
 import { IucnBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
+import { CorrectionLink } from "@/components/shared/correction-link";
 import { Panel, Stat, StatStrip } from "@/components/ui/layout-bits";
 import { getCurrentUser } from "@/services/auth";
 import { IUCN_LABELS } from "@pawmap/shared/constants";
-import { formatDate } from "@pawmap/shared/format";
+import { formatDate, formatNumber } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
 import { api } from "@/services/api-client";
 import { cache } from "react";
-import { Reveal } from "@/components/shared/reveal";
 import { DetailTop } from "@/components/shared/share-button";
 
 type SpeciesPageData = { species: Species; byYear: { label: string; value: number }[]; byProvince: { label: string; value: number }[]; provinces: number };
@@ -49,7 +49,7 @@ export default async function SpeciesPage({ params }: { params: Promise<{ slug: 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <DetailTop href="/animals" label="Animal directory" share={name} shareText={`${name} (${s.scientific_name}) in the Philippines`} />
-      <div className="rise mt-4 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="mt-4 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <figure>
           <AnimalPhoto src={s.image_url} alt={name} sizes="lg" className="aspect-[4/3] w-full rounded-2xl border border-border shadow-xs" />
           {s.image_url && (s.image_credit || s.image_license) && (
@@ -102,24 +102,24 @@ export default async function SpeciesPage({ params }: { params: Promise<{ slug: 
           {s.habitat && <p className="mt-3 text-sm"><span className="font-medium">Habitat:</span> {s.habitat}</p>}
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href={`/map?species=${s.id}`} className={buttonClass("primary", "md")}><MapPinned /> See on the map</Link>
-            <Link href={`/feedback?target=species&id=${s.id}&label=${encodeURIComponent(name)}`} className={buttonClass("ghost", "md", "text-muted-foreground")}><Flag /> Suggest a correction</Link>
+            <CorrectionLink target="species" id={s.id} label={name} size="md" />
           </div>
         </div>
       </div>
 
       <StatStrip className="mt-10" columns={4}>
-        <Stat label="Records" value={s.observation_count.toLocaleString()} />
-        <Stat label="Provinces" value={provinces.toLocaleString()} />
+        <Stat label="Records" value={formatNumber(s.observation_count)} />
+        <Stat label="Provinces" value={formatNumber(provinces)} />
         <Stat label="First recorded" value={s.first_observed ? formatDate(s.first_observed) : "—"} />
         <Stat label="Most recent" value={s.last_observed ? formatDate(s.last_observed) : "—"} />
       </StatStrip>
 
-      <Reveal className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Panel title="Where it has been recorded" bodyClassName="p-0">
           <LazyPreviewMap className="h-[340px] rounded-b-lg" query={`species=${s.id}`} href={`/map?species=${s.id}`} />
         </Panel>
         <BarList title="Provinces with the most records" data={byProvince} valueLabel="Records" empty="No records placed in a province yet" />
-      </Reveal>
+      </div>
       <ColumnChart
         className="mt-6"
         title="Records by year"

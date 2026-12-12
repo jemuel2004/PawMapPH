@@ -4,12 +4,16 @@ import { registerShelter } from "@/actions/shelter";
 import { ShelterForm } from "@/components/forms/listing-forms";
 import { PageHeader, Panel } from "@/components/ui/layout-bits";
 import { requireRole } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 
 export const metadata: Metadata = { title: "Register your shelter" };
 
 export default async function ShelterSetup() {
   const user = await requireRole("shelter_manager");
   if (user.shelterId) redirect("/shelter");
+  if (!can(user, "shelter.edit")) {
+    return <PageHeader title="Your account has no shelter yet" description="Ask a PawMap administrator to link your account to your shelter. Its animals, listings and applications appear here after that." />;
+  }
   return (
     <div className="mx-auto max-w-4xl animate-fade-in">
       <PageHeader

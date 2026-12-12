@@ -31,10 +31,10 @@ export function body(req: Request): Record<string, unknown> {
   return req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
 }
 
-/** A positive integer route parameter, or 0 when it isn't one. */
+/** A positive integer route parameter, or 0 (which no row has) when it isn't one. */
 export function intParam(req: Request, name = "id"): number {
   const v = Number(req.params[name]);
-  return Number.isInteger(v) && v > 0 ? v : 0;
+  return Number.isInteger(v) && v > 0 && v <= 2_147_483_647 ? v : 0;
 }
 
 /** Query string as URLSearchParams (first value of repeated keys). */

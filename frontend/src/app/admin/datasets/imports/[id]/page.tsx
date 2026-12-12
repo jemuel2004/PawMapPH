@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, Panel } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
-import { formatBytes, formatDateTime, formatDuration } from "@pawmap/shared/format";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
+import { formatBytes, formatDateTime, formatDuration, formatNumber } from "@pawmap/shared/format";
 import { IMPORT_ERROR_LABELS, IMPORT_FIELDS } from "@pawmap/shared/import-fields";
 import { LiveImport } from "./live";
 import { api, qs } from "@/services/api-client";
@@ -28,7 +29,7 @@ type ImportDetail = {
 export const metadata: Metadata = { title: "Import" };
 
 export default async function ImportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ code?: string; page?: string }> }) {
-  await requireRole("admin");
+  const user = await requirePermission("datasets.view");
   const { id } = await params;
   const { code, page: pageRaw } = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
@@ -47,7 +48,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
         </h2>
       </div>
       <Panel>
-        <LiveImport id={job.id} dryRun={job.dry_run} initial={job} />
+        <LiveImport id={job.id} dryRun={job.dry_run} initial={job} canManage={can(user, "datasets.manage")} />
       </Panel>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_1.5fr]">
@@ -79,7 +80,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
 
         <Panel
           title="Rejected rows"
-          description={job.error_rows > storedErrors ? `Showing the first ${storedErrors.toLocaleString()} of ${job.error_rows.toLocaleString()} problems.` : "Rows that failed validation were not saved."}
+          description={job.error_rows > storedErrors ? `Showing the first ${formatNumber(storedErrors)} of ${formatNumber(job.error_rows)} problems.` : "Rows that failed validation were not saved."}
           actions={storedErrors > 0 ? <a href={`/api/imports/${job.id}/errors`} className={buttonClass("secondary", "sm")}><Download /> Error report</a> : undefined}
           bodyClassName="p-0"
         >
@@ -89,11 +90,11 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
             <>
               <div className="flex flex-wrap gap-1.5 border-b border-border px-5 py-3">
                 <Link href={`/admin/datasets/imports/${job.id}`} className={!code ? "font-medium" : "text-muted-foreground"}>
-                  <Badge tone={!code ? "primary" : "neutral"}>All {storedErrors.toLocaleString()}</Badge>
+                  <Badge tone={!code ? "primary" : "neutral"}>All {formatNumber(storedErrors)}</Badge>
                 </Link>
                 {codes.map((c) => (
                   <Link key={c.code} href={`/admin/datasets/imports/${job.id}?code=${c.code}`}>
-                    <Badge tone={code === c.code ? "primary" : "neutral"}>{IMPORT_ERROR_LABELS[c.code] ?? c.code} {c.n.toLocaleString()}</Badge>
+                    <Badge tone={code === c.code ? "primary" : "neutral"}>{IMPORT_ERROR_LABELS[c.code] ?? c.code} {formatNumber(c.n)}</Badge>
                   </Link>
                 ))}
               </div>
@@ -102,7 +103,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                 <tbody>
                   {errors.map((e) => (
                     <TR key={e.id}>
-                      <TD className="tabular text-muted-foreground">{e.row_number.toLocaleString()}</TD>
+                      <TD label="Row" className="tabular text-muted-foreground">{formatNumber(e.row_number)}</TD>
                       <TD className="whitespace-nowrap">{e.field ? fieldLabel(e.field) : "—"}</TD>
                       <TD>{e.message}</TD>
                     </TR>

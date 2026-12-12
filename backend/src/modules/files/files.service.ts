@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import sharp, { type OutputInfo } from "sharp";
-import { sql } from "@/config/database";
-import { RESTRICTED_ENTITIES, type AttachmentEntity } from "@/lib/attachments";
+import { can } from "@pawmap/shared/permissions";
+import { sql, type Tx } from "@/config/database";
+import { deleteFiles, RESTRICTED_ENTITIES, type AttachmentEntity } from "@/lib/attachments";
 import type { SessionUser } from "@/lib/auth";
 import { datedKey, storage } from "@/lib/storage";
 import { HttpError, notFound } from "@/utils/http-error";
@@ -35,21 +36,36 @@ export async function savePhoto(user: SessionUser, entity: AttachmentEntity, fil
   const id = randomUUID();
   const key = datedKey("uploads", id, "webp");
   await storage.put(key, output.data);
-  await sql`
-    INSERT INTO attachments (id, entity_type, storage_key, file_name, content_type, byte_size, width, height, visibility, uploaded_by)
-    VALUES (${id}, ${entity}, ${key}, ${fileName.slice(0, 200)}, 'image/webp', ${output.info.size}, ${output.info.width},
-            ${output.info.height}, ${RESTRICTED_ENTITIES.includes(entity) ? "restricted" : "public"}, ${user.id})`;
+  try {
+    await sql`
+      INSERT INTO attachments (id, entity_type, storage_key, file_name, content_type, byte_size, width, height, visibility, uploaded_by)
+      VALUES (${id}, ${entity}, ${key}, ${fileName.slice(0, 200)}, 'image/webp', ${output.info.size}, ${output.info.width},
+              ${output.info.height}, ${RESTRICTED_ENTITIES.includes(entity) ? "restricted" : "public"}, ${user.id})`;
+  } catch (err) {
+    await deleteFiles([key]);
+    throw err;
+  }
   return { id, url: `/api/files/${id}`, width: output.info.width, height: output.info.height };
 }
 
 export type SquareImageKind = Extract<AttachmentEntity, "user_avatar" | "site_logo">;
 
 /**
- * Stores a profile photo or the site logo. The browser has already cropped it
- * to a square; this re-encodes it at 512 × 512 (sharp at every size it is shown,
+ * Puts a new profile photo or site logo in place of the one before. The browser has already
+ * cropped it to a square; this re-encodes it at 512 × 512 (sharp at every size it is shown,
  * including high-density screens), keeps transparency and strips metadata.
+ *
+ * `swap` records the new image and returns the one it replaces. Both images change together, and
+ * the old file goes once that is saved.
  */
-export async function saveSquareImage(user: SessionUser, kind: SquareImageKind, entityId: string, fileName: string, data: Buffer) {
+export async function replaceSquareImage(
+  user: SessionUser,
+  kind: SquareImageKind,
+  entityId: string,
+  fileName: string,
+  data: Buffer,
+  swap: (tx: Tx, id: string) => Promise<string | null>,
+) {
   let output: { data: Buffer; info: OutputInfo };
   try {
     output = await sharp(data, { failOn: "error" })
@@ -63,17 +79,27 @@ export async function saveSquareImage(user: SessionUser, kind: SquareImageKind, 
   const id = randomUUID();
   const key = datedKey(kind === "site_logo" ? "branding" : "avatars", id, "webp");
   await storage.put(key, output.data);
-  await sql`
-    INSERT INTO attachments (id, entity_type, entity_id, storage_key, file_name, content_type, byte_size, width, height, visibility, uploaded_by)
-    VALUES (${id}, ${kind}, ${entityId}, ${key}, ${fileName.slice(0, 200)}, 'image/webp', ${output.info.size}, ${output.info.width},
-            ${output.info.height}, 'public', ${user.id})`;
-  return { id, url: `/api/files/${id}` };
+  try {
+    const unused = await sql.begin(async (tx) => {
+      await tx`
+        INSERT INTO attachments (id, entity_type, entity_id, storage_key, file_name, content_type, byte_size, width, height, visibility, uploaded_by)
+        VALUES (${id}, ${kind}, ${entityId}, ${key}, ${fileName.slice(0, 200)}, 'image/webp', ${output.info.size}, ${output.info.width},
+                ${output.info.height}, 'public', ${user.id})`;
+      return dropImage(tx, await swap(tx, id));
+    });
+    await deleteFiles(unused);
+  } catch (err) {
+    await deleteFiles([key]);
+    throw err;
+  }
+  return { url: `/api/files/${id}` };
 }
 
-/** Deletes an attachment and its stored file (used when a photo or logo is replaced). */
-export async function deleteAttachment(id: string) {
-  const [row] = await sql<{ storage_key: string }[]>`DELETE FROM attachments WHERE id = ${id} RETURNING storage_key`;
-  if (row) await storage.delete(row.storage_key).catch(() => {});
+/** Removes a profile photo or logo that is no longer used. Returns its stored file, for `deleteFiles`. */
+export async function dropImage(tx: Tx, id: string | null) {
+  if (!id) return [];
+  const rows = await tx<{ storage_key: string }[]>`DELETE FROM attachments WHERE id = ${id} RETURNING storage_key`;
+  return rows.map((r) => r.storage_key);
 }
 
 /** Removes a photo the user uploaded but has not attached to a record yet. */
@@ -81,12 +107,12 @@ export async function deleteUnattached(user: SessionUser, id: string) {
   const [row] = await sql<{ storage_key: string }[]>`
     DELETE FROM attachments WHERE id = ${id} AND uploaded_by = ${user.id} AND entity_id IS NULL RETURNING storage_key`;
   if (!row) throw notFound("Photo not found or already attached.");
-  await storage.delete(row.storage_key).catch(() => {});
+  await deleteFiles([row.storage_key]);
 }
 
 /**
  * A stored file, if this viewer may see it. Rescue photos can show people's
- * homes, so only the reporter, the case's rescuer and admins see them.
+ * homes, so only the reporter, rescuers and the people who handle reports see them.
  * Answers 404 (not 403) so the file's existence isn't revealed.
  */
 export async function fileForViewer(id: string, user: SessionUser | null) {
@@ -95,7 +121,7 @@ export async function fileForViewer(id: string, user: SessionUser | null) {
   if (!file) throw notFound();
 
   if (file.visibility === "restricted") {
-    let allowed = Boolean(user && (user.role === "admin" || user.id === file.uploaded_by));
+    let allowed = user?.id === file.uploaded_by || can(user, file.entity_type === "feedback" ? "feedback.view" : "rescues.view");
     if (user && !allowed && file.entity_id && (file.entity_type === "rescue_report" || file.entity_type === "rescue_update")) {
       const reportId =
         file.entity_type === "rescue_report"
@@ -103,8 +129,8 @@ export async function fileForViewer(id: string, user: SessionUser | null) {
           : (await sql<{ report_id: number }[]>`SELECT report_id FROM rescue_updates WHERE id = ${file.entity_id}`)[0]?.report_id;
       if (reportId) {
         const [r] = await sql<{ ok: boolean }[]>`
-          SELECT (reporter_id = ${user.id} OR assigned_rescuer_id = ${user.id}
-                  OR (${user.role} = 'rescuer' AND status IN ('approved', 'assigned'))) AS ok
+          SELECT (reporter_id = ${user.id} OR (${can(user, "cases.view")} AND assigned_rescuer_id = ${user.id})
+                  OR (${can(user, "rescue_locations.view")} AND status IN ('approved', 'assigned'))) AS ok
             FROM rescue_reports WHERE id = ${reportId}`;
         allowed = Boolean(r?.ok);
       }

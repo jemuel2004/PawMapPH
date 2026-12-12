@@ -5,6 +5,7 @@ import { FeedbackStatusBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/layout-bits";
 import { requireUser } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { FEEDBACK_ISSUE_LABELS, FEEDBACK_TARGET_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatRelative } from "@pawmap/shared/format";
 import { labelOf } from "@/utils";
@@ -17,13 +18,15 @@ type MyFeedback = {
 export const metadata: Metadata = { title: "My corrections" };
 
 export default async function MyFeedback() {
-  await requireUser();
+  const user = await requireUser();
   const { rows } = await api<MyFeedback>("/api/account/feedback");
   return (
     <div>
-      <div className="mb-4 flex justify-end">
-        <Link href="/feedback" className={buttonClass("secondary", "sm")}><Flag /> Report a correction</Link>
-      </div>
+      {can(user, "corrections.create") && (
+        <div className="mb-4 flex justify-end">
+          <Link href="/feedback" className={buttonClass("secondary", "sm")}><Flag /> Report a correction</Link>
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState icon={<Flag />} title="No reports yet" description="Use “Suggest a correction” on any animal, clinic or shelter page to tell us what's wrong." />

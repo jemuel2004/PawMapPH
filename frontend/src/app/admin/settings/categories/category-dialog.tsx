@@ -54,7 +54,7 @@ export function DeleteCategory({ id, name, inUse }: { id: number; name: string; 
   if (inUse) {
     return (
       <Tooltip content="In use. Turn it off instead.">
-        <span tabIndex={0} className="inline-flex size-8 items-center justify-center rounded-md text-subtle-foreground/60" aria-label={`${name} is in use and can't be deleted`}>
+        <span tabIndex={0} role="img" className="inline-flex size-8 items-center justify-center rounded-md text-subtle-foreground/60" aria-label={`${name} is in use and can't be deleted`}>
           <Trash className="size-4" />
         </span>
       </Tooltip>

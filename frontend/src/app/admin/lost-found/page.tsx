@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
-import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput } from "@/components/data/list-controls";
+import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion } from "@/components/data/list-controls";
 import { LostFoundStatusBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { LF_KIND_LABELS, PET_TYPES } from "@pawmap/shared/constants";
 import { formatDate, formatRelative } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
@@ -23,7 +24,7 @@ type LostFoundList = {
 export const metadata: Metadata = { title: "Lost and found" };
 
 export default async function AdminLostFound({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("admin");
+  const canModerate = can(await requirePermission("lostfound.view"), "lostfound.approve");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["created"] as const, defaultSort: "created" });
   const focus = p.get("focus");
@@ -46,8 +47,7 @@ export default async function AdminLostFound({ searchParams }: { searchParams: P
             { value: "rejected", label: "Rejected", count: count("rejected") },
           ]}
         />
-        <FilterBar filterKeys={["q", "kind"]}>
-          <SearchInput placeholder="Code, pet name, color or poster" />
+        <FilterBar search="Code, pet name, color or poster" filterKeys={["kind"]}>
           <FilterSelect name="kind" label="Type" options={[{ value: "lost", label: "Lost" }, { value: "found", label: "Found" }]} />
         </FilterBar>
         <PendingRegion className="overflow-hidden rounded-xl border border-border bg-surface">
@@ -55,7 +55,7 @@ export default async function AdminLostFound({ searchParams }: { searchParams: P
             <EmptyState title="No posts here" />
           ) : (
             <Table>
-              <THead><tr><TH>Post</TH><TH>Pet</TH><TH>Area</TH><TH>Posted by</TH><TH>Date</TH><TH>Status</TH><TH className="text-right">Actions</TH></tr></THead>
+              <THead><tr><TH>Post</TH><TH>Pet</TH><TH>Area</TH><TH>Posted by</TH><TH>Date</TH><TH>Status</TH>{canModerate && <TH className="text-right">Actions</TH>}</tr></THead>
               <tbody>
                 {rows.map((l) => (
                   <TR key={l.id} className={cn(focus === String(l.id) && "bg-warning-soft/40")}>
@@ -63,17 +63,17 @@ export default async function AdminLostFound({ searchParams }: { searchParams: P
                       <div className="flex items-center gap-3">
                         <AnimalPhoto photoId={l.photo} type={l.animal_type} alt="" sizes="sm" className="size-10 shrink-0 rounded" />
                         <div>
-                          <Link href={`/lost-found/${l.id}`} className="font-medium hover:underline">{l.reference_code}</Link>
+                          <Link href={`/lost-found/${l.id}`} className="whitespace-nowrap font-medium hover:underline">{l.reference_code}</Link>
                           <div><Badge tone={l.kind === "lost" ? "serious" : "info"}>{labelOf(LF_KIND_LABELS, l.kind)}</Badge></div>
                         </div>
                       </div>
                     </TD>
                     <TD>{l.pet_name ?? labelOf(PET_TYPES, l.animal_type)}<span className="block text-xs text-muted-foreground">{[l.breed, l.color].filter(Boolean).join(" · ")}</span></TD>
-                    <TD className="max-w-44 truncate text-muted-foreground">{l.place}</TD>
-                    <TD className="text-muted-foreground">{l.reporter}<span className="block text-xs">{l.responses} responses</span></TD>
+                    <TD className="max-w-44 truncate text-muted-foreground">{l.place || "—"}</TD>
+                    <TD className="text-muted-foreground">{l.reporter}{l.responses > 0 && <span className="block text-xs">{l.responses} {l.responses === 1 ? "response" : "responses"}</span>}</TD>
                     <TD className="whitespace-nowrap text-muted-foreground">{formatDate(l.event_date)}<span className="block text-xs">posted {formatRelative(l.created_at)}</span></TD>
                     <TD><LostFoundStatusBadge value={l.status} /></TD>
-                    <TD className="text-right"><ModerateButtons id={l.id} status={l.status} refCode={l.reference_code} /></TD>
+                    {canModerate && <TD className="text-right"><ModerateButtons id={l.id} status={l.status} refCode={l.reference_code} /></TD>}
                   </TR>
                 ))}
               </tbody>

@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PawPrint, Plus } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
-import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput, SortHeader } from "@/components/data/list-controls";
+import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SortHeader } from "@/components/data/list-controls";
+import { ExportMenu } from "@/components/data/export-menu";
 import { AnimalStatusBadge, ConditionBadge, ListingStatusBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { AGE_GROUP_LABELS, CONDITION_LABELS, IN_CARE_STATUSES, SEX_LABELS, SHELTER_ANIMAL_TYPES } from "@pawmap/shared/constants";
 import { formatDate } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
@@ -31,7 +33,8 @@ const GROUPS: Record<string, string[]> = {
 };
 
 export default async function ShelterAnimals({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireShelterManager();
+  const user = await requireShelterManager("shelter_animals.view");
+  const canCreate = can(user, "shelter_animals.create");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["intake", "name"] as const, defaultSort: "intake" });
   const type = p.get("type");
@@ -44,7 +47,12 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
       <PageHeader
         title="Animals"
         description="Every animal your shelter has taken in, with intake, health and outcome."
-        actions={<Link href="/shelter/animals/new" className={buttonClass("primary", "md")}><Plus /> Record an intake</Link>}
+        actions={
+          <>
+            {can(user, "shelter_animals.export") && <ExportMenu dataset="shelter-animals" />}
+            {canCreate && <Link href="/shelter/animals/new" className={buttonClass("primary", "md")}><Plus /> Record an intake</Link>}
+          </>
+        }
       />
       <ListProvider>
         <FilterTabs
@@ -58,8 +66,7 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
             { value: "all", label: "All", count: count(Object.values(GROUPS).flat().filter((v, i, arr) => arr.indexOf(v) === i)) },
           ]}
         />
-        <FilterBar filterKeys={["q", "type", "condition"]}>
-          <SearchInput placeholder="Search name, tag, breed or microchip" />
+        <FilterBar search="Name, tag, breed or microchip" filterKeys={["type", "condition"]}>
           <FilterSelect name="type" label="Animal" options={Object.entries(SHELTER_ANIMAL_TYPES).map(([value, label]) => ({ value, label }))} />
           <FilterSelect name="condition" label="Condition" options={Object.entries(CONDITION_LABELS).map(([value, label]) => ({ value, label }))} />
         </FilterBar>
@@ -69,7 +76,7 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
               icon={<PawPrint />}
               title={total === 0 && !p.q && !type && !condition ? "No animals here yet" : "No animals match"}
               description={p.q || type || condition ? "Try clearing the filters." : "Record an intake when an animal arrives."}
-              action={<Link href="/shelter/animals/new" className={buttonClass("secondary", "sm")}><Plus /> Record an intake</Link>}
+              action={canCreate && <Link href="/shelter/animals/new" className={buttonClass("secondary", "sm")}><Plus /> Record an intake</Link>}
             />
           ) : (
             <Table>
@@ -102,13 +109,13 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
                       {a.listing_status ? (
                         <span className="flex items-center gap-2">
                           <ListingStatusBadge value={a.listing_status} />
-                          {a.applications > 0 && <Link href={`/shelter/applications?animal=${a.id}`} className="text-xs text-primary hover:underline">{a.applications} open</Link>}
+                          {a.applications > 0 && can(user, "shelter_applications.view") && <Link href={`/shelter/applications?animal=${a.id}`} className="text-xs text-primary hover:underline">{a.applications} open</Link>}
                         </span>
-                      ) : a.status === "in_care" ? (
+                      ) : a.status === "in_care" && can(user, "shelter_listings.create") ? (
                         <Link href={`/shelter/listings/new?animal=${a.id}`} className="text-sm text-primary hover:underline">Create listing</Link>
                       ) : <span className="text-subtle-foreground">—</span>}
                     </TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{formatDate(a.intake_date)}</TD>
+                    <TD label="Intake" className="whitespace-nowrap text-muted-foreground">{formatDate(a.intake_date)}</TD>
                   </TR>
                 ))}
               </tbody>

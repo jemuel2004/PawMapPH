@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { analyticsController as c } from "./analytics.controller";
-import { allow } from "@/middleware/auth";
+import { permit } from "@/middleware/auth";
 
 export const analyticsRoutes = Router();
-analyticsRoutes.get("/admin/analytics", allow("admin"), c.overview);
+analyticsRoutes.get("/admin/analytics", permit("analytics.view"), c.overview);

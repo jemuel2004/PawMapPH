@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { Mail, Phone } from "lucide-react";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
 import { AnimalStatusBadge, ApplicationStatusBadge } from "@/components/shared/status";
-import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
+import { DescriptionList, PageHeader, Panel, TextLink } from "@/components/ui/layout-bits";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { AGE_GROUP_LABELS, HOME_OWNERSHIP_LABELS, HOME_TYPE_LABELS, SHELTER_ANIMAL_TYPES } from "@pawmap/shared/constants";
 import { formatDate, formatDateTime, formatRelative } from "@pawmap/shared/format";
 import { labelOf, pluralize, telHref } from "@/utils";
@@ -31,7 +32,8 @@ type Application = {
 };
 
 export default async function ApplicationPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireShelterManager();
+  const user = await requireShelterManager("shelter_applications.view");
+  const canReview = can(user, "shelter_applications.approve");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { a, history, others } = await api<ApplicationPage>(`/api/shelter/applications/${id}`);
@@ -41,22 +43,22 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <PageHeader
         breadcrumbs={[{ label: "Applications", href: "/shelter/applications" }, { label: a.reference_code }]}
         title={`${a.applicant} for ${a.animal}`}
-        meta={<><span className="font-mono text-xs text-muted-foreground">{a.reference_code}</span><ApplicationStatusBadge value={a.status} /></>}
+        meta={<ApplicationStatusBadge value={a.status} />}
       />
 
       {["submitted", "under_review", "interview", "approved"].includes(a.status) && (
         <div className="mb-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
-          <p className="mb-3 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {a.status === "approved"
               ? `Approved. ${a.animal} is reserved for ${a.applicant.split(" ")[0]}. Complete the adoption when they take ${a.animal} home.`
               : `Submitted ${formatRelative(a.created_at)}.${others[0].n ? ` ${pluralize(others[0].n, "other open application")} for ${a.animal}.` : ""}`}
           </p>
-          <ApplicationActions applicationId={a.id} status={a.status} applicant={a.applicant} animal={a.animal} />
+          <ApplicationActions applicationId={a.id} status={a.status} applicant={a.applicant} animal={a.animal} canReview={canReview} canComplete={can(user, "shelter_adoptions.create")} />
         </div>
       )}
       {a.status === "completed" && a.adoption_id && (
         <div className="mb-6 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-sm text-success-foreground">
-          {a.animal} was adopted by {a.applicant}. <Link href={`/shelter/adoptions/${a.adoption_id}`} className="font-medium underline">View adoption and follow-ups</Link>
+          {a.animal} was adopted by {a.applicant}. {can(user, "shelter_adoptions.view") && <Link href={`/shelter/adoptions/${a.adoption_id}`} className="font-medium underline">View adoption and follow-ups</Link>}
         </div>
       )}
 
@@ -90,9 +92,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               {a.decided_at && <p className="mt-2 text-xs text-subtle-foreground">{a.reviewer ? `${a.reviewer}, ` : ""}{formatDateTime(a.decided_at)}</p>}
             </Panel>
           )}
-          <Panel title="Team notes" description="Only your shelter team sees these.">
-            <InternalNotes applicationId={a.id} notes={a.internal_notes} />
-          </Panel>
+          {(canReview || a.internal_notes) && (
+            <Panel title="Team notes" description="Only your shelter team sees these.">
+              {canReview ? <InternalNotes applicationId={a.id} notes={a.internal_notes} /> : <p className="whitespace-pre-line text-sm">{a.internal_notes}</p>}
+            </Panel>
+          )}
         </div>
 
         <div className="space-y-6">
@@ -119,13 +123,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             )}
           </Panel>
           <Panel title="Animal">
-            <Link href={`/shelter/animals/${a.animal_id}`} className="flex items-center gap-3 hover:underline">
+            <div className="flex items-center gap-3">
               <AnimalPhoto photoId={a.photo} type={a.animal_type} alt={a.animal} className="size-14 rounded-md" sizes="sm" />
-              <span>
-                <span className="block font-medium">{a.animal}</span>
-                <span className="block text-xs text-muted-foreground">{labelOf(SHELTER_ANIMAL_TYPES, a.animal_type)}{a.breed ? `, ${a.breed}` : ""} · {labelOf(AGE_GROUP_LABELS, a.age_group)}</span>
-              </span>
-            </Link>
+              <div>
+                <p className="font-medium"><TextLink href={can(user, "shelter_animals.view") && `/shelter/animals/${a.animal_id}`} className="text-foreground">{a.animal}</TextLink></p>
+                <p className="text-xs text-muted-foreground">{labelOf(SHELTER_ANIMAL_TYPES, a.animal_type)}{a.breed ? `, ${a.breed}` : ""} · {labelOf(AGE_GROUP_LABELS, a.age_group)}</p>
+              </div>
+            </div>
             <div className="mt-3"><AnimalStatusBadge value={a.animal_status} /></div>
           </Panel>
         </div>

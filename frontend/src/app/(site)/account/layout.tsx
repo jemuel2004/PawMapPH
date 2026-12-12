@@ -15,7 +15,7 @@ export default async function AccountLayout({ children }: { children: ReactNode 
   ];
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="rise mb-7 border-b border-border">
+      <div className="mb-7 border-b border-border">
         <div className="mb-5 flex items-center gap-4">
           <Avatar name={user.fullName} src={user.avatarUrl} size="lg" className="size-14 text-base ring-4 ring-surface" />
           <div className="min-w-0">

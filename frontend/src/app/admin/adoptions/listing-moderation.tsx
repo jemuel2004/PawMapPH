@@ -13,7 +13,7 @@ export function ListingModeration({ id, status, name }: { id: number; status: st
       <ConfirmDialog
         trigger={<Button size="xs" variant="secondary">Pause</Button>}
         title={`Pause the listing for ${name}?`}
-        description="It's hidden from the adoption page until the shelter or an administrator publishes it again."
+        description="It's hidden from the adoption page until the shelter or the PawMap PH team publishes it again."
         confirmLabel="Pause listing"
         onConfirm={() => adminSetListingStatus(id, "paused", reason)}
       >

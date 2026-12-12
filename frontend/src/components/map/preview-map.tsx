@@ -47,6 +47,7 @@ export function PreviewMap({ className, query, href = "/map" }: { className?: st
       onReady={onReady}
       geolocate={false}
       scale={false}
+      embedded
       ariaLabel="Preview map of wildlife records. Click a spot to open it on the full map."
     />
   );

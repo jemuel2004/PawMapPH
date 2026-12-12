@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Radio, Select } from "@/components/ui/form-controls";
 import { ProgressBar } from "@/components/ui/layout-bits";
-import { formatBytes } from "@pawmap/shared/format";
+import { formatBytes, formatNumber } from "@pawmap/shared/format";
 import { IMPORT_FIELDS, autoMapColumns, missingRequired, type ColumnMapping, type ImportFieldKey } from "@pawmap/shared/import-fields";
 import { toast } from "@/utils/toast";
 import { cn } from "@/utils";
@@ -136,7 +136,7 @@ export function ImportForm({ sources, maxMb }: { sources: { id: number; name: st
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{file.name}</p>
             <p className="text-xs text-muted-foreground">
-              {formatBytes(file.size)}{preview ? ` · about ${preview.estimatedRows.toLocaleString()} rows · ${preview.headers.length} columns` : ""}
+              {formatBytes(file.size)}{preview ? ` · about ${formatNumber(preview.estimatedRows)} rows · ${preview.headers.length} columns` : ""}
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={() => { setFile(null); setPreview(null); }} disabled={uploading} aria-label="Remove file">

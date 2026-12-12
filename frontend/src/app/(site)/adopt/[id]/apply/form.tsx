@@ -12,7 +12,7 @@ export function ApplicationForm({ listingId, animalName, defaultPhone }: { listi
   const [area, setArea] = useState<AreaValue>({ region: "", province: "", city: "", barangay: "" });
   const { onSubmit, pending, errors, field } = useActionForm(submitApplication);
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-8" noValidate>
+    <form onSubmit={onSubmit} className="space-y-8" noValidate>
       <input type="hidden" name="listingId" value={listingId} />
       <FieldGroup title="Contact" description="The shelter uses this to schedule an interview or home visit.">
         <Field label="Mobile number" htmlFor="phone" required error={errors.phone} className="sm:max-w-xs">

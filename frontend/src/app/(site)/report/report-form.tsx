@@ -44,9 +44,9 @@ export function ReportForm({
   const { onSubmit, pending, errors, field } = useActionForm(submitRescueReport);
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-8" noValidate>
+    <form onSubmit={onSubmit} className="space-y-8" noValidate>
       <FieldGroup title="What did you see?" description="Choose the closest match. You can add details below.">
-        <Field label="Type of animal" required error={undefined}>
+        <Field label="Type of animal" required>
           <ChoiceCards name="animalType" ariaLabel="Type of animal" options={ANIMALS} value={animal} onChange={setAnimal} columns={6} error={errors.animalType} />
         </Field>
         {animal === "wildlife" && (
@@ -77,7 +77,7 @@ export function ReportForm({
       </FieldGroup>
 
       <FieldGroup title="Where is it?" description="Drag the pin to the exact spot. The public map only shows an approximate area.">
-        <LazyLocationPicker defaultValue={initialPoint} error={errors.latitude ?? errors.longitude} />
+        <LazyLocationPicker askBarangay defaultValue={initialPoint} error={errors.latitude ?? errors.longitude} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Street or area" htmlFor="address" optional error={errors.address}>
             <Input {...field("address")} placeholder="e.g. Mabini St. corner Rizal Ave." autoComplete="street-address" />

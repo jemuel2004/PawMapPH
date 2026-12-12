@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { conflict, fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { can } from "@pawmap/shared/permissions";
-import { syncAttachments, listAttachments } from "@/lib/attachments";
+import { deleteFiles, listAttachments, syncAttachments } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireShelterManager, type SessionUser } from "@/lib/auth";
 import { APPLICATION_STATUS_LABELS, FOLLOWUP_METHOD_LABELS, INTAKE_TYPE_LABELS, WELLBEING_LABELS, type ApplicationStatus, CONDITION_LABELS, SHELTER_ANIMAL_TYPES } from "@pawmap/shared/constants";
@@ -11,7 +11,8 @@ import { duplicateShelterProblem, releaseReservation, shelterSchema, writeShelte
 import { checkbox, enumOf, intField, optionalText, pastDate } from "@pawmap/shared/validation";
 import { animalSchema, listingSchema, adoptionSchema } from "./shelter.validation";
 import { animalPhotoSql, getManagedShelter, IN_CARE, type AnimalRow } from "@/database/queries/shelter";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { contains } from "@/lib/search";
+import { readListParams } from "@pawmap/shared/list-params";
 import { notFound } from "@/utils/http-error";
 
 const STILL_HERE = ["in_care", "available", "reserved"];
@@ -120,7 +121,7 @@ export async function saveAnimal(input: Record<string, unknown>): Promise<Action
     rescueId = r.id;
   }
   try {
-    const id = await sql.begin(async (tx) => {
+    const { id, unused } = await sql.begin(async (tx) => {
       let animalId = d.id;
       if (animalId) {
         await holdAnimal(tx, animalId, user.shelterId);
@@ -151,10 +152,11 @@ export async function saveAnimal(input: Record<string, unknown>): Promise<Action
           RETURNING id`;
         animalId = row.id;
       }
-      await syncAttachments(d.photoIds, "shelter_animal", animalId, user.id, tx);
+      const unused = await syncAttachments(d.photoIds, "shelter_animal", animalId, user.id, tx);
       await syncCapacity(user.shelterId, tx);
-      return animalId;
+      return { id: animalId, unused };
     });
+    await deleteFiles(unused);
     await audit({ actor: user, action: d.id ? "intake.updated" : "intake.created", entityType: "shelter_animal", entityId: id, summary: d.id ? `Updated the record of ${d.name}` : `Recorded the intake of ${d.name} (${INTAKE_TYPE_LABELS[d.intakeType].toLowerCase()})` });
     return d.id
       ? { ok: true, message: `${d.name}'s record saved.`, data: { id } }
@@ -301,7 +303,13 @@ export async function updateApplication(input: Record<string, unknown>): Promise
     if (!(MANAGER_TRANSITIONS[app.status] ?? []).includes(d.status)) {
       throw conflict(app.status === d.status ? `This application is already ${label}.` : `An application that is ${APPLICATION_STATUS_LABELS[app.status].toLowerCase()} can't be changed to ${label}.`);
     }
-    if (d.status === "approved" && !STILL_HERE.includes(animal.status)) throw conflict(`${animal.name} is no longer in your care.`);
+    if (d.status === "approved") {
+      if (!STILL_HERE.includes(animal.status)) throw conflict(`${animal.name} is no longer in your care.`);
+      const [chosen] = await tx<{ name: string; reference_code: string }[]>`
+        SELECT u.full_name AS name, a.reference_code FROM adoption_applications a JOIN users u ON u.id = a.applicant_id
+         WHERE a.animal_id = ${animal.id} AND a.status = 'approved' LIMIT 1`;
+      if (chosen) throw conflict(`${animal.name} is already reserved for ${chosen.name} (${chosen.reference_code}). Decline that application first to choose someone else.`);
+    }
     await tx`
       UPDATE adoption_applications SET status = ${d.status}, status_note = ${d.note}, reviewed_by = ${user.id},
              decided_at = CASE WHEN ${d.status} IN ('approved', 'rejected') THEN now() ELSE decided_at END
@@ -466,13 +474,12 @@ export async function animals(user: SessionUser & { shelterId: string }, sp: Rec
   const type = p.get("type");
   const condition = p.get("condition");
   const statuses = GROUPS[status] ?? null;
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`
     a.shelter_id = ${user.shelterId}
     ${statuses ? sql`AND a.status = ANY(${statuses})` : sql``}
     ${type && type in SHELTER_ANIMAL_TYPES ? sql`AND a.animal_type = ${type}` : sql``}
     ${condition && condition in CONDITION_LABELS ? sql`AND a.condition = ${condition}` : sql``}
-    ${pattern ? sql`AND (a.name ILIKE ${pattern} OR a.code ILIKE ${pattern} OR a.breed ILIKE ${pattern} OR a.microchip_id ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "a.name", "a.code", "a.breed", "a.microchip_id")})` : sql``}`;
   const dir = p.dir === "asc" ? sql`ASC` : sql`DESC`;
   const order = p.sort === "name" ? sql`a.name ${dir}` : sql`a.intake_date ${dir}, a.id ${dir}`;
 
@@ -544,10 +551,9 @@ export async function adoptions(user: SessionUser & { shelterId: string }, sp: R
   const searchParams = sp;
   const p = readListParams(await searchParams, { sorts: ["adopted"] as const, defaultSort: "adopted" });
   const view = p.get("view");
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`
     d.shelter_id = ${user.shelterId}
-    ${pattern ? sql`AND (a.name ILIKE ${pattern} OR d.adopter_name ILIKE ${pattern})` : sql``}
+    ${p.q ? sql`AND (${contains(p.q, "a.name", "d.adopter_name")})` : sql``}
     ${view === "due" ? sql`AND a.status = 'adopted' AND d.adopted_on BETWEEN current_date - 180 AND current_date - 14
          AND NOT EXISTS (SELECT 1 FROM adoption_followups f WHERE f.adoption_id = d.id AND f.followup_date >= current_date - 45)` : sql``}
     ${view === "concerns" ? sql`AND (SELECT f.wellbeing FROM adoption_followups f WHERE f.adoption_id = d.id ORDER BY f.followup_date DESC, f.id DESC LIMIT 1) IN ('concerns', 'returned')` : sql``}`;
@@ -605,13 +611,12 @@ export async function applications(user: SessionUser & { shelterId: string }, sp
   const statuses = tab ? (GROUPS[tab] ?? null) : [...GROUPS.review, ...GROUPS.interview, ...GROUPS.approved];
   const listing = Number(p.get("listing")) || null;
   const animal = Number(p.get("animal")) || null;
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`
     ap.shelter_id = ${user.shelterId}
     ${statuses ? sql`AND ap.status = ANY(${statuses})` : sql``}
     ${listing ? sql`AND ap.listing_id = ${listing}` : sql``}
     ${animal ? sql`AND ap.animal_id = ${animal}` : sql``}
-    ${pattern ? sql`AND (u.full_name ILIKE ${pattern} OR ap.reference_code ILIKE ${pattern} OR a.name ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "u.full_name", "ap.reference_code", "a.name")})` : sql``}`;
 
   const [rows, [{ total }], counts, [scope]] = await Promise.all([
     sql<{ id: number; reference_code: string; status: string; applicant: string; animal: string; animal_type: string; photo: string | null; home_type: string; home_ownership: string; has_children: boolean; other_pets: string | null; created_at: Date; updated_at: Date }[]>`

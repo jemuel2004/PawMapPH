@@ -110,7 +110,8 @@ frontend/src/
   actions/          server actions, one file per area — thin wrappers that call the API
   components/       ui/ (design system), layout/, forms/, shared/, map/, charts/, data/ (list controls),
                     rescue/, shelter/
-  hooks/            React hooks (useActionForm, useIsHydrating)
+  hooks/            React hooks (useActionForm, useCountdown, useFetched, useLiveStream, useMediaQuery,
+                    useMyLocation)
   services/         api-client.ts (server-side API calls), auth.ts (session and role checks), settings.ts
   styles/           globals.css (Tailwind theme, light and dark tokens)
   utils/            class names, text helpers, toasts
@@ -125,24 +126,24 @@ backend/src/
                     auth, account, rescues, rescuer, lostfound, adoption, shelter, directory, records,
                     species, datasets, duplicates, feedback, users, settings, notifications, map, geo,
                     files, exports, analytics, audit, dashboard, public, lookups, routing, search
-  middleware/       request context, role guards, error handler
+  middleware/       request context, permission guards, error handler
   lib/              domain logic shared by modules: auth, audit, notify, realtime, map tiles, map services
                     (search, addresses, routes), imports, jobs, backup, storage, exports, analytics, geo,
                     duplicates, enrichment
   database/         migrations/ (SQL), seeds/, queries/ (shared read queries), loaders/ (PSGC, GBIF, OSM),
                     migrate.ts, seed.ts, reset.ts, backup-cli.ts, local-db.mjs
   utils/            HTTP errors, handler helpers, multipart parsing
-backend/tests/      API smoke tests (node --test)
+backend/tests/      API tests (node --test), each file on a throwaway copy of the database
 
 shared/src/         types.ts (API response shapes), action.ts (action results), validation.ts,
                     constants.ts, settings.ts, list-params.ts, analytics.ts, format.ts, text.ts
 ```
 
-How a request flows: a page in `frontend/src/app` calls `api()` from `services/api-client.ts`, which forwards the visitor's session cookie to `GET /api/...` on the backend; the route's guard checks the role, the controller parses input, and the service queries PostgreSQL. Forms call a server action in `frontend/src/actions`, which posts to the API and relays the result (and any new session cookie) back to the form.
+How a request flows: a page in `frontend/src/app` calls `api()` from `services/api-client.ts`, which forwards the visitor's session cookie to `GET /api/...` on the backend; the route's guard checks the permission, the controller parses input, and the service checks again and queries PostgreSQL. Forms call a server action in `frontend/src/actions`, which posts to the API and relays the result (and any new session cookie) back to the form.
 
 ## What each role can do
 
-**Everyone**: a search box (Ctrl+K or `/`) that finds animals, vets and shelters, pets for adoption and lost-and-found posts, plus each role's own work (reports, cases, users, the shelter's animals). On phones, a bottom tab bar keeps Home, Map, Report, Lost pets and the menu within thumb reach. The site installs to a phone's home screen like an app, every animal, pet, post, shelter and clinic page has a share button (links shared on Facebook or Messenger show its photo), and `/sitemap.xml` lists every public page for search engines. Animations (page progress, cards and table rows easing in, dialogs, toasts, drag-to-reorder photos, charts drawing in) stay short and turn off when the device asks for reduced motion.
+**Everyone**: a search box (Ctrl+K or `/`) that finds animals, vets and shelters, pets for adoption and lost-and-found posts, plus each role's own work (reports, cases, users, the shelter's animals). On phones, a bottom tab bar keeps Home, Map, Report, Lost pets and the menu within thumb reach. The site installs to a phone's home screen like an app, every animal, pet, post, shelter and clinic page has a share button (links shared on Facebook or Messenger show its photo), and `/sitemap.xml` lists every public page for search engines. Motion is kept to short feedback (the loading bar, menus and dialogs opening, notices, dragging photos into order) and turns off when the device asks for reduced motion. On phones, tables become cards and filters fold behind a **Filters** button.
 
 **Public and clients**: home page with light and dark mode, the interactive map, the animal directory, rescue reporting with photos and a map pin, status tracking, lost and found posts with automatic match suggestions, adoption listings and applications, the shelter and vet locator, notifications, account settings with a profile photo (round crop), and feedback or corrections on any record.
 
@@ -152,7 +153,11 @@ How a request flows: a page in `frontend/src/app` calls `api()` from `services/a
 
 **Shelter managers**: shelter registration and profile, animal intake and records with photos, adoption listings (draft, publish, pause, close), application review (review, interview, approve, decline with a reason), adoption completion with automatic notices to other applicants, adoption history with follow-ups, and capacity, which updates as animals arrive and leave.
 
-**Administrators**: dashboard work queues, rescue report review and assignment (nearest available rescuer suggested), animal records and species, map management, dataset import with validation and history, data sources and licenses, verification, duplicate detection and merging, lost and found and adoption moderation, shelters and vet services, users, roles and sensitive-data access, announcements and notification templates, analytics, printable reports and CSV/Excel exports, audit logs, and system settings (configuration, site logo, animal categories, geographic areas, backups).
+**Administrators**: dashboard work queues, rescue report review and assignment (nearest available rescuer suggested), animal records and species, map management, dataset import with validation and history, data sources and licenses, verification, duplicate detection and merging, lost and found and adoption moderation, shelters and vet services, users, roles and sensitive-data access, announcements and notification templates, analytics, printable reports and CSV/Excel exports (all on the **Reports** page), audit logs, and system settings (configuration, sign-in security, site logo, animal categories, geographic areas, backups).
+
+**Staff**: team members who work in the administration area with only the parts their role allows. Administrators make and change roles under **Users → Roles and permissions**, without code changes. A role lists, for each part of the system, what its holders may do: **view**, **create**, **edit**, **delete**, **approve**, **manage** or **export**. Three roles come built in (Rescue coordinator, Directory manager and Data manager) and can be copied or changed. Rescuers, shelter managers and clients have a role too, so an administrator can, for example, make one shelter manager's account view-only. Some things stay with administrators: roles, security settings, exact places of protected species, and downloading backups. Staff can't change administrator or other staff accounts.
+
+The API checks the permission on every request, so a hidden button or a typed address doesn't get around it. A change to a role applies from its holders' next click, and menus, pages and buttons show only what the person may use.
 
 ## Data
 
@@ -177,8 +182,37 @@ Every imported record keeps its source, original ID, link, license, dataset and 
 - **Large datasets**: records are drawn as server-side clustered vector tiles (`ST_AsMVT`) with GiST indexes and an in-memory tile cache, so the whole country loads in a few kilobytes. Imports stream CSV or GeoJSON in batches of 1,000 rows, validate every row (missing fields, coordinates outside the Philippines, bad dates and formats, duplicates) and keep a downloadable error report.
 - **Background jobs** live in a `jobs` table. The worker claims them with `FOR UPDATE SKIP LOCKED`, wakes on `NOTIFY`, and reports a heartbeat so the admin pages can tell when it isn't running.
 - **Real-time notifications and live map updates** use Server-Sent Events fed by `LISTEN/NOTIFY`; database triggers announce changes to the map layers.
-- **Access control**: every API route checks the role (route guards in `backend/src/middleware/auth.ts` or the guard call in the handler), shelter managers only reach their own shelter's records, and every important change is written to the audit log with the person, IP address and details. The web app checks roles too, for redirects and navigation.
+- **Access control**: every API route names the permission it needs (`permit("records.edit")` in `backend/src/middleware/auth.ts`), and the service checks it again before it writes. Roles are read from the database on every request. Shelter managers only reach their own shelter's records, rescuers only their own cases, and every important change is written to the audit log with the person, IP address and details. The web app uses the same permissions (`@pawmap/shared/permissions`) for redirects, menus and buttons.
+- **Two people at once**: changes run in transactions that lock what they change and check it again, so pressing a button twice, or two people approving the same application, can't do the work twice. When something changed in the meantime (a case already taken, a listing already closed, a role someone else just edited), the action is refused with a message that says so, and the page shows the current state.
+- **Limits**: a database query stops after 30 seconds, and the website stops waiting for the API after 40 seconds (60 when saving), with a message instead of a page that hangs. Lists are paged, searched and sorted in the database with indexes, so they stay fast with all 120,000 records.
 - **Privacy**: rescue and lost-pet pins are rounded on the public map, reporters' contact details are shown only to the people handling their case, photos are re-encoded with location metadata removed, and sensitive species are snapped to a 10 km grid for everyone without the sensitive-data permission (including exports and tile requests).
+
+## Signing in and email
+
+- **Wrong passwords**: after 5 wrong passwords in a row, signing in to that account from that network pauses for 15 minutes, and the sign-in page says how long is left. The server counts the tries, so reloading the page, clearing cookies or switching browsers doesn't reset the count. Guessing spread over many networks or many accounts is slowed down as well, but never on a network the owner signed in from before, so a stranger can't lock someone out. A correct password resets the count, the pause ends by itself, and nothing locks for good. Both numbers can be changed under **Settings → Security** (3 to 10 tries, 5 to 15 minutes).
+- **Sign-in codes (two-step sign-in)**: after the password, PawMap emails a 6-digit code. A code works once, for 10 minutes, and 5 wrong tries end it. A new code can be requested after 60 seconds, and it replaces the old one. Codes are stored only as hashes. Anyone can turn codes on under **Profile and password**. Administrators can require them for the team or for everyone under **Settings → Security**, but only once email works and their own address can receive mail (a `@pawmap.test` address can't).
+- **Sign-in alerts**: after each sign-in, the account's owner gets one email with the time, the device and browser, the IP address and the approximate place, and what to do if it wasn't them. It never contains a password or a code. The place is filled in only behind a proxy that adds the visitor's location (`LOCATION_HEADERS=cloudflare` or `vercel`). Otherwise it is left out.
+- **Where you're signed in**: the profile page lists the account's sessions, marks the current device, and can sign out all the others.
+
+**Setting up email.** Codes and alerts need a mail server. Add it to `backend/.env.local` (or the API's environment in production), then restart the API and the worker:
+
+```bash
+SMTP_HOST=smtp.example.ph
+SMTP_PORT=587                                  # for port 465, also set SMTP_SECURE=true
+SMTP_USER=no-reply@example.ph
+SMTP_PASS=the-password-or-app-password
+MAIL_FROM="PawMap PH <no-reply@example.ph>"
+```
+
+Any provider with SMTP works. Gmail and Microsoft 365 need an app password; Brevo, Mailgun and Amazon SES give you the details when you add a sender. Then press **Send a test email** under Settings → Security. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.
+
+**Locked out?** Run one of these on the server:
+
+```bash
+npm run auth:recover -w backend -- unlock name@example.ph      # end a sign-in pause now
+npm run auth:recover -w backend -- codes-off name@example.ph   # stop asking one account for codes
+npm run auth:recover -w backend -- codes-off                   # make codes each person's choice again
+```
 
 ## Backup and recovery
 
@@ -207,11 +241,11 @@ npm start          # API, worker and web app (run them as separate services in p
 
 ```bash
 npm run typecheck && npm run lint
-npm test -w backend                     # API smoke tests against the running API (demo data)
-npm run test:flows -w frontend          # end-to-end workflows for each role (changes demo data; reset with
-                                        #   npm run db:reset -w backend -- --yes && npm run db:seed)
+npm test -w backend                     # API tests (sign-in, permissions, conflicts, lists, exports)
+npm run build -w frontend               # once before the browser tests, and again after changing the website
+npm run test:flows -w frontend          # browser tests of each role's main work (shelter, client, rescuer, admin)
 npm run test:widgets -w frontend        # searches, location picker, area filters, theme, notifications, map
-npm run shots -w frontend -- <outDir> --as admin@pawmap.test /admin /admin/analytics   # screenshots (--mobile, --dark, --full)
+npm run shots -w frontend -- <outDir> /map /adopt                # screenshots of the dev server (--mobile, --dark, --full)
 ```
 
-The end-to-end scripts use Playwright against the running dev servers. Install its browser once with `npx playwright install chromium`.
+None of the tests touch the development database or anyone's account. Each test file starts its own API on a throwaway database (copied from the `pawmap_template` database that `npm run setup` makes), with its own accounts and a mail catcher, and removes it all afterwards; the browser tests also start the built website against it. To run the browser tests against a site that is already running, such as a staging server, see the top of `frontend/tests/e2e/environment.mjs`. For screenshots while signed in, add `--as <email>` and set `E2E_PASSWORD`, using an account made for testing. Install Playwright's browser once with `npx playwright install chromium`.

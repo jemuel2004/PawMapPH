@@ -5,9 +5,19 @@ import { getCurrentUser } from "@/services/auth";
 import { ROLE_HOME } from "@pawmap/shared/constants";
 import { safeNextPath } from "@pawmap/shared/redirects";
 import { getPublicSettings } from "@/services/settings";
-import { LoginForm } from "./login-form";
+import { LoginForm, type Demo } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
+
+const DEMO: Demo = {
+  password: "PawMap#2026",
+  accounts: [
+    { label: "Administrator", email: "admin@pawmap.test" },
+    { label: "Rescuer", email: "rescuer@pawmap.test" },
+    { label: "Shelter manager", email: "shelter@pawmap.test" },
+    { label: "Client", email: "client@pawmap.test" },
+  ],
+};
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
@@ -17,10 +27,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     // relative + overflow-hidden: the success state covers the whole card (auth-bits.tsx).
-    <div className="rise relative overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-md sm:p-8">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
       <h1 className="text-[1.75rem] font-bold leading-9">Welcome back</h1>
       <p className="mt-1.5 text-muted-foreground">Sign in to track your reports and applications.</p>
-      <LoginForm next={next} demo={process.env.PAWMAP_DEMO === "1"} supportEmail={settings.contactEmail} />
+      <LoginForm next={next} demo={process.env.PAWMAP_DEMO === "1" ? DEMO : null} supportEmail={settings.contactEmail} />
       {settings.registrationOpen && (
         <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
           New to PawMap PH?{" "}

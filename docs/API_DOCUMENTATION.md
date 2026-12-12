@@ -20,11 +20,22 @@ Request and response types shared by both sides live in `shared/src/types.ts` (`
 - `POST /api/auth/login` with `{ "email", "password" }` sets the **`pawmap_session`** cookie
   (HttpOnly, `SameSite=Lax`, `Secure` when `APP_URL` is https, 30-day expiry). Send it back on every
   request. Only a hash of the token is stored in the `sessions` table.
-- Sign-in is throttled: after **5** failed attempts for an account, or **25** from one IP address, within
-  **15 minutes**, further attempts are refused.
-- `GET /api/auth/me` returns `{ "user": … }`, with `user: null` for visitors.
-- Roles: `admin`, `client`, `rescuer`, `shelter_manager`. Shelter manager endpoints marked ¹ also require
-  the account to be linked to a shelter; otherwise they answer `409` with code `shelter_setup_required`.
+- When the account uses sign-in codes, the login answers `{ "ok": true, "redirect": "/login/verify" }`
+  instead, emails a 6-digit code and sets a short-lived **`pawmap_challenge`** cookie. `POST /api/auth/verify`
+  with `{ "code" }` then starts the session. A code works once, for 10 minutes; 5 wrong codes end the step;
+  `POST /api/auth/resend` sends a new one (at most once a minute and five times an hour), which replaces it.
+- Wrong passwords are counted in the database: after **5** for an account from one network (Settings →
+  Security, 3 to 10), signing in there pauses for **15 minutes** (5 to 15), and the answer is `429` with
+  `retryAfter` in seconds. Wider limits slow down guessing over many networks or many accounts (25
+  failures from one network), but never on a network the account signed in from before. Pauses end by
+  themselves; nothing locks for good.
+- After each sign-in, the owner gets one email alert (time, device, IP address, approximate place), unless
+  turned off under Settings → Security.
+- `GET /api/auth/me` returns `{ "user": … }`, with `user: null` for visitors. The user includes `role`,
+  `roleName` and `permissions`, read from the database on every request.
+- Kinds of account: `admin`, `staff`, `client`, `rescuer`, `shelter_manager`. Shelter manager endpoints
+  marked ¹ also require the account to be linked to a shelter; otherwise they answer `409` with code
+  `shelter_setup_required`.
 
 ### Access column
 
@@ -33,9 +44,11 @@ Request and response types shared by both sides live in `shared/src/types.ts` (`
 | Public | No session needed. |
 | Public, user-aware | No session needed, but the answer depends on who is asking (e.g. exact coordinates of sensitive species, private lost-and-found details, restricted photos). |
 | Signed in | Any active account. |
-| Client / Rescuer / Shelter manager / Admin | That role only. Admins do not automatically pass role checks for other roles' workspaces. |
+| `records.view`, `users.edit`, … | A permission. Administrators hold every permission; everyone else holds those of their role (`access_roles`, edited under **Users → Roles and permissions**). An action permission (create, edit, delete, approve, manage, export) includes viewing. "`a` or `b`" accepts either. |
+| Client / Rescuer / Shelter manager / Admin | That kind of account only. Admins do not automatically pass checks for other kinds' workspaces. "Admin" alone marks what stays with administrators: roles, security settings, exact places of sensitive species and backup downloads. |
 
-Without a session, protected endpoints answer `401`; with the wrong role, `403`.
+Without a session, protected endpoints answer `401`; without the permission, `403`. Services check the
+permission again before they write, so a route can't be reached around its guard.
 
 ### Reads
 
@@ -147,7 +160,11 @@ Source: `backend/src/modules/auth/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/login` | Public | Checks the password and starts a session (sets the session cookie). |
+| POST | `/api/auth/login` | Public | Step one: checks the password. Starts a session (sets the session cookie), or sends a code when the account needs one. |
+| GET | `/api/auth/challenge` | Public, user-aware | The code step this browser is in (who the code went to, when another may be sent), for the page that asks for it. |
+| POST | `/api/auth/verify` | Public, user-aware | Step two: checks the emailed code (`{ code }`) and starts the session. |
+| POST | `/api/auth/resend` | Public, user-aware | Sends a new code; the previous one stops working. |
+| POST | `/api/auth/cancel` | Public, user-aware | Gives up on the code step, e.g. to sign in with another account. |
 | POST | `/api/auth/register` | Public | Creates a client account and signs it in. |
 | POST | `/api/auth/logout` | Public, user-aware | Ends the current session (clears the cookie). |
 | GET | `/api/auth/me` | Public, user-aware | `{ user }`: the signed-in user, or null for visitors (never an error, so pages can render for everyone). |
@@ -159,8 +176,8 @@ Source: `backend/src/modules/dashboard/`
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/app/shell` | Public, user-aware | Unread count and sidebar badges for the page frame (`?area=site\|admin\|rescuer\|shelter`). |
-| GET | `/api/admin/dashboard` | Admin | Page data for `/admin`. |
-| GET | `/api/admin/verification` | Admin | Page data for `/admin/verification`: queue sizes plus the rows of the open tab. |
+| GET | `/api/admin/dashboard` | Admin or staff | Page data for `/admin`. |
+| GET | `/api/admin/verification` | Any of `rescues.approve`, `shelters.approve`, `services.approve`, `records.approve`, `lostfound.approve` | Page data for `/admin/verification`: queue sizes plus the rows of the open tab. |
 
 ### Public pages
 
@@ -180,7 +197,12 @@ Source: `backend/src/modules/account/`
 |---|---|---|---|
 | PATCH | `/api/account/profile` | Signed in | Update name, phone and notification preferences. |
 | POST | `/api/account/password` | Signed in | Change password (current password required). |
-| POST | `/api/account/email` | Administrator | Change your own sign-in email: `{ email, current }` (current password required). Other roles ask an administrator, who edits the account under Users. |
+| POST | `/api/account/email` | Admin | Change your own sign-in email: `{ email, current }` (current password required). Where email can be sent, a code goes to the new address first and `data.challenge` describes it. Other accounts ask an administrator, who edits the account under Users. |
+| POST | `/api/account/email/confirm` | Admin | Finishes an email change with the code sent to the new address (`{ code }`). The old address is told. |
+| POST | `/api/account/two-factor` | Signed in | Sends a code to the account's address; entering it turns sign-in codes on. |
+| POST | `/api/account/two-factor/confirm` | Signed in | Turns sign-in codes on with that code (`{ code }`). |
+| DELETE | `/api/account/two-factor` | Signed in | Turns sign-in codes off, confirmed with the current password (`{ current }`). Where the site requires codes for this kind of account, they are still asked for. |
+| POST | `/api/account/code/resend` | Signed in | Another code for the step in progress on the profile page. |
 | POST | `/api/account/photo` | Signed in | Set my profile photo (multipart field "file": a square image cropped in the browser). |
 | DELETE | `/api/account/photo` | Signed in | Removes the profile photo; the account's initials show instead. |
 | POST | `/api/account/sessions/sign-out-others` | Signed in | Sign out every other device. |
@@ -190,7 +212,7 @@ Source: `backend/src/modules/account/`
 | GET | `/api/account/applications` | Signed in | Page data for `/account/applications`. |
 | GET | `/api/account/feedback` | Signed in | Page data for `/account/feedback`. |
 | GET | `/api/account/lost-found` | Signed in | Page data for `/account/lost-found`. |
-| GET | `/api/account/profile` | Signed in | Page data for `/account/profile`. |
+| GET | `/api/account/profile` | Signed in | Page data for `/account/profile`, including `sessions`: `{ current, last_seen_at, user_agent, ip }` for each device signed in, this one first. |
 | GET | `/api/account/reports` | Signed in | Page data for `/account/reports`. |
 | GET | `/api/account/reports/:id` | Signed in | Page data for `/account/reports/[id]`. |
 
@@ -246,12 +268,12 @@ Source: `backend/src/modules/notifications/`
 | POST | `/api/notifications` | Signed in | Mark notifications read (`{ ids }` or `{ all: true }`). |
 | GET | `/api/notifications/stream` | Signed in | Server-Sent Events: new notifications as they happen. |
 | POST | `/api/announcements/:id/dismiss` | Signed in | Hides an announcement for the signed-in user. |
-| POST | `/api/admin/announcements` | Admin | Create or update a site announcement. |
-| DELETE | `/api/admin/announcements/:id` | Admin | Delete an announcement. |
-| POST | `/api/admin/notification-events` | Admin | Edit a notification event's title and body templates. |
-| POST | `/api/admin/notification-events/:key/toggle` | Admin | Turn a notification event on or off. |
-| POST | `/api/admin/notification-events/:key/test` | Admin | Send a test notification of this event to yourself. |
-| GET | `/api/admin/notifications` | Admin | Page data for `/admin/notifications`. |
+| POST | `/api/admin/announcements` | `notifications.create` | Create or update a site announcement. |
+| DELETE | `/api/admin/announcements/:id` | `notifications.delete` | Delete an announcement. |
+| POST | `/api/admin/notification-events` | `notifications.manage` | Edit a notification event's title and body templates. |
+| POST | `/api/admin/notification-events/:key/toggle` | `notifications.manage` | Turn a notification event on or off. |
+| POST | `/api/admin/notification-events/:key/test` | `notifications.manage` | Send a test notification of this event to yourself. |
+| GET | `/api/admin/notifications` | `notifications.view` | Page data for `/admin/notifications`. |
 
 ### Rescue reports
 
@@ -259,17 +281,17 @@ Source: `backend/src/modules/rescues/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/rescues` | Signed in | Submit a rescue report (location, urgency, photos). |
+| POST | `/api/rescues` | `reporting.create` | Submit a rescue report (location, urgency, photos). |
 | POST | `/api/rescues/notes` | Signed in | Reporter or case handler adds information (and photos) to the timeline. |
 | POST | `/api/rescues/:id/cancel` | Signed in | Cancel my own report while it is still pending. |
-| POST | `/api/admin/rescues/review` | Admin | Approve or reject a pending report. |
-| POST | `/api/admin/rescues/assign` | Admin | Assign an approved report to a rescuer. |
-| POST | `/api/admin/rescues/status` | Admin | Set a report's status with a note (admin override). |
-| POST | `/api/admin/rescues/:id/merge` | Admin | Duplicate review: point one report at the original and close it. |
-| POST | `/api/rescuer/cases/respond` | Rescuer | Accept, decline or start an assigned case. |
-| POST | `/api/rescuer/cases/resolve` | Rescuer | Close a case with its outcome. |
-| GET | `/api/admin/rescues` | Admin | Page data for `/admin/rescues`. |
-| GET | `/api/admin/rescues/:id` | Admin | Page data for `/admin/rescues/[id]`. |
+| POST | `/api/admin/rescues/review` | `rescues.approve` | Approve or reject a pending report. |
+| POST | `/api/admin/rescues/assign` | `rescues.approve` | Assign an approved report to a rescuer. |
+| POST | `/api/admin/rescues/status` | `rescues.edit` | Set a report's status with a note (admin override). |
+| POST | `/api/admin/rescues/:id/merge` | `rescues.approve` | Duplicate review: point one report at the original and close it. |
+| POST | `/api/rescuer/cases/respond` | `cases.edit` | Accept, decline or start an assigned case. |
+| POST | `/api/rescuer/cases/resolve` | `cases.edit` | Close a case with its outcome. |
+| GET | `/api/admin/rescues` | `rescues.view` | Page data for `/admin/rescues`. |
+| GET | `/api/admin/rescues/:id` | `rescues.view` | Page data for `/admin/rescues/[id]`. |
 
 ### Rescuer workspace
 
@@ -280,9 +302,9 @@ Source: `backend/src/modules/rescuer/`
 | PUT | `/api/rescuer/profile` | Rescuer | Update coverage area, radius and organization. |
 | PUT | `/api/rescuer/availability` | Rescuer | Set availability (available, busy, off duty). |
 | GET | `/api/rescuer/dashboard` | Rescuer | Page data for `/rescuer`. |
-| GET | `/api/rescuer/cases` | Rescuer | Page data for `/rescuer/cases`. |
-| GET | `/api/rescuer/cases/:id` | Rescuer | Page data for `/rescuer/cases/[id]`. |
-| GET | `/api/rescuer/history` | Rescuer | Page data for `/rescuer/history`. |
+| GET | `/api/rescuer/cases` | `cases.view` | Page data for `/rescuer/cases`. |
+| GET | `/api/rescuer/cases/:id` | `cases.view` | Page data for `/rescuer/cases/[id]`. |
+| GET | `/api/rescuer/history` | `cases.view` | Page data for `/rescuer/history`. |
 | GET | `/api/rescuer/profile` | Rescuer | Page data for `/rescuer/profile`. |
 
 ### Lost and found
@@ -291,13 +313,13 @@ Source: `backend/src/modules/lostfound/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/lost-found` | Signed in | Post a lost or found pet (goes to moderation). |
-| POST | `/api/lost-found/contact` | Signed in | Send a message to a post's owner without revealing contact details. |
+| POST | `/api/lost-found` | `posts.create` | Post a lost or found pet (goes to moderation). |
+| POST | `/api/lost-found/contact` | `posts.create` | Send a message to a post's owner without revealing contact details. |
 | POST | `/api/lost-found/:id/close` | Signed in | Mark my post reunited or closed. |
-| POST | `/api/admin/lost-found/moderate` | Admin | Approve, reject or hide lost-and-found posts. |
+| POST | `/api/admin/lost-found/moderate` | `lostfound.approve` | Approve, reject or hide lost-and-found posts. |
 | GET | `/api/lost-found/:id` | Public, user-aware | One post. Unreviewed or rejected posts are visible only to their author and admins; other viewers get the location rounded and the phone number only if the author chose to show it. |
 | GET | `/api/lost-found` | Public | Page data for `/lost-found`. |
-| GET | `/api/admin/lost-found` | Admin | Page data for `/admin/lost-found`. |
+| GET | `/api/admin/lost-found` | `lostfound.view` | Page data for `/admin/lost-found`. |
 
 ### Adoption
 
@@ -305,12 +327,12 @@ Source: `backend/src/modules/adoption/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/adoption/applications` | Client | Apply to adopt a listed animal. |
+| POST | `/api/adoption/applications` | `adopting.create` | Apply to adopt a listed animal. |
 | POST | `/api/adoption/applications/:id/withdraw` | Client | Withdraw my application. |
-| POST | `/api/admin/adoption/listings/:id/status` | Admin | Admin moderation of a shelter's listing (e.g. a policy problem). |
+| POST | `/api/admin/adoption/listings/:id/status` | `adoptions.approve` | Admin moderation of a shelter's listing (e.g. a policy problem). |
 | GET | `/api/adoption/listings/:id` | Public, user-aware | Data for /adopt/[id] and its apply page: the listing (published or closed only) and the viewer's latest application for it, if any. |
 | GET | `/api/adoption/listings` | Public | Page data for `/adopt`. |
-| GET | `/api/admin/adoptions` | Admin | Page data for `/admin/adoptions`: KPIs, shelter filter options and one page of listings or applications. |
+| GET | `/api/admin/adoptions` | `adoptions.view` | Page data for `/admin/adoptions`: KPIs, shelter filter options and one page of listings or applications. |
 
 ### Shelter manager workspace
 
@@ -318,28 +340,28 @@ Source: `backend/src/modules/shelter/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/shelter/register` | Shelter manager | Register a shelter (verified by an admin). |
-| PUT | `/api/shelter/profile` | Shelter manager ¹ | Update the shelter's public profile. |
-| PUT | `/api/shelter/capacity` | Shelter manager ¹ | Update total and available capacity and intake status. |
-| POST | `/api/shelter/animals` | Shelter manager ¹ | Add or update an animal in care. |
-| POST | `/api/shelter/animals/status` | Shelter manager ¹ | Status changes other than adoption (which goes through an adoption record). |
-| POST | `/api/shelter/listings` | Shelter manager ¹ | Create or update an adoption listing. |
-| POST | `/api/shelter/listings/:id/status` | Shelter manager ¹ | Publish, pause or close a listing. |
-| POST | `/api/shelter/applications/status` | Shelter manager ¹ | Move an application through review (interview, approve, decline). |
-| POST | `/api/shelter/applications/notes` | Shelter manager ¹ | Save internal notes on an application. |
-| POST | `/api/shelter/adoptions` | Shelter manager ¹ | Completes an approved application, or records a walk-in adoption for an animal. |
-| POST | `/api/shelter/adoptions/followups` | Shelter manager ¹ | Record a post-adoption follow-up. |
+| POST | `/api/shelter/register` | `shelter.edit` | Register a shelter (verified by an admin). |
+| PUT | `/api/shelter/profile` | Shelter manager ¹, `shelter.edit` | Update the shelter's public profile. |
+| PUT | `/api/shelter/capacity` | Shelter manager ¹, `shelter.edit` | Update total and available capacity and intake status. |
+| POST | `/api/shelter/animals` | Shelter manager ¹, `shelter_animals.create` or `shelter_animals.edit` | Add or update an animal in care. |
+| POST | `/api/shelter/animals/status` | Shelter manager ¹, `shelter_animals.edit` | Status changes other than adoption (which goes through an adoption record). |
+| POST | `/api/shelter/listings` | Shelter manager ¹, `shelter_listings.create` or `shelter_listings.edit` | Create or update an adoption listing. |
+| POST | `/api/shelter/listings/:id/status` | Shelter manager ¹, `shelter_listings.edit` | Publish, pause or close a listing. |
+| POST | `/api/shelter/applications/status` | Shelter manager ¹, `shelter_applications.approve` | Move an application through review (interview, approve, decline). |
+| POST | `/api/shelter/applications/notes` | Shelter manager ¹, `shelter_applications.approve` | Save internal notes on an application. |
+| POST | `/api/shelter/adoptions` | Shelter manager ¹, `shelter_adoptions.create` | Completes an approved application, or records a walk-in adoption for an animal. |
+| POST | `/api/shelter/adoptions/followups` | Shelter manager ¹, `shelter_adoptions.create` | Record a post-adoption follow-up. |
 | GET | `/api/shelter/dashboard` | Shelter manager ¹ | Page data for `/shelter`. |
-| GET | `/api/shelter/animals` | Shelter manager ¹ | Page data for `/shelter/animals`. |
-| GET | `/api/shelter/animals/:id` | Shelter manager ¹ | Page data for `/shelter/animals/[id]`. |
-| GET | `/api/shelter/listings` | Shelter manager ¹ | Page data for `/shelter/listings`. |
-| GET | `/api/shelter/adoptions` | Shelter manager ¹ | Page data for `/shelter/adoptions`. |
-| GET | `/api/shelter/adoptions/:id` | Shelter manager ¹ | Page data for `/shelter/adoptions/[id]`. |
-| GET | `/api/shelter/applications` | Shelter manager ¹ | Page data for `/shelter/applications`. |
-| GET | `/api/shelter/applications/:id` | Shelter manager ¹ | Page data for `/shelter/applications/[id]`. |
+| GET | `/api/shelter/animals` | Shelter manager ¹, `shelter_animals.view` | Page data for `/shelter/animals`. |
+| GET | `/api/shelter/animals/:id` | Shelter manager ¹, `shelter_animals.view` | Page data for `/shelter/animals/[id]`. |
+| GET | `/api/shelter/listings` | Shelter manager ¹, `shelter_listings.view` | Page data for `/shelter/listings`. |
+| GET | `/api/shelter/adoptions` | Shelter manager ¹, `shelter_adoptions.view` | Page data for `/shelter/adoptions`. |
+| GET | `/api/shelter/adoptions/:id` | Shelter manager ¹, `shelter_adoptions.view` | Page data for `/shelter/adoptions/[id]`. |
+| GET | `/api/shelter/applications` | Shelter manager ¹, `shelter_applications.view` | Page data for `/shelter/applications`. |
+| GET | `/api/shelter/applications/:id` | Shelter manager ¹, `shelter_applications.view` | Page data for `/shelter/applications/[id]`. |
 | GET | `/api/shelter/capacity` | Shelter manager ¹ | Page data for `/shelter/capacity`. |
-| GET | `/api/shelter/listings/:id` | Shelter manager ¹ | Page data for `/shelter/listings/[id]`. |
-| GET | `/api/shelter/listable-animals` | Shelter manager ¹ | Page data for `/shelter/listings/new`. |
+| GET | `/api/shelter/listings/:id` | Shelter manager ¹, `shelter_listings.view` | Page data for `/shelter/listings/[id]`. |
+| GET | `/api/shelter/listable-animals` | Shelter manager ¹, `shelter_listings.create` | Page data for `/shelter/listings/new`. |
 | GET | `/api/shelter/profile` | Shelter manager ¹ | Page data for `/shelter/profile`. |
 
 ### Shelters and veterinary directory
@@ -348,19 +370,19 @@ Source: `backend/src/modules/directory/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/admin/shelters` | Admin | Create or update a shelter. |
-| POST | `/api/admin/shelters/:id/verification` | Admin | Verify, reject or suspend a shelter. |
-| POST | `/api/admin/shelters/:id/managers` | Admin | Link a shelter manager account. |
-| DELETE | `/api/admin/shelters/managers/:userId` | Admin | Unlink a manager from their shelter. |
-| POST | `/api/admin/services` | Admin | Create or update a veterinary service. |
-| POST | `/api/admin/services/verification` | Admin | Single or bulk verification of veterinary and welfare listings. |
+| POST | `/api/admin/shelters` | `shelters.create` or `shelters.edit` | Create or update a shelter. |
+| POST | `/api/admin/shelters/:id/verification` | `shelters.approve` | Verify, reject or suspend a shelter. |
+| POST | `/api/admin/shelters/:id/managers` | `shelters.manage` | Link a shelter manager account. |
+| DELETE | `/api/admin/shelters/managers/:userId` | `shelters.manage` | Unlink a manager from their shelter. |
+| POST | `/api/admin/services` | `services.create` or `services.edit` | Create or update a veterinary service. |
+| POST | `/api/admin/services/verification` | `services.approve` | Single or bulk verification of veterinary and welfare listings. |
 | GET | `/api/directory/locator` | Public | Page data for `/services`. |
 | GET | `/api/directory/shelters/:slug` | Public | Page data for `/services/shelters/[slug]`: the shelter's public profile and its adoption listings. |
 | GET | `/api/directory/services/:slug` | Public | Page data for `/services/vets/[slug]`: the service and other services within 10 km. |
-| GET | `/api/admin/shelters` | Admin | Page data for `/admin/shelters`. |
-| GET | `/api/admin/shelters/:id` | Admin | Page data for `/admin/shelters/[id]`. |
-| GET | `/api/admin/services` | Admin | Page data for `/admin/services`. |
-| GET | `/api/admin/services/:id` | Admin | Page data for `/admin/services/[id]`. |
+| GET | `/api/admin/shelters` | `shelters.view` | Page data for `/admin/shelters`. |
+| GET | `/api/admin/shelters/:id` | `shelters.view` | Page data for `/admin/shelters/[id]`. |
+| GET | `/api/admin/services` | `services.view` | Page data for `/admin/services`. |
+| GET | `/api/admin/services/:id` | `services.view` | Page data for `/admin/services/[id]`. |
 
 ### Animal records (observations)
 
@@ -370,14 +392,14 @@ Source: `backend/src/modules/records/`
 |---|---|---|---|
 | GET | `/api/records/at` | Public, user-aware | The records inside one map cluster cell (when a cluster can't be split further, e.g. many records at one birding hotspot), with the same filters and location generalisation as the tiles. |
 | GET | `/api/records/:id` | Public, user-aware | Summary of one record for map popups. Sensitive locations stay generalized. |
-| GET | `/api/records/:id/position` | Admin | Exact coordinates of a record, for admins moving it. |
-| POST | `/api/admin/records` | Admin | Create an animal record. |
-| PUT | `/api/admin/records` | Admin | Update an animal record. |
-| POST | `/api/admin/records/verification` | Admin | Verify, flag or reject one or many records. |
-| POST | `/api/admin/records/:id/move` | Admin | Moves a record's pin (map management) and recomputes its administrative areas. |
-| DELETE | `/api/admin/records/:id` | Admin | Delete an animal record. |
-| GET | `/api/admin/records/:id` | Admin | Page data for `/admin/records/[id]`. |
-| GET | `/api/admin/records` | Admin | Page data for `/admin/records`. |
+| GET | `/api/records/:id/position` | `records.edit` | Exact coordinates of a record, for admins moving it. |
+| POST | `/api/admin/records` | `records.create` | Create an animal record. |
+| PUT | `/api/admin/records` | `records.edit` | Update an animal record. |
+| POST | `/api/admin/records/verification` | `records.approve` | Verify, flag or reject one or many records. |
+| POST | `/api/admin/records/:id/move` | `records.edit` | Moves a record's pin (map management) and recomputes its administrative areas. |
+| DELETE | `/api/admin/records/:id` | `records.delete` | Delete an animal record. |
+| GET | `/api/admin/records/:id` | `records.view` | Page data for `/admin/records/[id]`. |
+| GET | `/api/admin/records` | `records.view` | Page data for `/admin/records`. |
 
 ### Species
 
@@ -386,12 +408,12 @@ Source: `backend/src/modules/species/`
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/species/search` | Public | Species typeahead (`?q=&limit=`). |
-| PUT | `/api/admin/species` | Admin | Update a species (names, category, IUCN status, sensitivity). |
-| POST | `/api/admin/species/:id/refresh` | Admin | Fill in the empty fields of one species: names, description and habitat from GBIF and Wikipedia, and a credited photo (GBIF field or museum photos, then Wikipedia). |
+| PUT | `/api/admin/species` | `species.edit` | Update a species (names, category, IUCN status, sensitivity). |
+| POST | `/api/admin/species/:id/refresh` | `species.edit` | Fill in the empty fields of one species: names, description and habitat from GBIF and Wikipedia, and a credited photo (GBIF field or museum photos, then Wikipedia). |
 | GET | `/api/species/directory` | Public | Page data for `/animals`. |
 | GET | `/api/species/by-slug/:slug` | Public | Page data for `/animals/[slug]`: the species, records per year, top provinces and how widespread it is. |
-| GET | `/api/admin/species/:id` | Admin | Page data for `/admin/species/[id]`. |
-| GET | `/api/admin/species` | Admin | Page data for `/admin/species`. |
+| GET | `/api/admin/species/:id` | `species.view` | Page data for `/admin/species/[id]`. |
+| GET | `/api/admin/species` | `species.view` | Page data for `/admin/species`. |
 
 ### Datasets, imports and jobs
 
@@ -399,19 +421,19 @@ Source: `backend/src/modules/datasets/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/imports` | Admin | Start an import (multipart: `file`, `sourceId`, `mode`, `dryRun`, `mapping` JSON). Runs in the worker. |
-| GET | `/api/imports/:id` | Admin | Live status of an import, polled by the import page. |
-| GET | `/api/imports/:id/errors` | Admin | Rejected rows as CSV, so the source file can be fixed and re-imported. |
-| GET | `/api/imports/:id/file` | Admin | The original uploaded file (kept for traceability). |
-| POST | `/api/admin/imports/:id/cancel` | Admin | Cancel a running import. |
-| POST | `/api/admin/imports/:id/rerun` | Admin | Run an import again (e.g. after a dry run). |
-| POST | `/api/admin/sources` | Admin | Create or update a data source. |
-| DELETE | `/api/admin/sources/:id` | Admin | Delete an unused data source. |
-| POST | `/api/admin/jobs` | Admin | Start a maintenance job (`{ type }`: `duplicate_scan`, `refresh_stats`, `enrich_species` or `species_photos`, which finds a credited photo for every species without one). |
-| GET | `/api/admin/datasets` | Admin | Page data for `/admin/datasets`. |
-| GET | `/api/admin/jobs` | Admin | Page data for `/admin/datasets/jobs`. |
-| GET | `/api/admin/sources` | Admin | Page data for `/admin/datasets/sources`. |
-| GET | `/api/admin/imports/:id` | Admin | Page data for `/admin/datasets/imports/[id]`. |
+| POST | `/api/imports` | `datasets.create` | Start an import (multipart: `file`, `sourceId`, `mode`, `dryRun`, `mapping` JSON). Runs in the worker. |
+| GET | `/api/imports/:id` | `datasets.view` | Live status of an import, polled by the import page. |
+| GET | `/api/imports/:id/errors` | `datasets.view` | Rejected rows as CSV, so the source file can be fixed and re-imported. |
+| GET | `/api/imports/:id/file` | `datasets.view` | The original uploaded file (kept for traceability). |
+| POST | `/api/admin/imports/:id/cancel` | `datasets.manage` | Cancel a running import. |
+| POST | `/api/admin/imports/:id/rerun` | `datasets.manage` | Run an import again (e.g. after a dry run). |
+| POST | `/api/admin/sources` | `datasets.manage` | Create or update a data source. |
+| DELETE | `/api/admin/sources/:id` | `datasets.manage` | Delete an unused data source. |
+| POST | `/api/admin/jobs` | Any of `datasets.manage`, `records.approve`, `rescues.approve`, `species.edit` | Start a maintenance job (`{ type }`: `duplicate_scan`, `refresh_stats`, `enrich_species` or `species_photos`, which finds a credited photo for every species without one). |
+| GET | `/api/admin/datasets` | `datasets.view` | Page data for `/admin/datasets`. |
+| GET | `/api/admin/jobs` | `datasets.view` | Page data for `/admin/datasets/jobs`. |
+| GET | `/api/admin/sources` | `datasets.view` | Page data for `/admin/datasets/sources`. |
+| GET | `/api/admin/imports/:id` | `datasets.view` | Page data for `/admin/datasets/imports/[id]`. |
 
 ### Duplicate detection
 
@@ -419,8 +441,8 @@ Source: `backend/src/modules/duplicates/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/admin/duplicates/resolve` | Admin | Resolves observation duplicate candidates. "merge" archives the newer record (record_b) and points it at the original, so it disappears from maps and counts but stays traceable. "dismiss" marks the pair as not a duplicate. |
-| GET | `/api/admin/duplicates` | Admin | Page data for `/admin/duplicates`. |
+| POST | `/api/admin/duplicates/resolve` | `records.approve` or `rescues.approve` | Resolves observation duplicate candidates. "merge" archives the newer record (record_b) and points it at the original, so it disappears from maps and counts but stays traceable. "dismiss" marks the pair as not a duplicate. |
+| GET | `/api/admin/duplicates` | `records.view` or `rescues.view` | Page data for `/admin/duplicates`. |
 
 ### Feedback and corrections
 
@@ -428,9 +450,9 @@ Source: `backend/src/modules/feedback/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/feedback` | Signed in | Report a problem or suggest a correction. |
-| POST | `/api/admin/feedback/respond` | Admin | Respond to feedback and set its status. |
-| GET | `/api/admin/feedback` | Admin | Page data for `/admin/feedback`. |
+| POST | `/api/feedback` | `corrections.create` | Report a problem or suggest a correction. |
+| POST | `/api/admin/feedback/respond` | `feedback.edit` | Respond to feedback and set its status. |
+| GET | `/api/admin/feedback` | `feedback.view` | Page data for `/admin/feedback`. |
 
 ### User management
 
@@ -438,14 +460,19 @@ Source: `backend/src/modules/users/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/admin/users` | Admin | Create a user account. |
-| PUT | `/api/admin/users` | Admin | Update a user's details. |
-| POST | `/api/admin/users/:id/role` | Admin | Change a user's role. |
-| POST | `/api/admin/users/:id/status` | Admin | Activate, suspend or deactivate an account. |
-| POST | `/api/admin/users/:id/reset-password` | Admin | Set a temporary password (user must change it at sign-in). |
+| POST | `/api/admin/users` | `users.create` | Create a user account. |
+| PUT | `/api/admin/users` | `users.edit` | Update a user's details. |
+| POST | `/api/admin/users/:id/role` | `users.edit` | Change a user's role. |
+| POST | `/api/admin/users/:id/status` | `users.manage` | Activate, suspend or deactivate an account. |
+| POST | `/api/admin/users/:id/reset-password` | `users.manage` | Set a temporary password (user must change it at sign-in). |
 | POST | `/api/admin/users/:id/sensitive-access` | Admin | Allow or revoke exact coordinates for sensitive species. |
-| GET | `/api/admin/users` | Admin | Page data for `/admin/users`. |
-| GET | `/api/admin/users/:id` | Admin | Page data for `/admin/users/[id]`. |
+| GET | `/api/admin/users` | `users.view` | Page data for `/admin/users`. |
+| GET | `/api/admin/users/:id` | `users.view` | Page data for `/admin/users/[id]`. |
+| GET | `/api/admin/roles` | Admin | `{ roles, admins }`: every role with its permissions and how many people hold it. |
+| GET | `/api/admin/roles/:id` | Admin | One role, with its `version` for saving. |
+| POST | `/api/admin/roles` | Admin | Create a role: `{ baseRole, name, description, permissions[] }`. `baseRole` is the kind of account it is for. |
+| PUT | `/api/admin/roles/:id` | Admin | Save a role (same body plus `version`). If someone saved it in the meantime, `409` with the current version. |
+| DELETE | `/api/admin/roles/:id` | Admin | Delete a role nobody holds. |
 
 ### System settings, categories, geography and backups
 
@@ -454,21 +481,24 @@ Source: `backend/src/modules/settings/`
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/settings/public` | Public | Settings anyone may see (site logo, footer contact details, whether sign-ups are open). |
-| PUT | `/api/admin/settings` | Admin | Save system settings. |
-| PUT | `/api/admin/settings/backups` | Admin | Save the daily backup schedule and retention. |
-| POST | `/api/admin/settings/logo` | Admin | Replace the site logo (multipart field "file": a square image cropped in the browser). |
-| DELETE | `/api/admin/settings/logo` | Admin | Goes back to the built-in PawMap logo. |
-| POST | `/api/admin/categories` | Admin | Create or update an animal category. |
-| DELETE | `/api/admin/categories/:id` | Admin | Delete an unused category. |
-| POST | `/api/admin/geography/reassign` | Admin | Queue re-assignment of records to administrative areas. |
-| POST | `/api/admin/backups` | Admin | Queue a database backup. |
+| PUT | `/api/admin/settings` | `settings.manage` | Save system settings. |
+| PUT | `/api/admin/settings/backups` | `backups.manage` | Save the daily backup schedule and retention. |
+| GET | `/api/admin/settings/security` | Admin | Page data for `/admin/settings/security`: the sign-in rules, whether email is being sent, and how many accounts use codes. |
+| PUT | `/api/admin/settings/security` | Admin | Save the sign-in rules: `{ maxAttempts, cooldownMinutes, twoFactor, loginAlerts }`, where `twoFactor` is `optional`, `staff` or `everyone`. Requiring codes needs working email, and the administrator must have turned on codes for their own account first. |
+| POST | `/api/admin/settings/security/test-email` | Admin | Sends a test message to your own address. |
+| POST | `/api/admin/settings/logo` | `settings.manage` | Replace the site logo (multipart field "file": a square image cropped in the browser). |
+| DELETE | `/api/admin/settings/logo` | `settings.manage` | Goes back to the built-in PawMap logo. |
+| POST | `/api/admin/categories` | `settings.manage` | Create or update an animal category. |
+| DELETE | `/api/admin/categories/:id` | `settings.manage` | Delete an unused category. |
+| POST | `/api/admin/geography/reassign` | `settings.manage` | Queue re-assignment of records to administrative areas. |
+| POST | `/api/admin/backups` | `backups.create` | Queue a database backup. |
 | GET | `/api/backups/:id` | Admin | A completed backup's file, for download. Every download is written to the audit log. |
-| POST | `/api/admin/backups/:id/verify` | Admin | Queue a test restore of a backup. |
-| DELETE | `/api/admin/backups/:id` | Admin | Delete a backup file. |
-| GET | `/api/admin/settings` | Admin | Page data for `/admin/settings`. |
-| GET | `/api/admin/categories` | Admin | Page data for `/admin/settings/categories`. |
-| GET | `/api/admin/backups` | Admin | Page data for `/admin/settings/backups`. |
-| GET | `/api/admin/geography` | Admin | Page data for `/admin/settings/geography`: totals, the drill-down path and either one level of areas or search matches. |
+| POST | `/api/admin/backups/:id/verify` | `backups.create` | Queue a test restore of a backup. |
+| DELETE | `/api/admin/backups/:id` | `backups.delete` | Delete a backup file. |
+| GET | `/api/admin/settings` | `settings.view` | Page data for `/admin/settings`. |
+| GET | `/api/admin/categories` | `settings.view` | Page data for `/admin/settings/categories`. |
+| GET | `/api/admin/backups` | `backups.view` | Page data for `/admin/settings/backups`. |
+| GET | `/api/admin/geography` | `settings.view` | Page data for `/admin/settings/geography`: totals, the drill-down path and either one level of areas or search matches. |
 
 ### Lookups
 
@@ -477,7 +507,8 @@ Source: `backend/src/modules/lookups/`
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/lookups/categories` | Public, user-aware | Animal categories for pickers (`?all=1` includes inactive ones, admins only). |
-| GET | `/api/lookups/shelters` | Admin | Shelters a shelter-manager account can be attached to. |
+| GET | `/api/lookups/shelters` | `users.create` or `users.edit` | Shelters a shelter-manager account can be attached to. |
+| GET | `/api/lookups/roles` | `users.create` or `users.edit` | The roles this person may give, for the role picker on account pages. |
 
 ### Audit log
 
@@ -485,7 +516,7 @@ Source: `backend/src/modules/audit/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| GET | `/api/admin/audit` | Admin | Page data for `/admin/audit`. |
+| GET | `/api/admin/audit` | `audit.view` | Page data for `/admin/audit`. |
 
 ### Analytics
 
@@ -493,7 +524,7 @@ Source: `backend/src/modules/analytics/`
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| GET | `/api/admin/analytics` | Admin | Page data for `/admin/analytics`. |
+| GET | `/api/admin/analytics` | `analytics.view` | Page data for `/admin/analytics`. |
 
 ### Directions
 

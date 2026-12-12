@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import { action, body, parseBody, uuidParam, query, queryRecord } from "@/utils/handlers";
 import * as service from "./users.service";
 import { roleBody, sensitiveBody, statusBody } from "./users.validation";
@@ -16,5 +17,5 @@ export const usersController = {
   resetPassword: action((req) => service.resetUserPassword(uuidParam(req))),
   setSensitiveAccess: action((req) => service.setSensitiveAccess(uuidParam(req), parseBody(sensitiveBody, req).allowed)),
   adminList: query((req) => service.adminList(queryRecord(req))),
-  adminUser: query((req) => service.adminUser(uuidParam(req))),
+  adminUser: query(async (req) => service.adminUser(uuidParam(req), await requireUser())),
 };

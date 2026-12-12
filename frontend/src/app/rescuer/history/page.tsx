@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RotateCcwClock } from "lucide-react";
 import { BarList, ColumnChart } from "@/components/charts/charts";
-import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion, SearchInput } from "@/components/data/list-controls";
+import { FilterBar, FilterSelect, FilterTabs, ListProvider, Pagination, PendingRegion } from "@/components/data/list-controls";
 import { RescueStatusBadge } from "@/components/shared/status";
 import { EmptyState, PageHeader, Stat, StatStrip } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
 import { RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_SITUATIONS } from "@pawmap/shared/constants";
 import { formatDate, formatDuration, formatNumber, formatRelative } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
@@ -25,7 +25,7 @@ type History = {
 export const metadata: Metadata = { title: "Rescue history" };
 
 export default async function RescueHistory({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("rescuer");
+  await requirePermission("cases.view");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["closed"] as const, defaultSort: "closed" });
   const view = p.get("view") === "declined" ? "declined" : "closed";
@@ -58,8 +58,7 @@ export default async function RescueHistory({ searchParams }: { searchParams: Pr
           ]}
         />
         {view === "closed" && (
-          <FilterBar filterKeys={["q", "outcome"]}>
-            <SearchInput placeholder="Search code or notes" />
+          <FilterBar search="Code or notes" filterKeys={["outcome"]}>
             <FilterSelect name="outcome" label="Outcome" options={[...Object.entries(RESCUE_OUTCOME_LABELS).map(([value, label]) => ({ value, label })), { value: "unable", label: "Unable to locate" }]} />
           </FilterBar>
         )}
@@ -92,13 +91,13 @@ export default async function RescueHistory({ searchParams }: { searchParams: Pr
                 {rows.map((r) => (
                   <TR key={r.id}>
                     <TD>
-                      <Link href={`/rescuer/cases/${r.id}`} className="font-medium hover:underline">{r.reference_code}</Link>
+                      <Link href={`/rescuer/cases/${r.id}`} className="whitespace-nowrap font-medium hover:underline">{r.reference_code}</Link>
                       <p className="text-xs text-muted-foreground">{r.animal_count > 1 ? `${r.animal_count} × ` : ""}{labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)} · {labelOf(RESCUE_SITUATIONS, r.situation)}</p>
                     </TD>
                     <TD>{r.outcome ? labelOf(RESCUE_OUTCOME_LABELS, r.outcome) : <RescueStatusBadge value={r.status} />}</TD>
-                    <TD className="max-w-56 truncate text-muted-foreground">{r.place}</TD>
-                    <TD className="whitespace-nowrap text-muted-foreground">{r.resolved_at ? formatDate(r.resolved_at) : "—"}</TD>
-                    <TD className="tabular whitespace-nowrap text-right text-muted-foreground">{formatDuration(r.hours)}</TD>
+                    <TD className="max-w-56 truncate text-muted-foreground">{r.place || "—"}</TD>
+                    <TD label="Closed" className="whitespace-nowrap text-muted-foreground">{r.resolved_at ? formatDate(r.resolved_at) : "—"}</TD>
+                    <TD label="Time on case" className="tabular whitespace-nowrap text-right text-muted-foreground">{formatDuration(r.hours)}</TD>
                   </TR>
                 ))}
               </tbody>

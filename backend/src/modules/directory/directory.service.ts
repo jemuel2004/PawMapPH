@@ -6,7 +6,7 @@ import { requirePermission, type SessionUser } from "@/lib/auth";
 import { ROLE_LABELS, SERVICE_TYPE_LABELS, VERIFICATION_LABELS, type Role, type VerificationStatus, ORG_TYPE_LABELS } from "@pawmap/shared/constants";
 import { sql, takeTurns } from "@/config/database";
 import { openCasesProblem } from "@/database/queries/rescuer";
-import { locateAdminArea, listProvinces } from "@/lib/geo";
+import { listProvinces, locateOnLand } from "@/lib/geo";
 import { notify, shelterManagerIds } from "@/lib/notify";
 import { findDuplicateListing } from "@/lib/duplicates";
 import { duplicateShelterProblem, listOf, shelterSchema, uniqueSlug, writeShelter } from "@/lib/shelter-write";
@@ -14,7 +14,8 @@ import { enumOf, optionalText } from "@pawmap/shared/validation";
 import type { ListingCard } from "@pawmap/shared/types";
 import { notFound } from "@/utils/http-error";
 import { serviceSchema } from "./directory.validation";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { contains } from "@/lib/search";
+import { readListParams } from "@pawmap/shared/list-params";
 
 // --- Shelters ----------------------------------------------------------------
 
@@ -104,7 +105,7 @@ export async function saveService(input: Record<string, unknown>): Promise<Actio
   const d = parsed.data;
   const verified = can(user, "services.approve");
   try {
-    const area = await locateAdminArea(d.latitude, d.longitude);
+    const area = await locateOnLand(d.latitude, d.longitude);
     const id = await sql.begin(async (tx) => {
       await takeTurns(tx, "service-listing");
       const other = await findDuplicateListing("vet_services", { name: d.name, latitude: d.latitude, longitude: d.longitude, exceptId: d.id }, undefined, tx);
@@ -162,7 +163,7 @@ export async function setServiceVerification(input: Record<string, unknown>): Pr
     UPDATE vet_services SET verification_status = ${d.status}, verification_note = coalesce(${d.note}, verification_note),
            verified_by = ${user.id}, verified_at = CASE WHEN ${d.status} = 'verified' THEN now() ELSE verified_at END,
            last_confirmed_at = CASE WHEN ${d.status} = 'verified' THEN now() ELSE last_confirmed_at END
-     WHERE id = ANY(${d.ids}::int[]) AND (verification_status <> ${d.status} OR ${d.note}::text IS DISTINCT FROM verification_note)`;
+     WHERE id = ANY(${d.ids}::int[]) AND (verification_status <> ${d.status} OR verification_note IS DISTINCT FROM coalesce(${d.note}, verification_note))`;
   if (!result.count) return fail("Nothing changed. These listings are already up to date.", undefined, { code: "conflict" });
   await audit({
     actor: user, action: `service.${d.status}`, entityType: "vet_service", entityId: d.ids.length === 1 ? d.ids[0] : null,
@@ -187,7 +188,6 @@ export async function locator(sp: Record<string, string | undefined>) {
   const open24 = p.get("open24") === "1";
   const nearRaw = p.get("near")?.split(",").map(Number);
   const near = nearRaw && nearRaw.length === 2 && nearRaw.every(Number.isFinite) ? { lat: nearRaw[0], lng: nearRaw[1] } : null;
-  const pattern = p.q ? likePattern(p.q) : null;
 
   const point = near ? sql`ST_SetSRID(ST_MakePoint(${near.lng}, ${near.lat}), 4326)::geography` : null;
   const vets = sql`
@@ -202,7 +202,7 @@ export async function locator(sp: Record<string, string | undefined>) {
        ${province ? sql`AND v.province_code = ${province}` : sql``}
        ${verifiedOnly ? sql`AND v.verification_status = 'verified'` : sql``}
        ${open24 ? sql`AND v.is_24_hours` : sql``}
-       ${pattern ? sql`AND (v.name ILIKE ${pattern} OR v.address ILIKE ${pattern} OR c.name ILIKE ${pattern})` : sql``}`;
+       ${p.q ? sql`AND (${contains(p.q, "v.name", "v.address", "c.name")})` : sql``}`;
   const shelters = sql`
     SELECT 's' || s.id AS id, 'shelter' AS kind, s.slug, s.name, s.org_type AS subtype,
            s.verification_status = 'verified' AS verified, s.address, concat_ws(', ', c.name, pr.name) AS place,
@@ -215,7 +215,7 @@ export async function locator(sp: Record<string, string | undefined>) {
        ${province ? sql`AND s.province_code = ${province}` : sql``}
        ${verifiedOnly ? sql`AND s.verification_status = 'verified'` : sql``}
        ${open24 ? sql`AND false` : sql``}
-       ${pattern ? sql`AND (s.name ILIKE ${pattern} OR s.address ILIKE ${pattern} OR c.name ILIKE ${pattern})` : sql``}`;
+       ${p.q ? sql`AND (${contains(p.q, "s.name", "s.address", "c.name")})` : sql``}`;
   const union = tab === "vets" ? vets : tab === "shelters" ? shelters : sql`${vets} UNION ALL ${shelters}`;
 
   const [rows, [{ total }], counts, provinces] = await Promise.all([
@@ -306,12 +306,11 @@ export async function adminShelters(sp: Record<string, string | undefined>) {
   const status = p.get("status");
   const type = p.get("type");
   const province = p.get("province");
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`TRUE
     ${status ? sql`AND s.verification_status = ${status}` : sql``}
     ${type && type in ORG_TYPE_LABELS ? sql`AND s.org_type = ${type}` : sql``}
     ${province ? sql`AND s.province_code = ${province}` : sql``}
-    ${pattern ? sql`AND (s.name ILIKE ${pattern} OR s.address ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "s.name", "s.address")})` : sql``}`;
   const [rows, [{ total }], counts, provinces] = await Promise.all([
     sql<{ id: string; name: string; org_type: string; verification_status: string; place: string | null; capacity_total: number | null; capacity_available: number | null; in_care: number; managers: number; source: string | null }[]>`
       SELECT s.id, s.name, s.org_type, s.verification_status, concat_ws(', ', c.name, pr.name) AS place, s.capacity_total, s.capacity_available,
@@ -354,19 +353,18 @@ export async function adminServices(sp: Record<string, string | undefined>) {
   const type = p.get("type");
   const province = p.get("province");
   const active = p.get("active");
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`TRUE
     ${status ? sql`AND v.verification_status = ${status}` : sql``}
     ${type && type in SERVICE_TYPE_LABELS ? sql`AND v.service_type = ${type}` : sql``}
     ${province ? sql`AND v.province_code = ${province}` : sql``}
     ${active === "no" ? sql`AND NOT v.is_active` : sql``}
-    ${pattern ? sql`AND (v.name ILIKE ${pattern} OR v.address ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "v.name", "v.address")})` : sql``}`;
   const [rows, [{ total }], counts, provinces] = await Promise.all([
     sql<{ id: number; name: string; service_type: string; verification_status: string; place: string | null; phone: string | null; is_active: boolean; is_24_hours: boolean; last_confirmed_at: Date | null }[]>`
       SELECT v.id, v.name, v.service_type, v.verification_status, concat_ws(', ', c.name, pr.name) AS place, v.phone, v.is_active,
              v.is_24_hours, v.last_confirmed_at
         FROM vet_services v LEFT JOIN cities c ON c.code = v.city_code LEFT JOIN provinces pr ON pr.code = v.province_code
-       WHERE ${where} ORDER BY v.name LIMIT ${p.size} OFFSET ${p.offset}`,
+       WHERE ${where} ORDER BY v.name ${p.dir === "desc" ? sql`DESC` : sql`ASC`} LIMIT ${p.size} OFFSET ${p.offset}`,
     sql<{ total: number }[]>`SELECT count(*)::int AS total FROM vet_services v WHERE ${where}`,
     sql<{ verification_status: string; n: number }[]>`SELECT verification_status, count(*)::int AS n FROM vet_services GROUP BY 1`,
     listProvinces(),

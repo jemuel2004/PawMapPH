@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { conflict, fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { audit } from "@/lib/audit";
-import { requireRole, requireUser, type SessionUser } from "@/lib/auth";
+import { requirePermission, requireUser, type SessionUser } from "@/lib/auth";
 import { ANNOUNCEMENT_AUDIENCE_LABELS, ANNOUNCEMENT_LEVEL_LABELS } from "@pawmap/shared/constants";
-import { sql } from "@/config/database";
+import { sql, takeTurns } from "@/config/database";
 import { invalidateNotificationEvents, notify } from "@/lib/notify";
 import { checkbox, enumOf, optionalText, requiredText } from "@pawmap/shared/validation";
 import { dateTime } from "./notifications.validation";
 
 export async function saveAnnouncement(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("notifications.create");
   const parsed = parseInput(
     z.object({
       id: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().positive().optional()),
@@ -32,26 +32,35 @@ export async function saveAnnouncement(input: Record<string, unknown>): Promise<
   const ends = toTs(d.endsAt);
   if (ends && ends <= starts) return fail("The end time must be after the start time.", { endsAt: "Must be after the start" });
   try {
-    let id = d.id;
-    if (id) {
-      await sql`
-        UPDATE announcements SET title = ${d.title}, body = ${d.body}, audience = ${d.audience}, level = ${d.level},
-               starts_at = ${starts}, ends_at = ${ends}, is_published = ${d.isPublished}
-         WHERE id = ${id}`;
-    } else {
-      const [row] = await sql<{ id: number }[]>`
-        INSERT INTO announcements (title, body, audience, level, starts_at, ends_at, is_published, created_by)
-        VALUES (${d.title}, ${d.body}, ${d.audience}, ${d.level}, ${starts}, ${ends}, ${d.isPublished}, ${admin.id})
-        RETURNING id`;
-      id = row.id;
-    }
-    let sent = 0;
-    if (d.notifyUsers && d.isPublished) {
-      const users = await sql<{ id: string }[]>`
-        SELECT id FROM users WHERE status = 'active' AND (${d.audience} = 'everyone' OR role = ${d.audience})`;
-      sent = await notify("announcement", users.map((u) => u.id), { title: d.title, body: d.body });
-    }
-    await audit({ actor: admin, action: d.id ? "announcement.updated" : "announcement.created", entityType: "announcement", entityId: id, summary: `${d.id ? "Updated" : "Published"} announcement "${d.title}"${sent ? ` and notified ${sent} users` : ""}` });
+    const { id, sent } = await sql.begin(async (tx) => {
+      let id = d.id;
+      if (id) {
+        const updated = await tx`
+          UPDATE announcements SET title = ${d.title}, body = ${d.body}, audience = ${d.audience}, level = ${d.level},
+                 starts_at = ${starts}, ends_at = ${ends}, is_published = ${d.isPublished}
+           WHERE id = ${id}`;
+        if (!updated.count) throw refuse("This announcement was deleted.");
+      } else {
+        // Pressing the button twice must not tell everyone twice.
+        await takeTurns(tx, "announcements");
+        const [again] = await tx`
+          SELECT 1 FROM announcements WHERE title = ${d.title} AND body = ${d.body} AND audience = ${d.audience} AND created_at > now() - interval '2 minutes'`;
+        if (again) throw conflict("This announcement was already added.");
+        const [row] = await tx<{ id: number }[]>`
+          INSERT INTO announcements (title, body, audience, level, starts_at, ends_at, is_published, created_by)
+          VALUES (${d.title}, ${d.body}, ${d.audience}, ${d.level}, ${starts}, ${ends}, ${d.isPublished}, ${user.id})
+          RETURNING id`;
+        id = row.id;
+      }
+      let sent = 0;
+      if (d.notifyUsers && d.isPublished) {
+        const users = await tx<{ id: string }[]>`
+          SELECT id FROM users WHERE status = 'active' AND (${d.audience} = 'everyone' OR role = ANY(${d.audience === "admin" ? ["admin", "staff"] : [d.audience]}))`;
+        sent = await notify("announcement", users.map((u) => u.id), { title: d.title, body: d.body }, undefined, tx);
+      }
+      return { id, sent };
+    });
+    await audit({ actor: user, action: d.id ? "announcement.updated" : "announcement.created", entityType: "announcement", entityId: id, summary: `${d.id ? "Updated" : "Published"} announcement "${d.title}"${sent ? ` and notified ${sent} users` : ""}` });
     return { ok: true, message: sent ? `Announcement saved and sent to ${sent.toLocaleString()} people.` : "Announcement saved." };
   } catch (err) {
     return unexpected(err, "saveAnnouncement");
@@ -59,15 +68,15 @@ export async function saveAnnouncement(input: Record<string, unknown>): Promise<
 }
 
 export async function deleteAnnouncement(id: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("notifications.delete");
   const [row] = await sql<{ title: string }[]>`DELETE FROM announcements WHERE id = ${id} RETURNING title`;
   if (!row) return fail("Announcement not found.");
-  await audit({ actor: admin, action: "announcement.deleted", entityType: "announcement", entityId: id, summary: `Deleted announcement "${row.title}"` });
+  await audit({ actor: user, action: "announcement.deleted", entityType: "announcement", entityId: id, summary: `Deleted announcement "${row.title}"` });
   return { ok: true, message: "Announcement deleted." };
 }
 
 export async function updateNotificationEvent(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("notifications.manage");
   const parsed = parseInput(
     z.object({
       key: z.string().min(1),
@@ -81,29 +90,29 @@ export async function updateNotificationEvent(input: Record<string, unknown>): P
   const d = parsed.data;
   const [row] = await sql<{ name: string }[]>`
     UPDATE notification_events SET enabled = ${d.enabled}, title_template = ${d.titleTemplate}, body_template = ${d.bodyTemplate ?? ""},
-           updated_by = ${admin.id}, updated_at = now()
+           updated_by = ${user.id}, updated_at = now()
      WHERE key = ${d.key} RETURNING name`;
   if (!row) return fail("Notification type not found.");
   invalidateNotificationEvents();
-  await audit({ actor: admin, action: "notifications.event_updated", entityType: "notification_event", entityId: d.key, summary: `${d.enabled ? "Updated" : "Turned off"} the "${row.name}" notification` });
+  await audit({ actor: user, action: "notifications.event_updated", entityType: "notification_event", entityId: d.key, summary: `${d.enabled ? "Updated" : "Turned off"} the "${row.name}" notification` });
   return { ok: true, message: `"${row.name}" saved.` };
 }
 
 export async function toggleNotificationEvent(key: string, enabled: boolean): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("notifications.manage");
   const [row] = await sql<{ name: string }[]>`
-    UPDATE notification_events SET enabled = ${enabled}, updated_by = ${admin.id}, updated_at = now() WHERE key = ${key} RETURNING name`;
+    UPDATE notification_events SET enabled = ${enabled}, updated_by = ${user.id}, updated_at = now() WHERE key = ${key} RETURNING name`;
   if (!row) return fail("Notification type not found.");
   invalidateNotificationEvents();
-  await audit({ actor: admin, action: "notifications.event_toggled", entityType: "notification_event", entityId: key, summary: `Turned ${enabled ? "on" : "off"} the "${row.name}" notification` });
+  await audit({ actor: user, action: "notifications.event_toggled", entityType: "notification_event", entityId: key, summary: `Turned ${enabled ? "on" : "off"} the "${row.name}" notification` });
   return { ok: true, message: `"${row.name}" turned ${enabled ? "on" : "off"}.` };
 }
 
 export async function sendTestNotification(key: string): Promise<ActionResult> {
-  const admin = await requireRole("admin");
-  const sample = { ref: "RR-26-00000", animal: "Dog", place: "Quezon City", urgency: "High", status: "in progress", note: "This is a test.", rescuer: admin.fullName, kind: "lost", sender: admin.fullName, message: "Test message", applicant: admin.fullName, shelter: "Sample Shelter", response: "Test response", outcome: "finished", file: "sample.csv", inserted: "100", errors: "0", role: "Administrator", title: "Test announcement", body: "This is how it looks." };
+  const user = await requirePermission("notifications.manage");
+  const sample = { ref: "RR-26-00000", animal: "Dog", place: "Quezon City", urgency: "High", status: "in progress", note: "This is a test.", rescuer: user.fullName, kind: "lost", sender: user.fullName, message: "Test message", applicant: user.fullName, shelter: "Sample Shelter", response: "Test response", outcome: "finished", file: "sample.csv", inserted: "100", errors: "0", role: "Administrator", title: "Test announcement", body: "This is how it looks." };
   invalidateNotificationEvents();
-  const n = await notify(key, [admin.id], sample, "/admin/notifications");
+  const n = await notify(key, [user.id], sample, "/admin/notifications");
   return n ? { ok: true, message: "Test sent to your notifications." } : fail("This notification is turned off, so nothing was sent.");
 }
 
@@ -159,7 +168,7 @@ export async function newerThan(userId: string, lastId: number) {
 
 /** Active announcements for the viewer's role, minus ones they dismissed. */
 export async function activeAnnouncements(user: SessionUser | null) {
-  const audiences = user ? ["everyone", user.role] : ["everyone"];
+  const audiences = user ? ["everyone", user.role === "staff" ? "admin" : user.role] : ["everyone"];
   return sql<{ id: number; title: string; body: string; level: "info" | "warning" | "critical" }[]>`
     SELECT a.id, a.title, a.body, a.level
       FROM announcements a

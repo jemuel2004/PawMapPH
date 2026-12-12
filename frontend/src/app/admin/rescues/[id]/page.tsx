@@ -8,8 +8,9 @@ import { RescueTimeline } from "@/components/rescue/timeline";
 import { RescueStatusBadge, UrgencyBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
-import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
+import { DescriptionList, PageHeader, Panel, TextLink } from "@/components/ui/layout-bits";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_SITUATIONS } from "@pawmap/shared/constants";
 import { formatDateTime, formatDuration, formatRelative } from "@pawmap/shared/format";
 import { directionsUrl, labelOf, telHref } from "@/utils";
@@ -30,12 +31,14 @@ export const metadata: Metadata = { title: "Rescue case" };
 const hoursBetween = (a: Date | null, b: Date | null) => (a && b ? (b.getTime() - a.getTime()) / 3_600_000 : null);
 
 export default async function AdminRescueCase({ params }: { params: Promise<{ id: string }> }) {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("rescues.view");
+  const canEdit = can(user, "rescues.edit");
+  const canDecide = can(user, "rescues.approve");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { r, timeline, photos, rescuers, duplicates } = await api<RescueCase>(`/api/admin/rescues/${id}`);
   const open = ["pending", "approved", "assigned", "accepted", "in_progress"].includes(r.status);
-  const canAssign = ["pending", "approved", "assigned", "accepted"].includes(r.status);
+  const assignable = ["approved", "assigned", "accepted"].includes(r.status);
 
   return (
     <div className="animate-fade-in">
@@ -44,7 +47,6 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
         title={`${labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)}, ${labelOf(RESCUE_SITUATIONS, r.situation).toLowerCase()}`}
         meta={
           <>
-            <span className="font-mono text-xs text-muted-foreground">{r.reference_code}</span>
             <RescueStatusBadge value={r.status} />
             <UrgencyBadge value={r.urgency} />
             {r.duplicate_ref && <Badge tone="neutral">Duplicate of {r.duplicate_ref}</Badge>}
@@ -52,9 +54,9 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
         }
         actions={
           <>
-            <NoteDialog reportId={r.id} staff triggerLabel="Add note" />
-            {canAssign && r.status !== "pending" && <AssignDialog reportId={r.id} rescuers={rescuers} currentId={r.assigned_rescuer_id} />}
-            <StatusDialog reportId={r.id} current={r.status} />
+            {canEdit && <NoteDialog reportId={r.id} staff triggerLabel="Add note" />}
+            {canEdit && <StatusDialog reportId={r.id} current={r.status} />}
+            {canDecide && assignable && <AssignDialog reportId={r.id} rescuers={rescuers} currentId={r.assigned_rescuer_id} />}
           </>
         }
       />
@@ -68,7 +70,7 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
                 <Link href={`/admin/rescues/${d.other_id}`} className="font-medium underline">{d.other_ref}</Link>
                 <RescueStatusBadge value={d.other_status} />
                 <span className="text-muted-foreground">{d.reasons.join(" · ")}</span>
-                {d.other_created < r.created_at && <MergeButton reportId={r.id} originalId={d.other_id} originalRef={d.other_ref} />}
+                {canDecide && d.other_created < r.created_at && <MergeButton reportId={r.id} originalId={d.other_id} originalRef={d.other_ref} />}
               </li>
             ))}
           </ul>
@@ -77,7 +79,7 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
 
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
-          {r.status === "pending" && (
+          {canDecide && r.status === "pending" && (
             <Panel title="Review this report" description="Approve it to send it to the rescue queue, or reject it with a reason the reporter can act on.">
               <ReviewPanel reportId={r.id} urgency={r.urgency} />
             </Panel>
@@ -86,8 +88,8 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
             <Panel title="Outcome">
               <p className="font-medium">{labelOf(RESCUE_OUTCOME_LABELS, r.outcome)}</p>
               {r.outcome_notes && <p className="mt-1 text-sm text-muted-foreground">{r.outcome_notes}</p>}
-              {r.outcome_shelter_name && <p className="mt-2 text-sm">Shelter: <Link className="text-primary hover:underline" href={`/admin/shelters/${r.outcome_shelter_id}`}>{r.outcome_shelter_name}</Link></p>}
-              {r.outcome_service_name && <p className="mt-2 text-sm">Clinic: <Link className="text-primary hover:underline" href={`/admin/services/${r.outcome_service_id}`}>{r.outcome_service_name}</Link></p>}
+              {r.outcome_shelter_name && <p className="mt-2 text-sm">Shelter: <TextLink href={can(user, "shelters.view") && `/admin/shelters/${r.outcome_shelter_id}`}>{r.outcome_shelter_name}</TextLink></p>}
+              {r.outcome_service_name && <p className="mt-2 text-sm">Clinic: <TextLink href={can(user, "services.view") && `/admin/services/${r.outcome_service_id}`}>{r.outcome_service_name}</TextLink></p>}
             </Panel>
           )}
           <Panel title="Report">
@@ -111,12 +113,12 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
                 { label: "Reported", value: formatDateTime(r.created_at) },
                 { label: "Reviewed", value: r.reviewed_at ? `${formatDateTime(r.reviewed_at)}${r.reviewer_name ? ` by ${r.reviewer_name}` : ""}` : null },
                 { label: "Time to accept", value: formatDuration(hoursBetween(r.assigned_at, r.accepted_at)) },
-                { label: "Time to resolve", value: r.resolved_at ? formatDuration(hoursBetween(r.created_at, r.resolved_at)) : open ? `Open for ${formatRelative(r.created_at).replace(" ago", "")}` : null },
+                { label: "Time to resolve", value: r.resolved_at ? formatDuration(hoursBetween(r.created_at, r.resolved_at)) : open ? `Open for ${formatDuration(hoursBetween(r.created_at, new Date()))}` : null },
               ]}
             />
           </Panel>
           <Panel title="Timeline">
-            <RescueTimeline entries={timeline} viewerId={admin.id} viewer="staff" />
+            <RescueTimeline entries={timeline} viewerId={user.id} viewer="staff" />
           </Panel>
         </div>
 
@@ -145,7 +147,7 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
               </div>
             ) : (
               <div className="text-sm text-muted-foreground">
-                {r.status === "pending" ? "Approve the report first, then assign the nearest available rescuer." : r.status === "approved" ? "No rescuer yet." : "No rescuer was assigned."}
+                {r.status === "pending" ? "A rescuer can be assigned once the report is approved." : r.status === "approved" ? "No rescuer yet." : "No rescuer was assigned."}
                 {r.status === "approved" && rescuers[0] && (
                   <p className="mt-2">Nearest: <span className="text-foreground">{rescuers[0].full_name}</span>, {rescuers[0].distance_km} km away.</p>
                 )}

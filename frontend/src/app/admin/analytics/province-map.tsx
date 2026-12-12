@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ChoroplethDatum } from "@/components/map/choropleth-map";
 import { LazyChoroplethMap } from "@/components/map/lazy";
-import { cn } from "@/utils";
+import { Segmented } from "@/components/ui/segmented";
 
 export type ProvinceMetric = { key: string; label: string; unit: string; data: ChoroplethDatum[] };
 
@@ -13,22 +13,7 @@ export function ProvinceMap({ metrics }: { metrics: ProvinceMetric[] }) {
   const metric = metrics.find((m) => m.key === active) ?? metrics[0];
   return (
     <div>
-      <div role="tablist" aria-label="Map metric" className="mb-3 flex flex-wrap gap-1">
-        {metrics.map((m) => (
-          <button
-            key={m.key}
-            role="tab"
-            aria-selected={m.key === active}
-            onClick={() => setActive(m.key)}
-            className={cn(
-              "h-8 rounded-md px-3 text-sm transition-colors",
-              m.key === active ? "bg-foreground text-background" : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
-            )}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Show on the map" className="mb-3" value={active} options={metrics.map((m) => ({ value: m.key, label: m.label }))} onChange={setActive} />
       <div className="overflow-hidden rounded-md border border-border">
         <LazyChoroplethMap data={metric.data} label={metric.unit} className="h-[460px]" />
       </div>

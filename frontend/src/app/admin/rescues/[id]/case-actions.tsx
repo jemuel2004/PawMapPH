@@ -19,13 +19,12 @@ export function ReviewPanel({ reportId, urgency }: { reportId: number; urgency: 
     <form onSubmit={onSubmit} className="space-y-3" noValidate>
       <input type="hidden" name="reportId" value={reportId} />
       <input type="hidden" name="decision" value={decision} />
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Decision">
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Decision">
         {(["approve", "reject"] as const).map((d) => (
           <button
             key={d}
             type="button"
-            role="radio"
-            aria-checked={decision === d}
+            aria-pressed={decision === d}
             onClick={() => setDecision(d)}
             className={cn(
               "flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors",

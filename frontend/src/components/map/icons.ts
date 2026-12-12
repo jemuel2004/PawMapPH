@@ -134,3 +134,12 @@ export function iconDataUrl(id: string) {
   dataUrls.set(id, url);
   return url;
 }
+
+/** The pin for one exact place. */
+export function pinElement(color = "#b8492a") {
+  const el = document.createElement("div");
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", "Pin on the map");
+  el.innerHTML = `<svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.6 15.4 42 16 42.6a1.4 1.4 0 0 0 2 0C18.6 42 33 28.6 33 16.7 33 8 25.8 1 17 1Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16.5" r="5.5" fill="#fff"/></svg>`;
+  return el;
+}

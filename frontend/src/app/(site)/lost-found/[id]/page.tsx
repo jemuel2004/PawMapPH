@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { DescriptionList, Panel } from "@/components/ui/layout-bits";
 import { getCurrentUser } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { LF_AGE_LABELS, LF_KIND_LABELS, LF_LOCATION_LABELS, PET_TYPES, SEX_LABELS, SIZE_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatDistance, formatRelative } from "@pawmap/shared/format";
 import { labelOf, telHref } from "@/utils";
@@ -21,7 +22,8 @@ import { DetailTop } from "@/components/shared/share-button";
 type LostFoundPage = {
   report: LostFoundRow;
   isOwner: boolean;
-  isAdmin: boolean;
+  /** Sees hidden posts and matches, as people who look after lost and found do. */
+  isModerator: boolean;
   matches: MatchRow[];
   responses: { id: number; message: string; contact_info: string; created_at: Date; sender: string }[];
   approx: number;
@@ -45,7 +47,7 @@ const yesNo = (v: boolean | null) => (v === null ? null : v ? "Yes" : "No");
 export default async function LostFoundDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const [{ report: r, isOwner, isAdmin, matches, responses, approx }, user] = await Promise.all([load(Number(id)), getCurrentUser()]);
+  const [{ report: r, isOwner, isModerator, matches, responses, approx }, user] = await Promise.all([load(Number(id)), getCurrentUser()]);
   const title = r.pet_name ?? `${labelOf(LF_KIND_LABELS, r.kind)} ${labelOf(PET_TYPES, r.animal_type).toLowerCase()}`;
 
   return (
@@ -56,7 +58,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
         share={r.status === "active" ? `${labelOf(LF_KIND_LABELS, r.kind)}: ${title}` : undefined}
         shareText={`${r.kind === "lost" ? "Have you seen this pet?" : "Is this your pet?"} ${[r.city_name, formatDate(r.event_date)].filter(Boolean).join(", ")}`}
       />
-      <div className="rise mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <h1 className="text-3xl font-bold sm:text-4xl">{title}</h1>
         <Badge tone={r.kind === "lost" ? "serious" : "info"}>{labelOf(LF_KIND_LABELS, r.kind)}</Badge>
         <LostFoundStatusBadge value={r.status} />
@@ -74,7 +76,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
         <p className="mt-4 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger-foreground">Not published: {r.status_reason}</p>
       )}
 
-      <div className="rise [--rise-delay:120ms] mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           <div className="grid gap-2">
             <AnimalPhoto photoId={r.photos[0]} type={r.animal_type} alt={title} sizes="lg" className="aspect-[4/3] w-full rounded-2xl border border-border shadow-xs" />
@@ -82,7 +84,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
               <div className="grid grid-cols-4 gap-2">
                 {r.photos.slice(1).map((p) => (
                   <a key={p} href={`/api/files/${p}`} target="_blank" rel="noreferrer">
-                    <AnimalPhoto photoId={p} alt={`${title} photo`} className="aspect-square w-full rounded-xl border border-border transition-[opacity,scale] duration-200 hover:scale-[1.03] hover:opacity-90" />
+                    <AnimalPhoto photoId={p} alt={`${title} photo`} className="aspect-square w-full rounded-xl border border-border transition-opacity duration-150 hover:opacity-85" />
                   </a>
                 ))}
               </div>
@@ -106,7 +108,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
             />
           </Panel>
 
-          {(isOwner || isAdmin) && (
+          {(isOwner || isModerator) && (
             <Panel title="Possible matches" description={`${r.kind === "lost" ? "Found" : "Lost"} reports nearby that look similar`} bodyClassName="p-0">
               {matches.length === 0 ? (
                 <p className="px-5 py-6 text-sm text-muted-foreground">No similar reports yet. We check again every time someone posts nearby.</p>
@@ -169,6 +171,8 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
                   <p className="text-muted-foreground">Sign in to contact the person who posted.</p>
                   <Link href={`/login?next=/lost-found/${r.id}`} className={buttonClass("primary", "md", "mt-3 w-full")}>Sign in to respond</Link>
                 </div>
+              ) : !can(user, "posts.create") ? (
+                <p className="text-sm text-muted-foreground">Your role doesn&apos;t include messaging people about lost and found pets.</p>
               ) : (
                 <>
                   {r.show_phone && r.contact_phone && (
@@ -181,7 +185,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
               )}
             </Panel>
           ) : null}
-          {matches.length > 0 && isAdmin && !isOwner && (
+          {matches.length > 0 && isModerator && !isOwner && (
             <p className="text-xs text-muted-foreground">Closest match is {formatDistance(matches[0].distance_m)} away.</p>
           )}
         </div>

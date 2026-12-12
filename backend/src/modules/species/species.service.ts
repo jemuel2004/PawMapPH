@@ -1,17 +1,18 @@
 import { z } from "zod";
-import { fail, parseInput, unexpected, type ActionResult } from "@pawmap/shared/action";
+import { fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
 import { audit } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { IUCN_LABELS } from "@pawmap/shared/constants";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { readListParams } from "@pawmap/shared/list-params";
 import { sql } from "@/config/database";
 import { notFound } from "@/utils/http-error";
 import { enrichSpeciesById } from "@/lib/enrich";
 import { clearTileCache } from "@/lib/map-tiles";
+import { contains } from "@/lib/search";
 import { checkbox, optionalEnum, optionalText, optionalUrl } from "@pawmap/shared/validation";
 
 export async function updateSpecies(input: Record<string, unknown>): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("species.edit");
   const parsed = parseInput(
     z.object({
       id: z.coerce.number().int().positive(),
@@ -33,38 +34,47 @@ export async function updateSpecies(input: Record<string, unknown>): Promise<Act
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   try {
-    const [before] = await sql<{ is_sensitive: boolean; scientific_name: string }[]>`SELECT is_sensitive, scientific_name FROM species WHERE id = ${d.id}`;
-    if (!before) return fail("Species not found.");
-    await sql`
-      UPDATE species SET common_name = ${d.commonName}, local_names = ${d.localNames}, category_id = ${d.categoryId ?? null},
-             iucn_status = ${d.iucnStatus}, is_endemic = ${d.endemic === "yes" ? true : d.endemic === "no" ? false : null},
-             is_sensitive = ${d.sensitive}, description = ${d.description}, habitat = ${d.habitat},
-             description_source = ${d.descriptionSource},
-             description_license = CASE WHEN ${d.descriptionSource}::text IS NULL THEN NULL ELSE description_license END,
-             image_url = ${d.imageUrl}, image_credit = ${d.imageCredit}, image_license = ${d.imageLicense}
-       WHERE id = ${d.id}`;
-    // Sensitivity and category apply to every record of the species.
-    const cascaded = await sql`
-      UPDATE observations SET is_sensitive = ${d.sensitive}, category_id = coalesce(${d.categoryId ?? null}, category_id)
-       WHERE species_id = ${d.id} AND (is_sensitive IS DISTINCT FROM ${d.sensitive} OR category_id IS DISTINCT FROM coalesce(${d.categoryId ?? null}, category_id))`;
-    if (cascaded.count) clearTileCache();
-    await audit({
-      actor: admin, action: "species.updated", entityType: "species", entityId: d.id,
-      summary: `Edited species ${before.scientific_name}${before.is_sensitive !== d.sensitive ? (d.sensitive ? " and hid exact locations" : " and showed exact locations") : ""}`,
-      details: { recordsUpdated: cascaded.count },
+    const { before, updated } = await sql.begin(async (tx) => {
+      const [before] = await tx<{ is_sensitive: boolean; scientific_name: string }[]>`
+        SELECT is_sensitive, scientific_name FROM species WHERE id = ${d.id} FOR UPDATE`;
+      if (!before) throw refuse("Species not found.");
+      if (before.is_sensitive && !d.sensitive && !user.canViewSensitive) {
+        throw refuse("Only people who can see sensitive locations can make this species' locations public.", {
+          sensitive: "Ask an administrator to change this",
+        });
+      }
+      await tx`
+        UPDATE species SET common_name = ${d.commonName}, local_names = ${d.localNames}, category_id = ${d.categoryId ?? null},
+               iucn_status = ${d.iucnStatus}, is_endemic = ${d.endemic === "yes" ? true : d.endemic === "no" ? false : null},
+               is_sensitive = ${d.sensitive}, description = ${d.description}, habitat = ${d.habitat},
+               description_source = ${d.descriptionSource},
+               description_license = CASE WHEN ${d.descriptionSource}::text IS NULL THEN NULL ELSE description_license END,
+               image_url = ${d.imageUrl}, image_credit = ${d.imageCredit}, image_license = ${d.imageLicense}
+         WHERE id = ${d.id}`;
+      // Sensitivity and category apply to every record of the species.
+      const cascaded = await tx`
+        UPDATE observations SET is_sensitive = ${d.sensitive}, category_id = coalesce(${d.categoryId ?? null}, category_id)
+         WHERE species_id = ${d.id} AND (is_sensitive IS DISTINCT FROM ${d.sensitive} OR category_id IS DISTINCT FROM coalesce(${d.categoryId ?? null}, category_id))`;
+      return { before, updated: cascaded.count };
     });
-    return { ok: true, message: cascaded.count ? `Saved. ${cascaded.count.toLocaleString()} records were updated to match.` : "Species saved." };
+    if (updated) clearTileCache();
+    await audit({
+      actor: user, action: "species.updated", entityType: "species", entityId: d.id,
+      summary: `Edited species ${before.scientific_name}${before.is_sensitive !== d.sensitive ? (d.sensitive ? " and hid exact locations" : " and showed exact locations") : ""}`,
+      details: { recordsUpdated: updated },
+    });
+    return { ok: true, message: updated ? `Saved. ${updated.toLocaleString()} records were updated to match.` : "Species saved." };
   } catch (err) {
     return unexpected(err, "updateSpecies");
   }
 }
 
 export async function refreshSpeciesInfo(id: number): Promise<ActionResult> {
-  const admin = await requireRole("admin");
+  const user = await requirePermission("species.edit");
   try {
     const filled = await enrichSpeciesById(id);
     if (filled === null) return fail("Species not found.");
-    await audit({ actor: admin, action: "species.enriched", entityType: "species", entityId: id, summary: `Looked up species #${id} on GBIF and Wikipedia`, details: { filled } });
+    await audit({ actor: user, action: "species.enriched", entityType: "species", entityId: id, summary: `Looked up species #${id} on GBIF and Wikipedia`, details: { filled } });
     return filled.length
       ? { ok: true, message: `Filled in: ${filled.map((f) => f.replace(/_/g, " ")).join(", ")}.` }
       : { ok: true, message: "Nothing new was found. Empty fields stay empty for you to fill in." };
@@ -76,11 +86,10 @@ export async function refreshSpeciesInfo(id: number): Promise<ActionResult> {
 /** Species whose scientific, common or local names match (typeahead). */
 export async function search(q: string, limit: number) {
   if (q.length < 2) return [];
-  const pattern = likePattern(q);
   return sql`
     SELECT id, slug, scientific_name, common_name, iucn_status, observation_count, image_url
       FROM species
-     WHERE scientific_name ILIKE ${pattern} OR common_name ILIKE ${pattern} OR local_names ILIKE ${pattern}
+     WHERE ${contains(q, "scientific_name", "common_name", "local_names")}
      ORDER BY (lower(coalesce(common_name, '')) = lower(${q}) OR lower(scientific_name) = lower(${q})) DESC,
               observation_count DESC
      LIMIT ${limit}`;
@@ -92,14 +101,13 @@ export async function directory(sp: Record<string, string | undefined>) {
   const category = p.get("category");
   const iucn = p.get("iucn");
   const scope = p.get("scope");
-  const pattern = p.q ? likePattern(p.q) : null;
 
   const where = sql`
     s.observation_count > 0
     ${scope === "all" ? sql`` : sql`AND s.rank IN ('SPECIES', 'SUBSPECIES', 'VARIETY', 'FORM')`}
     ${category && /^\d+$/.test(category) ? sql`AND s.category_id = ${category}` : sql``}
     ${iucn === "threatened" ? sql`AND s.iucn_status IN ('CR', 'EN', 'VU')` : iucn && iucn in IUCN_LABELS ? sql`AND s.iucn_status = ${iucn}` : sql``}
-    ${pattern ? sql`AND (s.common_name ILIKE ${pattern} OR s.scientific_name ILIKE ${pattern} OR s.local_names ILIKE ${pattern} OR s.family ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "s.common_name", "s.scientific_name", "s.local_names", "s.family")})` : sql``}`;
   const order =
     p.sort === "name" ? sql`coalesce(s.common_name, s.scientific_name)` :
     p.sort === "threat" ? sql`array_position(ARRAY['CR','EN','VU','NT','LC','DD','NE']::text[], s.iucn_status) NULLS LAST, s.observation_count DESC` :
@@ -168,14 +176,13 @@ export async function adminList(sp: Record<string, string | undefined>) {
   const iucn = p.get("iucn");
   const missing = p.get("missing");
   const sensitive = p.get("sensitive");
-  const pattern = p.q ? likePattern(p.q) : null;
   const where = sql`
     TRUE
     ${category === "none" ? sql`AND s.category_id IS NULL` : category ? sql`AND s.category_id = ${category}` : sql``}
     ${iucn === "none" ? sql`AND s.iucn_status IS NULL` : iucn && iucn in IUCN_LABELS ? sql`AND s.iucn_status = ${iucn}` : sql``}
     ${missing === "description" ? sql`AND s.description IS NULL` : missing === "common" ? sql`AND s.common_name IS NULL` : missing === "photo" ? sql`AND s.image_url IS NULL` : sql``}
     ${sensitive === "1" ? sql`AND s.is_sensitive` : sql``}
-    ${pattern ? sql`AND (s.scientific_name ILIKE ${pattern} OR s.common_name ILIKE ${pattern} OR s.family ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "s.scientific_name", "s.common_name", "s.family")})` : sql``}`;
   const order = p.sort === "name" ? sql`s.scientific_name ${p.dir === "asc" ? sql`ASC` : sql`DESC`}` : sql`s.observation_count ${p.dir === "asc" ? sql`ASC` : sql`DESC`}`;
 
   const [rows, [{ total }], categories] = await Promise.all([

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { auditController as c } from "./audit.controller";
-import { allow } from "@/middleware/auth";
+import { permit } from "@/middleware/auth";
 
 export const auditRoutes = Router();
-auditRoutes.get("/admin/audit", allow("admin"), c.adminList);
+auditRoutes.get("/admin/audit", permit("audit.view"), c.adminList);

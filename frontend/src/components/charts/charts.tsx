@@ -1,7 +1,6 @@
 "use client";
 
 import { ChartColumn, ChartNoAxesColumn, Table2 } from "lucide-react";
-import { useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import {
   Bar,
@@ -17,30 +16,30 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import { cn } from "@/utils";
+import { formatNumber } from "@pawmap/shared/format";
 
 /*
  * Chart conventions (dataviz skill): one series uses slot 1 and has no legend;
  * two or more series get a legend; bars are <= 24px with rounded data ends;
- * gridlines are solid hairlines; every chart can switch to a table view.
- * Bars grow and lines draw in once when a chart appears (never under reduced
- * motion), so the eye is led to the data without waiting on it.
+ * gridlines are solid hairlines; every chart can switch to a table view; the
+ * data is there at once instead of drawing itself.
  */
-
-/** Recharts animation props shared by every series. */
-function useDrawIn() {
-  const reduce = useReducedMotion();
-  return (index = 0) => ({ isAnimationActive: !reduce, animationDuration: 700, animationBegin: index * 120, animationEasing: "ease-out" as const });
-}
 
 export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
 
 const compact = new Intl.NumberFormat("en-PH", { notation: "compact", maximumFractionDigits: 1 });
+/** The names of the series are in the usual text color: the mark beside each carries its own. */
+const legend = {
+  wrapperStyle: { fontSize: 13, paddingTop: 4 },
+  formatter: (name: string) => <span style={{ color: "var(--muted-foreground)" }}>{name}</span>,
+};
+
 const tick = { fill: "var(--chart-muted)", fontSize: 12 };
 
 export type Datum = { label: string; [series: string]: string | number };
 export type Series = { key: string; label: string; color?: string };
 
-function TooltipBox({ active, payload, label, valueFormat }: TooltipContentProps<number, string> & { valueFormat?: (v: number) => string }) {
+function TooltipBox({ active, payload, label }: TooltipContentProps<number, string>) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-md border border-border bg-surface px-3 py-2 text-xs shadow-md">
@@ -49,7 +48,7 @@ function TooltipBox({ active, payload, label, valueFormat }: TooltipContentProps
         {payload.map((p) => (
           <li key={String(p.dataKey)} className="flex items-center gap-2">
             <span className="h-0.5 w-3 rounded-full" style={{ background: p.color }} aria-hidden />
-            <span className="tabular text-sm font-semibold text-foreground">{valueFormat ? valueFormat(Number(p.value)) : Number(p.value).toLocaleString()}</span>
+            <span className="tabular text-sm font-semibold text-foreground">{formatNumber(Number(p.value))}</span>
             {payload.length > 1 && <span className="text-muted-foreground">{p.name}</span>}
           </li>
         ))}
@@ -101,14 +100,12 @@ export function ChartFrame({
       </div>
       <div className="px-2 pb-3 pt-2 sm:px-3">
         {!hasData ? (
-          <div className="flex animate-fade-in flex-col items-center justify-center gap-3 text-sm text-muted-foreground" style={{ height }}>
-            <span className="flex size-12 items-center justify-center rounded-full bg-surface-muted text-subtle-foreground">
-              <ChartNoAxesColumn className="size-5" aria-hidden />
-            </span>
+          <div className="flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground" style={{ height }}>
+            <ChartNoAxesColumn className="size-7 stroke-[1.5] text-subtle-foreground" aria-hidden />
             {empty ?? "No data for this period yet"}
           </div>
         ) : table ? (
-          <div className="max-h-[320px] animate-fade-in overflow-auto px-2">
+          <div className="max-h-[320px] overflow-auto px-2">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -120,14 +117,14 @@ export function ChartFrame({
                 {data.map((d) => (
                   <tr key={d.label} className="border-b border-border last:border-0">
                     <td className="py-1.5">{d.label}</td>
-                    {series.map((s) => <td key={s.key} className="tabular py-1.5 text-right">{Number(d[s.key] ?? 0).toLocaleString()}</td>)}
+                    {series.map((s) => <td key={s.key} className="tabular py-1.5 text-right">{formatNumber(d[s.key] ?? 0)}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
-          <div className="animate-fade-in" style={{ height }}>{children}</div>
+          <div style={{ height }}>{children}</div>
         )}
       </div>
     </section>
@@ -135,13 +132,12 @@ export function ChartFrame({
 }
 
 export function ColumnChart({
-  title, description, data, series, height = 260, stacked, valueFormat, className, empty,
+  title, description, data, series, height = 260, stacked, className, empty,
 }: {
   title: string; description?: ReactNode; data: Datum[]; series: Series[]; height?: number; stacked?: boolean;
-  valueFormat?: (v: number) => string; className?: string; empty?: string;
+  className?: string; empty?: string;
 }) {
   const multi = series.length > 1;
-  const drawIn = useDrawIn();
   return (
     <ChartFrame title={title} description={description} data={data} series={series} height={height} className={className} empty={empty}>
       <ResponsiveContainer width="100%" height="100%">
@@ -149,8 +145,8 @@ export function ColumnChart({
           <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
           <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} interval="preserveStartEnd" minTickGap={8} />
           <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v: number) => compact.format(v)} allowDecimals={false} width={44} />
-          <Tooltip cursor={{ fill: "var(--surface-muted)" }} content={(p) => <TooltipBox {...(p as TooltipContentProps<number, string>)} valueFormat={valueFormat} />} />
-          {multi && <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 13, color: "var(--muted-foreground)", paddingTop: 4 }} />}
+          <Tooltip cursor={{ fill: "var(--surface-muted)" }} content={(p) => <TooltipBox {...(p as TooltipContentProps<number, string>)} />} />
+          {multi && <Legend {...legend} iconType="square" iconSize={10} />}
           {series.map((s, i) => (
             <Bar
               key={s.key}
@@ -162,7 +158,7 @@ export function ColumnChart({
               radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : 0) : [4, 4, 0, 0]}
               stroke={stacked ? "var(--chart-surface)" : undefined}
               strokeWidth={stacked ? 1 : 0}
-              {...drawIn(stacked ? 0 : i)}
+              isAnimationActive={false}
             />
           ))}
         </RBarChart>
@@ -180,7 +176,6 @@ export function BarList({
 }) {
   const rows: Datum[] = data.map((d) => ({ label: d.label, value: d.value }));
   const h = height ?? Math.max(160, data.length * 32 + 20);
-  const drawIn = useDrawIn();
   return (
     <ChartFrame title={title} description={description} data={rows} series={[{ key: "value", label: valueLabel }]} height={h} className={className} empty={empty}>
       <ResponsiveContainer width="100%" height="100%">
@@ -195,7 +190,7 @@ export function BarList({
             fill={SERIES[0]}
             maxBarSize={20}
             radius={[0, 4, 4, 0]}
-            {...drawIn()}
+            isAnimationActive={false}
             label={{ position: "right", fill: "var(--muted-foreground)", fontSize: 12, formatter: (v: unknown) => compact.format(Number(v)) }}
           />
         </RBarChart>
@@ -205,13 +200,12 @@ export function BarList({
 }
 
 export function TrendChart({
-  title, description, data, series, height = 260, valueFormat, className, empty,
+  title, description, data, series, height = 260, className, empty,
 }: {
   title: string; description?: ReactNode; data: Datum[]; series: Series[]; height?: number;
-  valueFormat?: (v: number) => string; className?: string; empty?: string;
+  className?: string; empty?: string;
 }) {
   const multi = series.length > 1;
-  const drawIn = useDrawIn();
   return (
     <ChartFrame title={title} description={description} data={data} series={series} height={height} className={className} empty={empty}>
       <ResponsiveContainer width="100%" height="100%">
@@ -219,8 +213,8 @@ export function TrendChart({
           <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
           <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} interval="preserveStartEnd" minTickGap={16} />
           <YAxis tick={tick} tickLine={false} axisLine={false} tickFormatter={(v: number) => compact.format(v)} allowDecimals={false} width={44} />
-          <Tooltip cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1 }} content={(p) => <TooltipBox {...(p as TooltipContentProps<number, string>)} valueFormat={valueFormat} />} />
-          {multi && <Legend iconType="plainline" iconSize={14} wrapperStyle={{ fontSize: 13, color: "var(--muted-foreground)", paddingTop: 4 }} />}
+          <Tooltip cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1 }} content={(p) => <TooltipBox {...(p as TooltipContentProps<number, string>)} />} />
+          {multi && <Legend {...legend} iconType="plainline" iconSize={14} />}
           {series.map((s, i) => (
             <Line
               key={s.key}
@@ -232,7 +226,7 @@ export function TrendChart({
               strokeLinecap="round"
               dot={data.length <= 16 ? { r: 3.5, strokeWidth: 2, stroke: "var(--chart-surface)", fill: s.color ?? SERIES[i] } : false}
               activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--chart-surface)" }}
-              {...drawIn(i)}
+              isAnimationActive={false}
             />
           ))}
         </RLineChart>

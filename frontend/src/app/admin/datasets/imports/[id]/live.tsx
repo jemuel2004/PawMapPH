@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ProgressBar } from "@/components/ui/layout-bits";
 import { toast, toastResult } from "@/utils/toast";
+import { formatNumber } from "@pawmap/shared/format";
 
 type Status = {
   status: string; total_rows: number | null; processed_rows: number; inserted_rows: number; updated_rows: number;
@@ -19,7 +20,7 @@ type Status = {
 const ACTIVE = ["queued", "running"];
 
 /** Polls the import's status while it runs, then refreshes the page once it finishes. */
-export function LiveImport({ id, initial, dryRun }: { id: number; initial: Status; dryRun: boolean }) {
+export function LiveImport({ id, initial, dryRun, canManage }: { id: number; initial: Status; dryRun: boolean; canManage: boolean }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [pending, start] = useTransition();
@@ -46,7 +47,7 @@ export function LiveImport({ id, initial, dryRun }: { id: number; initial: Statu
               if (next.status === "failed") toast.error("The import failed.", { description: next.error_message ?? undefined });
               else if (next.status === "cancelled") toast.info("The import was cancelled.");
               else toast.success(dryRun ? "Validation finished." : "Import finished.", {
-                description: `${next.inserted_rows.toLocaleString()} ${dryRun ? "would be added" : "added"}, ${next.error_rows.toLocaleString()} rejected.`,
+                description: `${formatNumber(next.inserted_rows)} ${dryRun ? "would be added" : "added"}, ${formatNumber(next.error_rows)} rejected.`,
               });
               router.refresh();
             }
@@ -82,40 +83,42 @@ export function LiveImport({ id, initial, dryRun }: { id: number; initial: Statu
             ? "Waiting for the background worker. If this doesn't start, make sure `npm run worker` (or `npm run dev`) is running."
             : running
               ? s.message ?? "Working…"
-              : `${s.processed_rows.toLocaleString()} rows checked`}
+              : `${formatNumber(s.processed_rows)} rows checked`}
         </span>
-        <div className="ml-auto flex gap-2">
-          {running && !s.cancel_requested && (
-            <ConfirmDialog
-              trigger={<Button variant="secondary" size="sm"><Ban /> Cancel</Button>}
-              title="Cancel this import?"
-              description="It stops after the current batch. Rows already saved stay in the database; re-importing later is safe."
-              confirmLabel="Cancel import"
-              tone="danger"
-              onConfirm={() => cancelImport(id)}
-            />
-          )}
-          {!running && (
-            <>
-              {dryRun && s.status !== "failed" && (
-                <Button size="sm" loading={pending} onClick={() => start(async () => {
-                  const r = await rerunImport(id, false);
+        {canManage && (
+          <div className="ml-auto flex gap-2">
+            {running && !s.cancel_requested && (
+              <ConfirmDialog
+                trigger={<Button variant="secondary" size="sm"><Ban /> Cancel</Button>}
+                title="Cancel this import?"
+                description="It stops after the current batch. Rows already saved stay in the database; re-importing later is safe."
+                confirmLabel="Cancel import"
+                tone="danger"
+                onConfirm={() => cancelImport(id)}
+              />
+            )}
+            {!running && (
+              <>
+                {dryRun && s.status !== "failed" && (
+                  <Button size="sm" loading={pending} onClick={() => start(async () => {
+                    const r = await rerunImport(id, false);
+                    toastResult(r);
+                    if (r.ok && r.redirect) router.push(r.redirect);
+                  })}>
+                    {!pending && <Play />} Import for real
+                  </Button>
+                )}
+                <Button variant="secondary" size="sm" disabled={pending} onClick={() => start(async () => {
+                  const r = await rerunImport(id, dryRun);
                   toastResult(r);
                   if (r.ok && r.redirect) router.push(r.redirect);
                 })}>
-                  {!pending && <Play />} Import for real
+                  <RotateCcw /> Run again
                 </Button>
-              )}
-              <Button variant="secondary" size="sm" disabled={pending} onClick={() => start(async () => {
-                const r = await rerunImport(id, dryRun);
-                toastResult(r);
-                if (r.ok && r.redirect) router.push(r.redirect);
-              })}>
-                <RotateCcw /> Run again
-              </Button>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
       {running && <ProgressBar className="mt-4" value={fraction} label="Import progress" />}
       {s.status === "failed" && s.error_message && (
@@ -125,7 +128,7 @@ export function LiveImport({ id, initial, dryRun }: { id: number; initial: Statu
         {stats.map((x) => (
           <div key={x.label}>
             <dt className="text-xs text-muted-foreground">{x.label}</dt>
-            <dd className={`tabular mt-0.5 text-xl font-semibold ${x.danger && x.value ? "text-danger-foreground" : ""}`}>{x.value.toLocaleString()}</dd>
+            <dd className={`tabular mt-0.5 text-xl font-semibold ${x.danger && x.value ? "text-danger-foreground" : ""}`}>{formatNumber(x.value)}</dd>
           </div>
         ))}
       </dl>

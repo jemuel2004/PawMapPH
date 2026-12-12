@@ -32,22 +32,23 @@ export async function createSession(userId: string) {
   return id;
 }
 
+/** The id of the session this request came with, or null. */
+export async function currentSessionId() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
 export async function destroySession() {
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-  if (token) await sql`DELETE FROM sessions WHERE id = ${hashToken(token)}`;
-  store.delete(SESSION_COOKIE);
+  const id = await currentSessionId();
+  if (id) await sql`DELETE FROM sessions WHERE id = ${id}`;
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
 /** Signs a user out everywhere, e.g. after a password change or suspension, and ends sign-ins waiting for a code. */
 export async function revokeUserSessions(userId: string, exceptCurrent = false) {
   await sql`UPDATE auth_challenges SET closed_at = now() WHERE user_id = ${userId} AND consumed_at IS NULL AND closed_at IS NULL`;
-  const token = exceptCurrent ? (await cookies()).get(SESSION_COOKIE)?.value : undefined;
-  if (token) {
-    await sql`DELETE FROM sessions WHERE user_id = ${userId} AND id <> ${hashToken(token)}`;
-  } else {
-    await sql`DELETE FROM sessions WHERE user_id = ${userId}`;
-  }
+  const kept = exceptCurrent ? await currentSessionId() : null;
+  await sql`DELETE FROM sessions WHERE user_id = ${userId} ${kept ? sql`AND id <> ${kept}` : sql``}`;
 }
 
 /** The signed-in user for this request, or null. Loaded once per request. */
@@ -58,10 +59,14 @@ export function getCurrentUser(): Promise<SessionUser | null> {
   return state.user;
 }
 
+/** Asks the database again whether this request's session is still good, for connections that stay open. */
+export async function sessionIsActive(): Promise<boolean> {
+  return (await loadUser()) !== null;
+}
+
 async function loadUser(): Promise<SessionUser | null> {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  const id = hashToken(token);
+  const id = await currentSessionId();
+  if (!id) return null;
   const [row] = await sql<
     {
       id: string; email: string; full_name: string; phone: string | null; role: Role; status: UserStatus;

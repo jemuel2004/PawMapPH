@@ -1,8 +1,9 @@
 import { can } from "@pawmap/shared/permissions";
 import { sql } from "@/config/database";
 import type { SessionUser } from "@/lib/auth";
-import { cellSize, getCachedTile, observationWhere, readObservationFilters, renderObservationTile, setCachedTile } from "@/lib/map-tiles";
-import { getSettings } from "@/lib/settings";
+import { cellSize, getCachedTile, renderObservationTile, setCachedTile } from "@/lib/map-tiles";
+import { observationWhere, readObservationFilters } from "@/lib/record-filters";
+import { getSettings, sensitiveGridDeg } from "@/lib/settings";
 
 /**
  * One vector tile of wildlife records, clustered by zoom. Sensitive species are
@@ -11,8 +12,7 @@ import { getSettings } from "@/lib/settings";
 export async function observationTile(z: number, x: number, y: number, params: URLSearchParams, user: SessionUser | null) {
   const filters = readObservationFilters(params);
   const precise = params.get("precise") === "1" && Boolean(user?.canViewSensitive);
-  const settings = await getSettings();
-  const gridDeg = Math.max(0.01, settings["privacy.sensitive_grid_km"] / 111);
+  const gridDeg = sensitiveGridDeg(await getSettings());
 
   const key = `${z}/${x}/${y}|${JSON.stringify(filters)}|${precise ? 1 : 0}|${gridDeg}|${cellSize(z)}`;
   let tile = params.has("fresh") ? null : getCachedTile(key);
@@ -27,7 +27,7 @@ export async function observationTile(z: number, x: number, y: number, params: U
 export async function observationCount(params: URLSearchParams) {
   const filters = readObservationFilters(params);
   const [row] = await sql<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM observations o WHERE o.status = 'active' ${observationWhere(filters)}`;
+    SELECT count(*)::int AS n FROM observations o WHERE o.status = 'active' ${observationWhere(filters, false)}`;
   return row.n;
 }
 
@@ -60,11 +60,11 @@ const serviceProps = () => sql`
     'open24', v.is_24_hours, 'phone', v.phone, 'place', concat_ws(', ', c.name, p.name), 'address', v.address
   )`;
 
-/** Rescue statuses shown on the public map; staff also see reports awaiting review. */
+/** Rescue statuses shown on the public map; people who handle rescues also see reports awaiting review. */
 const PUBLIC_OPEN = ["approved", "assigned", "accepted", "in_progress"];
 
 async function precision(user: SessionUser | null) {
-  const precise = can(user?.role, "map.precise_locations");
+  const precise = can(user, "rescues.view", "rescue_locations.view");
   const settings = await getSettings();
   // Rounding step in degrees (~111 km per degree).
   const step = Math.max(0.0005, settings["privacy.public_location_precision_m"] / 111_000);
@@ -73,7 +73,7 @@ async function precision(user: SessionUser | null) {
 
 /**
  * GeoJSON for the smaller map layers. Public viewers get rescue and lost-pet
- * locations rounded to a coarse grid; admins and rescuers get exact points.
+ * locations rounded to a coarse grid; people who handle rescues get exact points.
  */
 export async function layer(name: Layer, params: URLSearchParams, user: SessionUser | null) {
   const { precise, step } = await precision(user);

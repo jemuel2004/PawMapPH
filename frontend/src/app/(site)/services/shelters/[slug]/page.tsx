@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ExternalLink, Flag, Globe, Mail, Navigation, Phone } from "lucide-react";
+import { ExternalLink, Globe, Mail, Navigation, Phone } from "lucide-react";
 import { ListingCard } from "@/components/shared/listing-card";
 import { LazyPointMap } from "@/components/map/lazy";
 import { VerificationBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
+import { CorrectionLink } from "@/components/shared/correction-link";
 import { Panel, ProgressBar } from "@/components/ui/layout-bits";
 import { ORG_TYPE_LABELS, PET_TYPES, SHELTER_SERVICE_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatRelative } from "@pawmap/shared/format";
@@ -41,7 +41,7 @@ export default async function ShelterPage({ params }: { params: Promise<{ slug: 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <DetailTop href="/services?type=shelters" label="Shelters and rescue groups" share={s.name} />
-      <div className="rise mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold sm:text-4xl">{s.name}</h1>
           <p className="mt-1 text-muted-foreground">{labelOf(ORG_TYPE_LABELS, s.org_type)}{s.place ? ` · ${s.place}` : ""}</p>
@@ -50,12 +50,10 @@ export default async function ShelterPage({ params }: { params: Promise<{ slug: 
             {!s.accepts_intake && <Badge tone="warning">Not accepting new animals</Badge>}
           </div>
         </div>
-        <Link href={`/feedback?target=shelter&id=${s.id}&label=${encodeURIComponent(s.name)}`} className={buttonClass("ghost", "sm", "text-muted-foreground")}>
-          <Flag /> Suggest a correction
-        </Link>
+        <CorrectionLink target="shelter" id={s.id} label={s.name} />
       </div>
 
-      <div className="rise [--rise-delay:120ms] mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           {s.description && <Panel title="About"><p className="leading-relaxed">{s.description}</p></Panel>}
           {(s.services.length > 0 || s.animals_accepted.length > 0) && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Eye, Pause, Pencil, Send, X } from "lucide-react";
+import { ChevronDown, Ellipsis, Eye, Pause, Pencil, Send, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { setListingStatus } from "@/actions/shelter";
@@ -9,8 +9,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { toastResult } from "@/utils/toast";
 
-/** Row menu for a listing: edit, publish or pause, view publicly, close. */
-export function ListingMenu({ id, name, status, publicVisible }: { id: number; name: string; status: string; publicVisible: boolean }) {
+/** What can be done with a listing: publish or pause, view publicly, close. In a list also edit. */
+export function ListingMenu({ id, name, status, publicVisible, inList }: { id: number; name: string; status: string; publicVisible: boolean; inList?: boolean }) {
   const [pending, start] = useTransition();
   const [confirmClose, setConfirmClose] = useState(false);
   const run = (to: "published" | "paused") => start(async () => toastResult(await setListingStatus(id, to)));
@@ -19,10 +19,12 @@ export function ListingMenu({ id, name, status, publicVisible }: { id: number; n
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}'s listing`} disabled={pending}><Ellipsis /></Button>
+          {inList
+            ? <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}'s listing`} disabled={pending}><Ellipsis /></Button>
+            : <Button variant="secondary" loading={pending}>Actions <ChevronDown /></Button>}
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem asChild><Link href={`/shelter/listings/${id}`}><Pencil /> Edit listing</Link></DropdownMenuItem>
+          {inList && <DropdownMenuItem asChild><Link href={`/shelter/listings/${id}`}><Pencil /> Edit listing</Link></DropdownMenuItem>}
           {status !== "published" && <DropdownMenuItem icon={<Send />} onSelect={() => run("published")}>Publish</DropdownMenuItem>}
           {status === "published" && <DropdownMenuItem icon={<Pause />} onSelect={() => run("paused")}>Pause applications</DropdownMenuItem>}
           {status === "published" && publicVisible && (

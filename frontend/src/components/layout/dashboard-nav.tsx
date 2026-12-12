@@ -13,10 +13,21 @@ import { useState, type ComponentType } from "react";
 import { Logo } from "@/components/shared/brand";
 import { CommandPalette } from "@/components/shared/command-palette";
 import { SheetContent } from "@/components/ui/dialog";
+import { formatNumber } from "@pawmap/shared/format";
+import { can, REPORT_PERMISSIONS, VERIFICATION_PERMISSIONS, type Permission } from "@pawmap/shared/permissions";
 import { cn } from "@/utils";
 
 export type NavArea = "admin" | "rescuer" | "shelter";
-type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; countKey?: string; exact?: boolean };
+export type NavCounts = Record<string, number | null>;
+type Item = {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  countKey?: string;
+  exact?: boolean;
+  /** Shown to people who hold any one of these, and to everyone in the area when left out. */
+  needs?: readonly Permission[];
+};
 /** A labelled group is a menu in the top bar (a section in the phone drawer); an unlabelled one shows its links directly. */
 type Group = { label?: string; short?: string; items: Item[] };
 
@@ -26,45 +37,45 @@ const NAV: Record<NavArea, Group[]> = {
     {
       label: "Operations",
       items: [
-        { href: "/admin/rescues", label: "Rescue reports", icon: Siren, countKey: "rescues" },
-        { href: "/admin/lost-found", label: "Lost and found", icon: Search, countKey: "lostFound" },
-        { href: "/admin/adoptions", label: "Adoptions", icon: Heart },
-        { href: "/admin/feedback", label: "Feedback", icon: MessageSquare, countKey: "feedback" },
+        { href: "/admin/rescues", label: "Rescue reports", icon: Siren, countKey: "rescues", needs: ["rescues.view"] },
+        { href: "/admin/lost-found", label: "Lost and found", icon: Search, countKey: "lostFound", needs: ["lostfound.view"] },
+        { href: "/admin/adoptions", label: "Adoptions", icon: Heart, needs: ["adoptions.view"] },
+        { href: "/admin/feedback", label: "Feedback", icon: MessageSquare, countKey: "feedback", needs: ["feedback.view"] },
       ],
     },
     {
       label: "Records and data",
       short: "Records",
       items: [
-        { href: "/admin/records", label: "Animal records", icon: MapPinned },
-        { href: "/admin/species", label: "Species", icon: PawPrint },
-        { href: "/admin/map", label: "Map management", icon: Map },
-        { href: "/admin/datasets", label: "Datasets", icon: Database },
-        { href: "/admin/verification", label: "Verification", icon: BadgeCheck, countKey: "verification" },
-        { href: "/admin/duplicates", label: "Duplicates", icon: Copy, countKey: "duplicates" },
+        { href: "/admin/records", label: "Animal records", icon: MapPinned, needs: ["records.view"] },
+        { href: "/admin/species", label: "Species", icon: PawPrint, needs: ["species.view"] },
+        { href: "/admin/map", label: "Map management", icon: Map, needs: ["records.view"] },
+        { href: "/admin/datasets", label: "Datasets", icon: Database, needs: ["datasets.view"] },
+        { href: "/admin/verification", label: "Verification", icon: BadgeCheck, countKey: "verification", needs: VERIFICATION_PERMISSIONS },
+        { href: "/admin/duplicates", label: "Duplicates", icon: Copy, countKey: "duplicates", needs: ["records.view", "rescues.view"] },
       ],
     },
     {
       label: "Directory",
       items: [
-        { href: "/admin/shelters", label: "Shelters", icon: House },
-        { href: "/admin/services", label: "Veterinary services", icon: Stethoscope },
+        { href: "/admin/shelters", label: "Shelters", icon: House, needs: ["shelters.view"] },
+        { href: "/admin/services", label: "Veterinary services", icon: Stethoscope, needs: ["services.view"] },
       ],
     },
     {
       label: "Insights",
       items: [
-        { href: "/admin/analytics", label: "Analytics", icon: ChartColumn },
-        { href: "/admin/reports", label: "Reports and exports", icon: FileText },
+        { href: "/admin/analytics", label: "Analytics", icon: ChartColumn, needs: ["analytics.view"] },
+        { href: "/admin/reports", label: "Reports and exports", icon: FileText, needs: REPORT_PERMISSIONS },
       ],
     },
     {
       label: "System",
       items: [
-        { href: "/admin/users", label: "Users", icon: Users },
-        { href: "/admin/notifications", label: "Notifications", icon: Megaphone },
-        { href: "/admin/audit", label: "Audit logs", icon: ScrollText },
-        { href: "/admin/settings", label: "Settings", icon: Settings },
+        { href: "/admin/users", label: "Users", icon: Users, needs: ["users.view"] },
+        { href: "/admin/notifications", label: "Notifications", icon: Megaphone, needs: ["notifications.view"] },
+        { href: "/admin/audit", label: "Audit logs", icon: ScrollText, needs: ["audit.view"] },
+        { href: "/admin/settings", label: "Settings", icon: Settings, needs: ["settings.view", "backups.view"] },
       ],
     },
   ],
@@ -72,8 +83,8 @@ const NAV: Record<NavArea, Group[]> = {
     {
       items: [
         { href: "/rescuer", label: "Dashboard", icon: LayoutDashboard, exact: true },
-        { href: "/rescuer/cases", label: "Assigned cases", icon: ClipboardList, countKey: "active" },
-        { href: "/rescuer/history", label: "Rescue history", icon: RotateCcwClock },
+        { href: "/rescuer/cases", label: "Assigned cases", icon: ClipboardList, countKey: "active", needs: ["cases.view"] },
+        { href: "/rescuer/history", label: "Rescue history", icon: RotateCcwClock, needs: ["cases.view"] },
         { href: "/rescuer/notifications", label: "Notifications", icon: Bell, countKey: "unread" },
         { href: "/rescuer/profile", label: "Profile and availability", icon: UserRound },
       ],
@@ -85,16 +96,16 @@ const NAV: Record<NavArea, Group[]> = {
       label: "Animals and capacity",
       short: "Animals",
       items: [
-        { href: "/shelter/animals", label: "Animals", icon: PawPrint },
+        { href: "/shelter/animals", label: "Animals", icon: PawPrint, needs: ["shelter_animals.view"] },
         { href: "/shelter/capacity", label: "Capacity", icon: Gauge },
       ],
     },
     {
       label: "Adoptions",
       items: [
-        { href: "/shelter/listings", label: "Adoption listings", icon: Heart },
-        { href: "/shelter/applications", label: "Applications", icon: Inbox, countKey: "applications" },
-        { href: "/shelter/adoptions", label: "Adoption history", icon: HeartHandshake },
+        { href: "/shelter/listings", label: "Adoption listings", icon: Heart, needs: ["shelter_listings.view"] },
+        { href: "/shelter/applications", label: "Applications", icon: Inbox, countKey: "applications", needs: ["shelter_applications.view"] },
+        { href: "/shelter/adoptions", label: "Adoption history", icon: HeartHandshake, needs: ["shelter_adoptions.view"] },
       ],
     },
     {
@@ -106,6 +117,14 @@ const NAV: Record<NavArea, Group[]> = {
   ],
 };
 
+/** The parts of an area's navigation someone can use. A section with one page left is a plain link. */
+function sectionsFor(area: NavArea, permissions: readonly Permission[]): Group[] {
+  return NAV[area]
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.needs || can({ permissions }, ...item.needs)) }))
+    .filter((group) => group.items.length > 0)
+    .map((group) => (group.items.length === 1 ? { items: group.items } : group));
+}
+
 const SUBTITLE: Record<NavArea, string> = { admin: "Administration", rescuer: "Rescuer", shelter: "Shelter management" };
 
 function useIsActive() {
@@ -113,7 +132,7 @@ function useIsActive() {
   return (item: Item) => (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`));
 }
 
-function Count({ value }: { value?: number }) {
+function Count({ value }: { value?: number | null }) {
   if (!value) return null;
   return (
     <span className="tabular rounded-full bg-surface-sunken px-1.5 text-2xs font-semibold leading-5 text-foreground">
@@ -134,29 +153,42 @@ function Highlight() {
   return <motion.span layoutId="dashboard-nav-pill" className="absolute inset-0 rounded-full bg-primary-soft" transition={{ type: "spring", stiffness: 480, damping: 38 }} />;
 }
 
-export function DashboardBrand({ area, logoUrl, onNavigate }: { area: NavArea; logoUrl?: string | null; onNavigate?: () => void }) {
-  return <Logo href={area === "admin" ? "/admin" : `/${area}`} subtitle={SUBTITLE[area]} src={logoUrl} onClick={onNavigate} className="shrink-0" />;
+/** `inBar`: the top bar of the narrowest phones has room for the name, not for the pin before it. */
+export function DashboardBrand({ area, logoUrl, inBar, onNavigate }: { area: NavArea; logoUrl?: string | null; inBar?: boolean; onNavigate?: () => void }) {
+  return (
+    <Logo
+      href={area === "admin" ? "/admin" : `/${area}`}
+      subtitle={SUBTITLE[area]}
+      src={logoUrl}
+      onClick={onNavigate}
+      className="shrink-0"
+      markClassName={inBar ? "max-[22rem]:hidden" : undefined}
+    />
+  );
 }
 
 /** The search palette for a dashboard: every page of the area, plus records through the API. */
-export function DashboardSearch({ area }: { area: NavArea }) {
+export function DashboardSearch({ area, permissions }: { area: NavArea; permissions: readonly Permission[] }) {
   const pages = [
-    ...NAV[area].flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.href, group: group.label ?? SUBTITLE[area] }))),
+    ...sectionsFor(area, permissions).flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.href, group: group.label ?? SUBTITLE[area] }))),
     { label: "View public site", href: "/", group: "PawMap PH" },
     { label: "Animal map", href: "/map", group: "PawMap PH" },
     { label: "Profile and password", href: "/account/profile", group: "Account", keywords: "photo settings" },
   ];
-  return <CommandPalette pages={pages} placeholder={area === "admin" ? "Search pages, reports, users and animals" : "Search pages, cases and animals"} />;
+  const held = (p: Permission) => can({ permissions }, p);
+  const topics = [held("rescues.view") && "reports", held("cases.view") && "cases", held("users.view") && "users"].filter(Boolean);
+  return <CommandPalette pages={pages} placeholder={`Search ${["pages", ...topics].join(", ")} and animals`} />;
 }
 
 /** Desktop navigation in the top bar: direct links, and a menu for each labelled section. */
-export function TopNav({ area, counts }: { area: NavArea; counts: Record<string, number> }) {
+export function TopNav({ area, permissions, counts }: { area: NavArea; permissions: readonly Permission[]; counts: NavCounts }) {
   const isActive = useIsActive();
-  const menus = NAV[area].filter((g) => g.label);
+  const sections = sectionsFor(area, permissions);
+  const menus = sections.filter((g) => g.label);
   return (
     <N.Root aria-label={SUBTITLE[area]} delayDuration={60} className="hidden h-full lg:block [&>div]:h-full">
       <N.List className="flex h-full items-center gap-1 xl:gap-2">
-        {NAV[area].flatMap((group) =>
+        {sections.flatMap((group) =>
           group.label
             ? [
                 <SectionMenu
@@ -194,7 +226,7 @@ function SectionMenu({
   alignEnd,
 }: {
   group: Group;
-  counts: Record<string, number>;
+  counts: NavCounts;
   isActive: (item: Item) => boolean;
   alignEnd: boolean;
 }) {
@@ -206,7 +238,7 @@ function SectionMenu({
         {current && <Highlight />}
         <span className="relative inline-flex items-center gap-1.5">
           {group.short ?? group.label}
-          {waiting > 0 && <span className="size-1.5 rounded-full bg-warning" aria-label={`${waiting.toLocaleString()} waiting`} />}
+          {waiting > 0 && <span className="size-1.5 rounded-full bg-warning" aria-label={`${formatNumber(waiting)} waiting`} />}
           <ChevronDown className="size-4 opacity-70 transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden />
         </span>
       </N.Trigger>
@@ -253,7 +285,7 @@ function SectionMenu({
 }
 
 /** Phones and tablets: every section in a drawer from the left. */
-export function MobileNav({ area, counts, logoUrl }: { area: NavArea; counts: Record<string, number>; logoUrl?: string | null }) {
+export function MobileNav({ area, permissions, counts, logoUrl }: { area: NavArea; permissions: readonly Permission[]; counts: NavCounts; logoUrl?: string | null }) {
   const [open, setOpen] = useState(false);
   const isActive = useIsActive();
   const close = () => setOpen(false);
@@ -273,7 +305,7 @@ export function MobileNav({ area, counts, logoUrl }: { area: NavArea; counts: Re
           </D.Close>
         </div>
         <nav aria-label={SUBTITLE[area]} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {NAV[area].map((group, gi) => (
+          {sectionsFor(area, permissions).map((group, gi) => (
             <div key={gi}>
               {group.label && <p className="mb-1 px-2.5 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{group.label}</p>}
               <ul className="space-y-0.5">

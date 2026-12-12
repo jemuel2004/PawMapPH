@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, MapPinned } from "lucide-react";
-import { FilterBar, ListProvider, PendingRegion, SearchInput } from "@/components/data/list-controls";
+import { FilterBar, ListProvider, PendingRegion } from "@/components/data/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Stat, StatStrip } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { formatNumber } from "@pawmap/shared/format";
 import { getParam, type SearchParams } from "@pawmap/shared/list-params";
 import { api, qs } from "@/services/api-client";
@@ -28,7 +29,7 @@ type Geography = {
 };
 
 export default async function GeographyPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("admin");
+  const canEdit = can(await requirePermission("settings.view"), "settings.manage");
   const sp = await searchParams;
   const q = getParam(sp, "q");
   const { totals, path, level, rows, matches } = await api<Geography>(`/api/admin/geography${qs(sp)}`);
@@ -54,16 +55,14 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <p className="text-muted-foreground">
           Codes and boundaries follow the Philippine Standard Geographic Code (PSA), from{" "}
-          <a href="https://github.com/faeldon/philippines-json-maps" className="text-primary hover:underline" target="_blank" rel="noreferrer">philippines-json-maps</a> (MIT license).
-          Records are placed in an area by their coordinates; run this after loading new boundaries or importing records.
+          <a href="https://github.com/faeldon/philippines-json-maps" className="text-primary underline" target="_blank" rel="noreferrer">philippines-json-maps</a> (MIT license).
+          Records are placed in an area by their coordinates{canEdit && "; run this after loading new boundaries or importing records"}.
         </p>
-        <ReassignButton />
+        {canEdit && <ReassignButton />}
       </div>
 
       <ListProvider>
-        <FilterBar filterKeys={["q"]}>
-          <SearchInput placeholder="Find a region, province, city or barangay" className="sm:w-96" />
-        </FilterBar>
+        <FilterBar search="Region, province, city or barangay" />
         <PendingRegion>
           {q ? (
             matches.length === 0 ? (
@@ -99,7 +98,7 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
                 <Table>
                   <THead>
                     <tr>
-                      <TH>{LEVEL_LABEL[level]} <span className="font-normal text-subtle-foreground">({rows.length.toLocaleString()})</span></TH>
+                      <TH>{LEVEL_LABEL[level]} <span className="font-normal text-subtle-foreground">({formatNumber(rows.length)})</span></TH>
                       <TH>PSGC code</TH>
                       <TH>Boundary</TH>
                       {level !== "barangay" && <TH className="text-right">Area</TH>}
@@ -117,12 +116,12 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
                             {href ? <Link href={href} className="font-medium hover:underline">{r.name}</Link> : <span className="font-medium">{r.name}</span>}
                             {r.kind && r.kind !== "province" && r.kind !== "municipality" && <span className="ml-2 text-xs capitalize text-muted-foreground">{r.kind}</span>}
                           </TD>
-                          <TD><code className="text-xs text-muted-foreground">{r.code}</code></TD>
-                          <TD>{r.has_boundary ? <span className="text-sm text-muted-foreground">Mapped</span> : <Badge tone="warning">Missing</Badge>}</TD>
-                          {level !== "barangay" && <TD className="tabular text-right text-muted-foreground">{r.area_km2 ? `${formatNumber(Number(r.area_km2))} km²` : "—"}</TD>}
-                          {CHILD[level] && <TD className="tabular text-right">{formatNumber(r.children)}</TD>}
-                          <TD className="tabular text-right">{formatNumber(r.records)}</TD>
-                          <TD className="tabular text-right">{formatNumber(r.reports)}</TD>
+                          <TD label="PSGC"><code className="text-xs text-muted-foreground">{r.code}</code></TD>
+                          <TD label="Boundary" data-empty={r.has_boundary || undefined}>{r.has_boundary ? <span className="text-sm text-muted-foreground">Mapped</span> : <Badge tone="warning">Missing</Badge>}</TD>
+                          {level !== "barangay" && <TD label="Area" className="tabular text-right text-muted-foreground">{r.area_km2 ? `${formatNumber(Number(r.area_km2))} km²` : "—"}</TD>}
+                          {CHILD[level] && <TD label={LEVEL_LABEL[CHILD[level]!]} className="tabular text-right">{formatNumber(r.children)}</TD>}
+                          <TD label="Animal records" className="tabular text-right">{formatNumber(r.records)}</TD>
+                          <TD label="Rescue reports" className="tabular text-right">{formatNumber(r.reports)}</TD>
                         </TR>
                       );
                     })}

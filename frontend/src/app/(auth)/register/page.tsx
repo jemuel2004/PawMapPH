@@ -16,7 +16,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
 
   return (
     // relative + overflow-hidden: the success state covers the whole card (auth-bits.tsx).
-    <div className="rise relative overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-md sm:p-8">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
       <h1 className="text-[1.75rem] font-bold leading-9">Create an account</h1>
       <p className="mt-1.5 text-muted-foreground">Free, and it takes about a minute.</p>
       {settings.registrationOpen ? (

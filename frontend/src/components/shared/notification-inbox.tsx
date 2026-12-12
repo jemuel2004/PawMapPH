@@ -19,12 +19,14 @@ export async function NotificationInbox({ page = 1, basePath }: { page?: number;
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {unread ? `${unread} unread of ${total}` : `${total} notifications, all read`}
-        </p>
-        <InboxActions hasUnread={unread > 0} hasRead={total - unread > 0} />
-      </div>
+      {total > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {unread ? `${unread} unread of ${total}` : `${total} ${total === 1 ? "notification" : "notifications"}, all read`}
+          </p>
+          <InboxActions hasUnread={unread > 0} hasRead={total - unread > 0} />
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState icon={<BellOff />} title="No notifications yet" description="Updates about your reports, cases and applications will appear here." />

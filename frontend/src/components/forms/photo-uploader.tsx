@@ -273,7 +273,7 @@ export function PhotoUploader({
               htmlFor={inputId}
               className="group flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border-strong text-center text-xs font-medium text-muted-foreground transition-colors duration-150 hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
             >
-              <ImagePlus className="size-6 transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:scale-110" aria-hidden />
+              <ImagePlus className="size-6" aria-hidden />
               <span>{label}</span>
             </motion.label>
           )}
@@ -283,7 +283,7 @@ export function PhotoUploader({
       {/* Shown while files are dragged over the uploader. */}
       {fileDrag && (
         <div className="pointer-events-none absolute -inset-2 z-10 flex animate-scale-in flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary-soft/95 text-sm font-semibold text-primary-soft-foreground">
-          <Upload className="size-7 animate-float" aria-hidden />
+          <Upload className="size-7" aria-hidden />
           {items.length < max ? "Drop photos to upload" : `You already have ${max} photos`}
         </div>
       )}

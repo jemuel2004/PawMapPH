@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { AnimalPhoto } from "@/components/shared/animal-photo";
 import { IucnBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
-import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout-bits";
-import { requireRole } from "@/services/auth";
-import { formatDate, formatDateTime } from "@pawmap/shared/format";
+import { DescriptionList, PageHeader, Panel, TextLink } from "@/components/ui/layout-bits";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
+import { formatDate, formatDateTime, formatNumber } from "@pawmap/shared/format";
 import { RefreshInfoButton, SpeciesForm, type SpeciesValues } from "./species-form";
 import { api } from "@/services/api-client";
 
@@ -19,10 +20,11 @@ type AdminSpecies = {
   categories: { id: number; name: string }[];
 };
 
-export const metadata: Metadata = { title: "Edit species" };
+export const metadata: Metadata = { title: "Species" };
 
 export default async function AdminSpeciesPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole("admin");
+  const user = await requirePermission("species.view");
+  const canEdit = can(user, "species.edit");
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const { s, categories } = await api<AdminSpecies>(`/api/admin/species/${id}`);
@@ -35,13 +37,27 @@ export default async function AdminSpeciesPage({ params }: { params: Promise<{ i
         meta={<><i className="text-sm text-muted-foreground">{s.scientific_name}</i><IucnBadge value={s.iucn_status} short /></>}
         actions={
           <>
-            <RefreshInfoButton id={s.id} />
+            {canEdit && <RefreshInfoButton id={s.id} />}
             <Link href={`/animals/${s.slug}`} className={buttonClass("secondary", "md")}>Public page</Link>
           </>
         }
       />
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-        <Panel><SpeciesForm s={s} categories={categories} /></Panel>
+        {canEdit ? (
+          <Panel><SpeciesForm s={s} categories={categories} /></Panel>
+        ) : (
+          <Panel title="Species information" className="self-start">
+            <DescriptionList items={[
+              { label: "Common name", value: s.common_name },
+              { label: "Local names", value: s.local_names },
+              { label: "Category", value: categories.find((c) => c.id === s.category_id)?.name },
+              { label: "Endemic to the Philippines", value: s.is_endemic === null ? "Unknown" : s.is_endemic ? "Yes" : "No" },
+              { label: "Exact locations", value: s.is_sensitive ? "Hidden from the public" : "Public" },
+              { label: "Description", value: s.description, wide: true },
+              { label: "Habitat", value: s.habitat, wide: true },
+            ]} />
+          </Panel>
+        )}
         <div className="space-y-6">
           <Panel bodyClassName="p-0">
             <AnimalPhoto src={s.image_url} alt={s.common_name ?? s.scientific_name} className="aspect-[4/3] w-full rounded-t-lg" />
@@ -58,7 +74,7 @@ export default async function AdminSpeciesPage({ params }: { params: Promise<{ i
           </Panel>
           <Panel title="Records">
             <DescriptionList columns={1} items={[
-              { label: "Records", value: <Link className="text-primary hover:underline" href={`/admin/records?species=${s.id}`}>{s.observation_count.toLocaleString()}</Link> },
+              { label: "Records", value: <TextLink href={can(user, "records.view") && `/admin/records?species=${s.id}`}>{formatNumber(s.observation_count)}</TextLink> },
               { label: "First and latest", value: s.first_observed ? `${formatDate(s.first_observed)} – ${formatDate(s.last_observed)}` : null },
               { label: "Looked up online", value: s.enriched_at ? formatDateTime(s.enriched_at) : "Not yet" },
               { label: "Last edited", value: formatDateTime(s.updated_at) },

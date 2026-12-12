@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { updateRescuerProfile } from "@/actions/rescuer";
+import { FormBar } from "@/components/forms/form-bar";
 import { useActionForm } from "@/hooks/use-action-form";
 import { LazyLocationPicker } from "@/components/map/lazy";
 import { Button } from "@/components/ui/button";
@@ -43,11 +44,7 @@ export function RescuerProfileForm({ fullName, phone, profile: p }: { fullName: 
 
       <Panel title="Base and coverage" description="Where you usually respond from. It's never shown to the public.">
         <div className="space-y-4">
-          <LazyLocationPicker
-            defaultValue={base}
-            names={{ lat: "latitude", lng: "longitude", region: "_region", province: "_province", city: "_city", barangay: "_barangay" }}
-            error={errors.latitude}
-          />
+          <LazyLocationPicker defaultValue={base} error={errors.latitude} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Base address or area" htmlFor="baseAddress" optional error={errors.baseAddress}>
               <Input {...field("baseAddress")} defaultValue={p.base_address ?? ""} placeholder="e.g. Barangay Teachers Village, Quezon City" />
@@ -76,9 +73,9 @@ export function RescuerProfileForm({ fullName, phone, profile: p }: { fullName: 
         </div>
       </Panel>
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">
+      <FormBar>
         <Button type="submit" loading={pending}>Save profile</Button>
-      </div>
+      </FormBar>
     </form>
   );
 }

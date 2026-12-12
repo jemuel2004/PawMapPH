@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { saveAnimal } from "@/actions/shelter";
 import { PhotoUploader } from "@/components/forms/photo-uploader";
+import { FormBar } from "@/components/forms/form-bar";
 import { useActionForm } from "@/hooks/use-action-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, FieldGroup, Input, Select, Textarea } from "@/components/ui/form-controls";
@@ -37,7 +38,7 @@ export function AnimalForm({ animal: a, photos = [], rescueRef }: { animal?: Ani
       {a && <input type="hidden" name="id" value={a.id} />}
       <FieldGroup title="The animal">
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Name" htmlFor="name" required error={errors.name} hint="A temporary name is fine."><Input {...field("name")} defaultValue={a?.name} maxLength={60} /></Field>
+          <Field label="Name" htmlFor="name" required error={errors.name} hint={a ? undefined : "A temporary name is fine."}><Input {...field("name")} defaultValue={a?.name} maxLength={60} /></Field>
           <Field label="Animal" htmlFor="animalType" required error={errors.animalType}>
             <Select {...field("animalType")} defaultValue={a?.animal_type ?? "dog"}>{options(SHELTER_ANIMAL_TYPES)}</Select>
           </Field>
@@ -104,9 +105,9 @@ export function AnimalForm({ animal: a, photos = [], rescueRef }: { animal?: Ani
         <Field label="Temperament" htmlFor="temperament" optional><Textarea {...field("temperament")} rows={2} defaultValue={a?.temperament ?? ""} placeholder="e.g. Shy at first, loves walks, food-motivated." /></Field>
       </FieldGroup>
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">
+      <FormBar>
         <Button type="submit" loading={pending} disabled={uploading}>{a ? "Save changes" : "Add animal"}</Button>
-      </div>
+      </FormBar>
     </form>
   );
 }

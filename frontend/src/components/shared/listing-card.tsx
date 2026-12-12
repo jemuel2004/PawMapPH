@@ -6,19 +6,20 @@ import type { ListingCard as Listing } from "@pawmap/shared/types";
 import { labelOf } from "@/utils";
 
 /** Card classes shared by every photo card on the public site. */
-export const photoCard = "card-lift group block h-full overflow-hidden rounded-2xl border border-border bg-surface shadow-xs";
+export const photoCard = "card-hover block h-full overflow-hidden rounded-2xl border border-border bg-surface shadow-xs";
 
-export function ListingCard({ listing }: { listing: Listing }) {
+/** `heading`: the level of the name, one below whatever introduces the cards. */
+export function ListingCard({ listing, heading: Heading = "h3" }: { listing: Listing; heading?: "h2" | "h3" }) {
   return (
     <Link href={`/adopt/${listing.id}`} className={photoCard}>
-      <div className="relative overflow-hidden">
-        <AnimalPhoto photoId={listing.photo_id} type={listing.animal_type} alt={listing.name} className="card-media aspect-[4/3] w-full" />
+      <div className="relative">
+        <AnimalPhoto photoId={listing.photo_id} type={listing.animal_type} alt={listing.name} className="aspect-[4/3] w-full" />
         <span className="tabular absolute right-2.5 top-2.5 rounded-full bg-surface/95 px-2.5 py-1 text-xs font-semibold shadow-sm">
           {formatPeso(listing.adoption_fee)}
         </span>
       </div>
       <div className="p-3.5 sm:p-4">
-        <h3 className="truncate text-base font-semibold">{listing.name}</h3>
+        <Heading className="truncate text-base font-semibold">{listing.name}</Heading>
         <p className="mt-0.5 truncate text-sm text-muted-foreground">
           {[listing.breed, labelOf(SEX_LABELS, listing.sex), labelOf(AGE_GROUP_LABELS, listing.age_group)].filter(Boolean).join(" · ")}
         </p>

@@ -1,4 +1,5 @@
 import { sql, type Db } from "@/config/database";
+import { refuse } from "@pawmap/shared/action";
 import { PH_BOUNDS } from "@pawmap/shared/constants";
 
 export type AdminArea = {
@@ -38,6 +39,18 @@ export async function locateAdminArea(lat: number, lng: number, db: Db = sql): P
     cityName: row?.city_name ?? null,
     barangayName: row?.barangay_name ?? null,
   };
+}
+
+/** The area of a place that has to be in the Philippines: on land, or close to the coast. */
+export async function locateOnLand(lat: number, lng: number, db: Db = sql) {
+  const area = await locateAdminArea(lat, lng, db);
+  if (!area.provinceCode) throw refuse("That location isn't inside the Philippines. Move the pin onto land.", { latitude: "Choose a location inside the Philippines" });
+  return area;
+}
+
+/** The barangay someone chose for their pin, if it is in the city the pin is in; otherwise the one found for the pin. */
+export function chosenBarangay(chosen: string | null | undefined, area: AdminArea) {
+  return chosen && area.cityCode && chosen.startsWith(area.cityCode.slice(0, 7)) ? chosen : area.barangayCode;
 }
 
 export type AreaOption = { code: string; name: string };

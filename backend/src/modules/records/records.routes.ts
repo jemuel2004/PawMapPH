@@ -1,19 +1,18 @@
 import { Router } from "express";
-import { allow } from "@/middleware/auth";
+import { permit } from "@/middleware/auth";
 import { recordsController as c } from "./records.controller";
 
 export const recordsRoutes = Router();
-const admin = allow("admin");
 
 // Map popups and cluster lists (public; sensitive locations stay generalized)
 recordsRoutes.get("/records/at", c.at);
 recordsRoutes.get("/records/:id", c.popup);
-recordsRoutes.get("/records/:id/position", admin, c.position);
+recordsRoutes.get("/records/:id/position", permit("records.edit"), c.position);
 
-recordsRoutes.post("/admin/records", admin, c.create);
-recordsRoutes.put("/admin/records", admin, c.update);
-recordsRoutes.post("/admin/records/verification", admin, c.setVerification);
-recordsRoutes.post("/admin/records/:id/move", admin, c.move);
-recordsRoutes.delete("/admin/records/:id", admin, c.remove);
-recordsRoutes.get("/admin/records/:id", allow("admin"), c.adminRecord);
-recordsRoutes.get("/admin/records", allow("admin"), c.adminList);
+recordsRoutes.get("/admin/records", permit("records.view"), c.adminList);
+recordsRoutes.get("/admin/records/:id", permit("records.view"), c.adminRecord);
+recordsRoutes.post("/admin/records", permit("records.create"), c.create);
+recordsRoutes.put("/admin/records", permit("records.edit"), c.update);
+recordsRoutes.post("/admin/records/verification", permit("records.approve"), c.setVerification);
+recordsRoutes.post("/admin/records/:id/move", permit("records.edit"), c.move);
+recordsRoutes.delete("/admin/records/:id", permit("records.delete"), c.remove);

@@ -22,6 +22,9 @@ erDiagram
   cities ||--o{ barangays : contains
 
   users ||--o{ sessions : has
+  access_roles ||--o{ users : "role of"
+  users ||--o{ auth_challenges : "sign-in codes"
+  users ||--o{ email_outbox : "emailed"
   users |o--o| attachments : "profile photo"
   users ||--o| rescuer_profiles : "rescuer details"
   shelters ||--o{ users : "managed by"
@@ -64,7 +67,7 @@ PSGC hierarchy, filled from its coordinates.
 
 **Geography.** Coordinates are stored as `latitude` / `longitude`; `geom` (SRID 4326) and, for
 observations, `geom_3857` (Web Mercator, for vector tiles) are generated columns with GiST indexes.
-Distance searches use `geom::geography` expression indexes. `locate_admin_area(lng, lat)` finds the
+Distance searches use `geom::geography` expression indexes where a query needs them. `locate_admin_area(lng, lat)` finds the
 barangay → city → province → region for a point, and `assign_observation_areas(job)` does it in bulk
 after an import.
 
@@ -98,8 +101,22 @@ exports. Lost-and-found locations are rounded for the public and phone numbers a
 attachments (rescue photos) are served only to the people involved.
 
 **Security.** Passwords are stored as hashes. Session tokens are random; only their SHA-256 hash is
-stored in `sessions`. `login_attempts` drives sign-in throttling. Every change made through the API
-writes an `audit_logs` row with actor, role, action, entity, summary, details, IP and user agent.
+stored in `sessions`. `login_throttles` decides sign-in pauses after wrong passwords (counted per
+account and network, per account and per network), and `login_attempts` keeps the history. Codes
+for the second sign-in step live in `auth_challenges`: neither the browser's token nor the code is
+stored, only a SHA-256 of the token and an HMAC of the code keyed with it, so the six digits can't be
+worked out from the database. Email waits in `email_outbox` until the worker sends it; `dedupe_key`
+makes one event send one message (codes are sent at once and never stored there). Every change made
+through the API writes an `audit_logs` row with actor, role, action, entity, summary, details, IP and
+user agent.
+
+**Roles and permissions.** `users.role` is the kind of account (`admin`, `staff`, `client`,
+`rescuer`, `shelter_manager`). Everyone except administrators also has an `access_roles` row: the one
+in `users.access_role_id`, or the default role of their kind when that is empty (staff must have one).
+The `user_access` view resolves it. A role's `permissions` are names such as `records.edit`, described
+in `shared/src/permissions.ts`; the API reads them on every request, so a change applies at once. A
+foreign key on `(access_role_id, role)` keeps each role on accounts of its own kind, and a role that
+someone holds can't be deleted.
 
 **Background work.** `jobs` is the queue used by the worker process: jobs are claimed with
 `FOR UPDATE SKIP LOCKED`, and new jobs wake the worker through `pg_notify('pawmap_jobs')`.
@@ -135,6 +152,10 @@ comments in the migration files. Row counts are from the seeded development data
 | [`users`](#users) | Users, sessions, access | 40 |
 | [`sessions`](#sessions) | Users, sessions, access | 13 |
 | [`login_attempts`](#login_attempts) | Users, sessions, access | 13 |
+| [`login_throttles`](#login_throttles) | Users, sessions, access | 0 |
+| [`auth_challenges`](#auth_challenges) | Users, sessions, access | 0 |
+| [`email_outbox`](#email_outbox) | Users, sessions, access | 0 |
+| [`access_roles`](#access_roles) | Users, sessions, access | 6 |
 | [`rescuer_profiles`](#rescuer_profiles) | Users, sessions, access | 6 |
 | [`animal_categories`](#animal_categories) | Taxonomy and categories | 13 |
 | [`species`](#species) | Taxonomy and categories | 10,322 |
@@ -164,7 +185,7 @@ comments in the migration files. Row counts are from the seeded development data
 | [`audit_logs`](#audit_logs) | Feedback, duplicates, audit, settings, backups | 19 |
 | [`system_settings`](#system_settings) | Feedback, duplicates, audit, settings, backups | 1 |
 | [`backups`](#backups) | Feedback, duplicates, audit, settings, backups | 1 |
-| [`schema_migrations`](#schema_migrations) | Other | 8 |
+| [`schema_migrations`](#schema_migrations) | Other | 12 |
 
 ## Geographic references (PSGC hierarchy with boundary polygons)
 
@@ -259,15 +280,23 @@ comments in the migration files. Row counts are from the seeded development data
 | `created_at` | timestamp with time zone | no | now() |  |
 | `updated_at` | timestamp with time zone | no | now() |  |
 | `avatar_id` | uuid | yes |  | The account's current photo. Removing the attachment simply clears it. |
+| `two_factor` | boolean | no | false | Signs in with a code by email after the password. The setting `security.two_factor` can require it from the team or from everyone. |
+| `email_verified_at` | timestamp with time zone | yes |  | When the address was confirmed with an emailed code. Cleared when the address changes. |
+| `access_role_id` | integer | yes |  | Empty means the default role for the account's kind. |
 
 - **Primary key:** (id)
-- **Check:** `role in ('admin', 'client', 'rescuer', 'shelter_manager')`
+- **Check:** `role in ('admin', 'staff', 'client', 'rescuer', 'shelter_manager')`
 - **Check:** `status in ('active', 'suspended', 'deactivated')`
+- **Check:** `(role <> 'staff') OR (access_role_id IS NOT NULL)`
 - **Unique:** (email)
 - **References:** (city_code) REFERENCES cities(code)
 - **References:** (avatar_id) REFERENCES attachments(id) ON DELETE SET NULL
 - **References:** (shelter_id) REFERENCES shelters(id) ON DELETE SET NULL
+- **References:** (access_role_id, role) REFERENCES access_roles(id, base_role)
 - **Index** `users_role_idx`: (role)
+- **Index** `users_access_role_idx`: (access_role_id) WHERE (access_role_id IS NOT NULL)
+- **Index** `users_shelter_idx`: (shelter_id) WHERE (shelter_id IS NOT NULL)
+- **Index** `users_avatar_idx`: (avatar_id) WHERE (avatar_id IS NOT NULL)
 
 ### sessions
 
@@ -284,6 +313,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **Primary key:** (id)
 - **References:** (user_id) REFERENCES users(id) ON DELETE CASCADE
 - **Index** `sessions_user_idx`: (user_id)
+- **Index** `sessions_expires_idx`: (expires_at)
 
 ### login_attempts
 
@@ -298,6 +328,102 @@ comments in the migration files. Row counts are from the seeded development data
 - **Primary key:** (id)
 - **Index** `login_attempts_ip_idx`: (ip, created_at DESC)
 - **Index** `login_attempts_lookup_idx`: (email, created_at DESC)
+
+### login_throttles
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `scope` | text | no |  | `pair` (an account on one network), `account` or `ip` |
+| `key` | text | no |  |  |
+| `failures` | integer | no | 0 |  |
+| `window_start` | timestamp with time zone | no | now() |  |
+| `last_failure` | timestamp with time zone | no | now() |  |
+| `locked_until` | timestamp with time zone | yes |  | When the pause ends |
+
+- **Primary key:** (scope, key)
+- **Check:** `scope in ('pair', 'account', 'ip')`
+- **Check:** `failures >= 0`
+- **Index** `login_throttles_last_failure_idx`: (last_failure)
+
+### auth_challenges
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | bigint | no | auto |  |
+| `user_id` | uuid | no |  |  |
+| `purpose` | text | no |  |  |
+| `token_hash` | text | no |  | SHA-256 of the token in the browser's `pawmap_challenge` cookie |
+| `code_hash` | text | no |  | HMAC of the code, keyed with the token |
+| `previous_hashes` | text[] | no | '{}' | codes a newer one replaced, to explain "that's an earlier code" |
+| `email` | citext | no |  | where the codes go (the new address for an email change) |
+| `attempts` | smallint | no | 0 | wrong tries with the current code |
+| `sends` | smallint | no | 1 |  |
+| `last_sent_at` | timestamp with time zone | no | now() |  |
+| `code_expires_at` | timestamp with time zone | no |  |  |
+| `expires_at` | timestamp with time zone | no |  | after this, start again (no new codes) |
+| `consumed_at` | timestamp with time zone | yes |  | used successfully, once |
+| `closed_at` | timestamp with time zone | yes |  | replaced by a newer one, or too many wrong tries |
+| `next_path` | text | yes |  |  |
+| `created_at` | timestamp with time zone | no | now() |  |
+
+- **Primary key:** (id)
+- **Check:** `purpose in ('login', 'two_factor', 'email_change')`
+- **Unique:** (token_hash)
+- **References:** (user_id) REFERENCES users(id) ON DELETE CASCADE
+- **Index** `auth_challenges_user_idx`: (user_id, purpose, created_at DESC)
+- **Index** `auth_challenges_expires_idx`: (expires_at)
+
+### email_outbox
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | bigint | no | auto |  |
+| `dedupe_key` | text | yes |  | one event sends one email, e.g. one alert per sign-in |
+| `kind` | text | no |  |  |
+| `user_id` | uuid | yes |  |  |
+| `to_address` | citext | no |  |  |
+| `subject` | text | no |  |  |
+| `body_text` | text | no |  |  |
+| `body_html` | text | no |  |  |
+| `status` | text | no | 'queued' |  |
+| `attempts` | smallint | no | 0 |  |
+| `send_after` | timestamp with time zone | no | now() |  |
+| `last_error` | text | yes |  |  |
+| `created_at` | timestamp with time zone | no | now() |  |
+| `sent_at` | timestamp with time zone | yes |  |  |
+
+- **Primary key:** (id)
+- **Check:** `status in ('queued', 'sending', 'sent', 'failed')`
+- **Unique:** (dedupe_key)
+- **References:** (user_id) REFERENCES users(id) ON DELETE CASCADE
+- **Index** `email_outbox_pick_idx`: (send_after) WHERE (status = ANY (ARRAY['queued'::text, 'sending'::text]))
+- **Index** `email_outbox_created_idx`: (created_at)
+
+### access_roles
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | integer | no | auto |  |
+| `base_role` | text | no |  | the kind of account the role is for |
+| `name` | citext | no |  |  |
+| `description` | text | no | '' |  |
+| `permissions` | text[] | no | '{}' | permission names, described in `shared/src/permissions.ts` |
+| `is_default` | boolean | no | false | for accounts of this kind that weren't given another role |
+| `updated_by` | uuid | yes |  |  |
+| `created_at` | timestamp with time zone | no | now() |  |
+| `updated_at` | timestamp with time zone | no | now() |  |
+
+- **Primary key:** (id)
+- **Check:** `base_role in ('staff', 'client', 'rescuer', 'shelter_manager')`
+- **Check:** `(length(name) >= 2) AND (length(name) <= 60)`
+- **Check:** `NOT (is_default AND (base_role = 'staff'))`
+- **Unique:** (name)
+- **Unique:** (id, base_role)
+- **References:** (updated_by) REFERENCES users(id) ON DELETE SET NULL
+- **Index** `access_roles_default_idx`: unique (base_role) WHERE is_default
+
+The view **`user_access`** (`user_id`, `access_role_id`, `role_name`, `permissions`) gives the role each
+account really has: its own, or the default of its kind. Administrators are not listed.
 
 ### rescuer_profiles
 
@@ -564,8 +690,6 @@ comments in the migration files. Row counts are from the seeded development data
 - **Index** `observations_barangay_idx`: (barangay_code)
 - **Index** `observations_category_idx`: (category_id)
 - **Index** `observations_city_idx`: (city_code)
-- **Index** `observations_created_idx`: (created_at DESC)
-- **Index** `observations_geog_gix`: USING gist (((geom)::geography))
 - **Index** `observations_geom3857_gix`: USING gist (geom_3857)
 - **Index** `observations_geom_gix`: USING gist (geom)
 - **Index** `observations_duplicate_of_idx`: (duplicate_of) WHERE (duplicate_of IS NOT NULL)
@@ -577,7 +701,10 @@ comments in the migration files. Row counts are from the seeded development data
 - **Index** `observations_region_idx`: (region_code)
 - **Index** `observations_species_date_idx`: (species_id, observed_on) WHERE (status = 'active'::text)
 - **Index** `observations_species_idx`: (species_id)
-- **Index** `observations_verification_idx`: (verification_status)
+- **Index** `observations_verification_idx`: (verification_status, status)
+- **Index** `observations_by_date_idx`: (observed_on DESC NULLS LAST, id DESC) WHERE (status = 'active'::text)
+- **Index** `observations_by_name_idx`: (scientific_name, id DESC) WHERE (status = 'active'::text)
+- **Index** `observations_common_name_trgm`: USING gin (common_name gin_trgm_ops)
 
 ## Shelters and veterinary / welfare services
 
@@ -769,6 +896,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **Index** `rescue_reports_reporter_idx`: (reporter_id, created_at DESC)
 - **Index** `rescue_reports_rescuer_idx`: (assigned_rescuer_id, status)
 - **Index** `rescue_reports_status_idx`: (status, created_at DESC)
+- **Index** `rescue_reports_outcome_shelter_idx`: (outcome_shelter_id) WHERE (outcome_shelter_id IS NOT NULL)
 
 ### rescue_updates
 
@@ -870,6 +998,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (sender_id) REFERENCES users(id) ON DELETE CASCADE
 - **References:** (to_report_id) REFERENCES lost_found_reports(id) ON DELETE CASCADE
 - **Index** `lost_found_contacts_to_idx`: (to_report_id, created_at DESC)
+- **Index** `lost_found_contacts_sender_idx`: (sender_id, created_at DESC)
 
 ## Shelter animals and adoption
 
@@ -949,6 +1078,8 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (shelter_id) REFERENCES shelters(id) ON DELETE CASCADE
 - **Index** `adoption_listings_one_open`: unique (animal_id) WHERE (status = ANY (ARRAY['draft'::text, 'published'::text, 'paused'::text]))
 - **Index** `adoption_listings_status_idx`: (status, published_at DESC)
+- **Index** `adoption_listings_animal_idx`: (animal_id, created_at DESC)
+- **Index** `adoption_listings_shelter_idx`: (shelter_id, status)
 
 ### adoption_applications
 
@@ -996,6 +1127,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **Index** `adoption_applications_applicant_idx`: (applicant_id, created_at DESC)
 - **Index** `adoption_applications_one_active`: unique (listing_id, applicant_id) WHERE (status <> ALL (ARRAY['withdrawn'::text, 'rejected'::text]))
 - **Index** `adoption_applications_shelter_idx`: (shelter_id, status, created_at DESC)
+- **Index** `adoption_applications_animal_idx`: (animal_id, status)
 
 ### adoptions
 
@@ -1022,6 +1154,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (recorded_by) REFERENCES users(id) ON DELETE SET NULL
 - **References:** (shelter_id) REFERENCES shelters(id) ON DELETE CASCADE
 - **Index** `adoptions_shelter_idx`: (shelter_id, adopted_on DESC)
+- **Index** `adoptions_animal_idx`: (animal_id, adopted_on DESC)
 
 ### adoption_followups
 
@@ -1070,6 +1203,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (uploaded_by) REFERENCES users(id) ON DELETE SET NULL
 - **Index** `attachments_entity_idx`: (entity_type, entity_id, sort_order)
 - **Index** `attachments_orphan_idx`: (created_at) WHERE (entity_id IS NULL)
+- **Index** `attachments_uploader_idx`: (uploaded_by, created_at DESC)
 
 ## Notifications and announcements
 
@@ -1107,6 +1241,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (user_id) REFERENCES users(id) ON DELETE CASCADE
 - **Index** `notifications_unread_idx`: (user_id) WHERE (read_at IS NULL)
 - **Index** `notifications_user_idx`: (user_id, created_at DESC)
+- **Index** `notifications_event_idx`: (event_key, created_at DESC)
 
 ### announcements
 
@@ -1172,6 +1307,7 @@ comments in the migration files. Row counts are from the seeded development data
 - **References:** (user_id) REFERENCES users(id) ON DELETE SET NULL
 - **Index** `feedback_status_idx`: (status, created_at DESC)
 - **Index** `feedback_target_idx`: (target_type, target_id)
+- **Index** `feedback_user_idx`: (user_id, created_at DESC)
 
 ### duplicate_candidates
 

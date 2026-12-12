@@ -7,8 +7,9 @@ import { getListing } from "@/database/queries/adoption";
 import { notFound } from "@/utils/http-error";
 import { notify, shelterManagerIds } from "@/lib/notify";
 import { releaseReservation } from "@/lib/shelter-write";
+import { contains } from "@/lib/search";
 import { applicationSchema } from "./adoption.validation";
-import { likePattern, readListParams } from "@pawmap/shared/list-params";
+import { readListParams } from "@pawmap/shared/list-params";
 import { uuid } from "@pawmap/shared/validation";
 import type { ListingCard as Listing } from "@pawmap/shared/types";
 
@@ -133,7 +134,6 @@ export async function listings(sp: Record<string, string | undefined>) {
   const size = p.get("size");
   const province = p.get("province");
   const goodWith = p.get("goodwith");
-  const pattern = p.q ? likePattern(p.q) : null;
 
   const where = sql`
     l.status = 'published' AND s.verification_status = 'verified' AND a.status IN ('available', 'reserved')
@@ -143,7 +143,7 @@ export async function listings(sp: Record<string, string | undefined>) {
     ${size && size in SIZE_LABELS ? sql`AND a.size = ${size}` : sql``}
     ${province ? sql`AND s.province_code = ${province}` : sql``}
     ${goodWith === "kids" ? sql`AND a.good_with_kids` : goodWith === "dogs" ? sql`AND a.good_with_dogs` : goodWith === "cats" ? sql`AND a.good_with_cats` : sql``}
-    ${pattern ? sql`AND (a.name ILIKE ${pattern} OR a.breed ILIKE ${pattern} OR l.headline ILIKE ${pattern})` : sql``}`;
+    ${p.q ? sql`AND (${contains(p.q, "a.name", "a.breed", "l.headline")})` : sql``}`;
 
   const [rows, [{ total }], provinces] = await Promise.all([
     sql<Listing[]>`

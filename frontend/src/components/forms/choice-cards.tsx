@@ -26,7 +26,7 @@ export function ChoiceCards<T extends string>({
   const cols = { 2: "grid-cols-2", 3: "grid-cols-2 sm:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4", 6: "grid-cols-3 sm:grid-cols-6" }[columns];
   return (
     <div>
-      <div role="radiogroup" aria-label={ariaLabel} aria-invalid={error ? true : undefined} data-field={name} className={cn("grid gap-2.5", cols)}>
+      <div role="radiogroup" aria-label={ariaLabel} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} data-field={name} className={cn("grid gap-2.5", cols)}>
         {options.map((o) => {
           const checked = value === o.value;
           return (
@@ -61,7 +61,7 @@ export function ChoiceCards<T extends string>({
           );
         })}
       </div>
-      {error && <p className="mt-2 animate-fade-up text-xs font-medium text-danger-foreground" role="alert">{error}</p>}
+      {error && <p id={`${id}-error`} className="mt-2 animate-fade-up text-xs font-medium text-danger-foreground" role="alert">{error}</p>}
     </div>
   );
 }

@@ -14,7 +14,7 @@ export function FeedbackForm({ targetType, targetId, targetLabel }: { targetType
   const { onSubmit, pending, errors, field } = useActionForm(submitFeedback);
   const linked = Boolean(targetId && targetLabel);
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
       {linked ? (
         <div className="rounded-xl border border-border bg-surface px-4 py-3 text-sm">
           <p className="text-muted-foreground">{FEEDBACK_TARGET_LABELS[targetType as keyof typeof FEEDBACK_TARGET_LABELS]}</p>

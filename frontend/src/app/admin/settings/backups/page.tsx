@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { CircleCheck, CircleX, DatabaseBackup, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState, Panel } from "@/components/ui/layout-bits";
+import { DescriptionList, EmptyState, Panel } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
-import { formatBytes, formatDateTime, formatRelative } from "@pawmap/shared/format";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
+import { formatBytes, formatDateTime, formatNumber, formatRelative } from "@pawmap/shared/format";
 import { AutoRefresh } from "../../datasets/jobs/job-buttons";
 import { BackupActions, BackupSettingsForm, CreateBackupButton } from "./backup-controls";
 import { api } from "@/services/api-client";
@@ -25,7 +26,8 @@ const KIND_LABELS: Record<string, string> = { manual: "Made", scheduled: "Daily 
 type VerifyResult = { ok: boolean; seconds?: number; error?: string; tables?: { table: string; live: number; restored: number; match: boolean }[] };
 
 export default async function BackupsPage() {
-  await requireRole("admin");
+  const user = await requirePermission("backups.view");
+  const canCreate = can(user, "backups.create");
   const { backups, worker, daily, keep, activeJobs, backupDir } = await api<Backups>("/api/admin/backups");
   const completed = backups.filter((b) => b.status === "completed");
   const latest = completed[0];
@@ -48,7 +50,7 @@ export default async function BackupsPage() {
         <Panel
           title="Backups"
           description={latest ? `Latest ${formatRelative(latest.created_at)}${latest.stale ? " — older than a day" : ""}. ${lastVerified ? `Last test restore ${formatRelative(lastVerified.verified_at!)}.` : "Not yet tested by restoring."}` : "No backups yet."}
-          actions={<>{activeJobs.length > 0 && <AutoRefresh />}<CreateBackupButton disabled={activeJobs.length > 0} /></>}
+          actions={<>{activeJobs.length > 0 && <AutoRefresh />}{canCreate && <CreateBackupButton disabled={activeJobs.length > 0} />}</>}
           bodyClassName="p-0"
         >
           {activeJobs.length > 0 && (
@@ -57,7 +59,7 @@ export default async function BackupsPage() {
             </p>
           )}
           {backups.length === 0 ? (
-            <EmptyState icon={<DatabaseBackup />} title="No backups yet" description="Make the first one now. Daily backups start once the worker is running." />
+            <EmptyState icon={<DatabaseBackup />} title="No backups yet" description={canCreate ? "Make the first one now. Daily backups start once the worker is running." : "Daily backups start once the worker is running."} />
           ) : (
             <Table>
               <THead>
@@ -98,7 +100,7 @@ export default async function BackupsPage() {
                                 {v.tables.map((t) => (
                                   <li key={t.table} className="flex justify-between gap-4">
                                     <span>{t.table.replace(/_/g, " ")}</span>
-                                    <span className={t.match ? "tabular" : "tabular text-warning-foreground"}>{t.restored.toLocaleString()}{t.match ? "" : ` (live ${t.live.toLocaleString()})`}</span>
+                                    <span className={t.match ? "tabular" : "tabular text-warning-foreground"}>{formatNumber(t.restored)}{t.match ? "" : ` (live ${formatNumber(t.live)})`}</span>
                                   </li>
                                 ))}
                               </ul>
@@ -106,7 +108,15 @@ export default async function BackupsPage() {
                           </details>
                         ) : <span className="text-sm text-subtle-foreground">Not tested</span>}
                       </TD>
-                      <TD><BackupActions id={b.id} canDownload={exists} canVerify={exists && activeJobs.length === 0} name={b.file_name} /></TD>
+                      <TD>
+                        <BackupActions
+                          id={b.id}
+                          name={b.file_name}
+                          test={!exists || !canCreate ? "hidden" : activeJobs.length > 0 ? "busy" : "ready"}
+                          canDownload={exists && user.role === "admin"}
+                          canDelete={can(user, "backups.delete")}
+                        />
+                      </TD>
                     </TR>
                   );
                 })}
@@ -117,7 +127,9 @@ export default async function BackupsPage() {
 
         <div className="space-y-6">
           <Panel title="Schedule">
-            <BackupSettingsForm daily={daily} keep={keep} />
+            {can(user, "backups.manage")
+              ? <BackupSettingsForm daily={daily} keep={keep} />
+              : <DescriptionList items={[{ label: "Daily backup", value: daily ? "On" : "Off" }, { label: "Backups to keep", value: keep }]} />}
           </Panel>
           <Panel title="Recovery procedure">
             <ol className="list-decimal space-y-2 pl-4 text-sm text-muted-foreground">

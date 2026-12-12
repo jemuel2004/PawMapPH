@@ -1,7 +1,7 @@
 /** Who enters an emailed code after their password. Anyone else can still choose it on their profile. */
 export const TWO_FACTOR_POLICIES = {
   optional: "Each person decides",
-  staff: "Required for administrators",
+  staff: "Required for administrators and staff",
   everyone: "Required for everyone",
 } as const;
 export type TwoFactorPolicy = keyof typeof TWO_FACTOR_POLICIES;

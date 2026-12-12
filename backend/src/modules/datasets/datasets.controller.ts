@@ -1,6 +1,6 @@
 import { pipeline } from "node:stream/promises";
 import type { Request, Response } from "express";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { storage } from "@/lib/storage";
 import { action, body, intParam, parseBody, query } from "@/utils/handlers";
@@ -21,7 +21,7 @@ export const datasetsController = {
 
   /** POST /imports — multipart: file, sourceId, mode, dryRun, mapping (JSON). */
   async upload(req: Request, res: Response) {
-    const user = await requireRole("admin");
+    const user = await requirePermission("datasets.create");
     const settings = await getSettings();
     const maxBytes = settings["imports.max_file_mb"] * 1024 * 1024;
     if (Number(req.get("content-length") ?? 0) > maxBytes + 1024 * 1024) {
@@ -50,7 +50,7 @@ export const datasetsController = {
 
   async originalFile(req: Request, res: Response) {
     const file = await service.importFile(intParam(req));
-    res.set("Content-Type", file.contentType).set("Content-Disposition", `attachment; filename="${file.name.replace(/"/g, "")}"`);
+    res.attachment(file.name).set("Content-Type", file.contentType);
     await pipeline(file.stream, res).catch((err) => console.error("[imports] file download failed:", err));
   },
   overview: query(async () => service.overview()),

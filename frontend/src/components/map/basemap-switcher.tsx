@@ -51,15 +51,15 @@ export function BasemapSwitcher({ value, onChange, allow3d, className }: { value
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         className={cn(
-          "group flex items-center gap-2 rounded-xl border border-border bg-surface p-1 pr-2.5 text-xs font-medium shadow-md transition-[box-shadow,transform] hover:shadow-lg active:scale-[0.98]",
+          "group flex items-center gap-2 rounded-xl border border-border bg-surface p-1 text-xs font-medium shadow-md transition-[box-shadow,transform] hover:shadow-lg active:scale-[0.98] sm:pr-2.5",
           className,
         )}
         aria-label={`Map type: ${current.label}. Change map type`}
       >
-        <span className="block size-8 shrink-0">
+        <span className="block size-9 shrink-0 sm:size-8">
           <Thumb id={value} />
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 max-sm:hidden">
           <Layers2 className="size-3.5 text-muted-foreground" aria-hidden />
           {current.label}
         </span>
@@ -72,13 +72,12 @@ export function BasemapSwitcher({ value, onChange, allow3d, className }: { value
           className="z-50 w-[288px] rounded-xl border border-border bg-surface p-3 shadow-lg data-[state=open]:animate-scale-in"
         >
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">Map type</p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Map type">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Map type">
             {options.map((b) => (
               <button
                 key={b.id}
                 type="button"
-                role="radio"
-                aria-checked={b.id === value}
+                aria-pressed={b.id === value}
                 title={b.hint}
                 onClick={() => {
                   onChange(b.id);

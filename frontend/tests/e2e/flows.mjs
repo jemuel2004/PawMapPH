@@ -1,24 +1,25 @@
-// End-to-end checks of the main workflows against a running dev server.
-// They change data, so run them on demo data only (npm run db:reset -w backend -- --yes && npm run db:seed restores it).
-//   npm run test:flows -w frontend -- [shelter|rescuer|admin|client ...]
+// End-to-end checks of the main workflows, in a world of their own (see environment.mjs).
+//   npm run build -w frontend      once, and again after changing the website
+//   npm run test:flows -w frontend -- [shelter|rescuer|admin ...]
 import { chromium } from "playwright";
+import { environment, LAUNCH, session as signedIn } from "./environment.mjs";
 
-const base = process.env.BASE_URL ?? "http://localhost:3000";
 const only = new Set(process.argv.slice(2));
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const env = await environment();
+const base = env.base;
+const browser = await chromium.launch(LAUNCH).catch(async (err) => {
+  await env.stop();
+  throw err;
+});
 let failures = 0;
 
-async function session(email) {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
-  const page = await context.newPage();
-  page.errors = [];
-  page.on("pageerror", (e) => page.errors.push(e.message));
-  await page.goto(`${base}/login`);
-  await page.fill("input[name=email]", email);
-  await page.fill("input[name=password]", "PawMap#2026");
-  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 }), page.click("button[type=submit]")]);
-  return { page, close: () => context.close() };
-}
+const session = (role) => signedIn(browser, env, role);
+
+/**
+ * Dashboard pages show a placeholder until their content has streamed in, which can be a moment
+ * after the browser's load event. Checks that look before acting wait for it to go.
+ */
+const settled = (page) => page.getByRole("status", { name: "Loading", exact: true }).waitFor({ state: "detached", timeout: 30000 });
 
 /**
  * Waits for a toast whose text matches `expected` and returns it. On timeout the
@@ -47,10 +48,11 @@ async function step(name, fn) {
   }
 }
 
+try {
 // --- Shelter manager: intake → listing → application review → adoption → follow-up
 if (!only.size || only.has("shelter")) {
   console.log("Shelter manager");
-  const { page, close } = await session("shelter@pawmap.test");
+  const { page, close } = await session("shelter");
   const name = `QA Pup ${Date.now().toString(36).slice(-4)}`;
   let animalUrl = "";
   await step("record an intake", async () => {
@@ -65,9 +67,10 @@ if (!only.size || only.has("shelter")) {
   await step("intake validation rejects an empty name", async () => {
     await page.goto(`${base}/shelter/animals/new`);
     await page.click("button:has-text('Add animal')");
-    await toast(page, /name|check/i);
-    if (!(await page.locator("#name-error").count())) throw new Error("no inline error on the name field");
-    return "shows a field error";
+    const error = page.locator("#name-error");
+    await error.waitFor({ timeout: 20000 });
+    if (!(await page.locator("input[name=name]").evaluate((el) => el === document.activeElement))) throw new Error("the name field didn't get the focus");
+    return `"${(await error.innerText()).trim()}" at the field, which has the focus`;
   });
   await step("edit the record", async () => {
     await page.goto(animalUrl);
@@ -104,10 +107,10 @@ if (!only.size || only.has("shelter")) {
   await close();
 
   console.log("Client applies for the new listing");
-  const client = await session("client@pawmap.test");
+  const client = await session("client");
   await step("account menu opens with its links", async () => {
     await client.page.goto(`${base}/`);
-    await client.page.getByRole("button", { name: "Account menu" }).click();
+    await client.page.getByRole("button", { name: /account menu/i }).click();
     const items = await client.page.getByRole("menuitem").allInnerTexts();
     if (items.length < 3) throw new Error(`only ${items.length} menu items`);
     await client.page.keyboard.press("Escape");
@@ -132,7 +135,7 @@ if (!only.size || only.has("shelter")) {
   await client.close();
 
   console.log("Shelter reviews and completes the adoption");
-  const s2 = await session("shelter@pawmap.test");
+  const s2 = await session("shelter");
   await step("schedule interview, approve, complete", async () => {
     await s2.page.goto(`${base}/shelter/applications`);
     await s2.page.locator("tr", { hasText: name }).getByRole("link").first().click();
@@ -163,10 +166,10 @@ if (!only.size || only.has("shelter")) {
 // --- Rescuer: accept → on my way → record outcome
 if (!only.size || only.has("rescuer")) {
   console.log("Rescuer");
-  const email = process.env.RESCUER ?? "rescuer@pawmap.test";
-  const { page, close } = await session(email);
+  const { page, close } = await session("rescuer");
   await step("accept a new case from the dashboard", async () => {
     await page.goto(`${base}/rescuer`);
+    await settled(page);
     const accept = page.getByRole("button", { name: /^Accept RR-/ }).first();
     if (!(await accept.count())) return "no new cases to accept (skipped)";
     await accept.click();
@@ -174,6 +177,7 @@ if (!only.size || only.has("rescuer")) {
   });
   await step("start and resolve an accepted case", async () => {
     await page.goto(`${base}/rescuer/cases?status=accepted`);
+    await settled(page);
     const open = page.getByRole("link", { name: "Open case" }).first();
     if (!(await open.count())) return "no accepted cases (skipped)";
     await open.click();
@@ -188,9 +192,10 @@ if (!only.size || only.has("rescuer")) {
   });
   await step("update availability", async () => {
     await page.goto(`${base}/rescuer`);
-    await page.getByRole("radio", { name: /Off duty/ }).click();
+    const availability = page.getByRole("group", { name: "Your availability" });
+    await availability.getByRole("button", { name: /Off duty/ }).click();
     await toast(page, /off duty/i);
-    await page.getByRole("radio", { name: /Available/ }).click();
+    await availability.getByRole("button", { name: /Available/ }).click();
     return await toast(page, /available/i);
   });
   if (page.errors.length) { failures++; console.log("  page errors:", page.errors.slice(0, 3)); }
@@ -200,7 +205,7 @@ if (!only.size || only.has("rescuer")) {
 // --- Admin: settings, categories, announcements, backup
 if (!only.size || only.has("admin")) {
   console.log("Administrator");
-  const { page, close } = await session("admin@pawmap.test");
+  const { page, close } = await session("admin");
   await step("save general settings", async () => {
     await page.goto(`${base}/admin/settings`);
     await page.fill("input[name=hotline]", "0917 800 7297");
@@ -210,8 +215,9 @@ if (!only.size || only.has("admin")) {
   await step("settings validation", async () => {
     await page.fill("input[name=sensitiveGridKm]", "500");
     await page.click("button:has-text('Save settings')");
-    await toast(page, /at most|check|fix/i);
-    return "rejected 500 km";
+    const error = page.locator("#sensitiveGridKm-error");
+    await error.waitFor({ timeout: 20000 });
+    return `500 km refused: "${(await error.innerText()).trim()}"`;
   });
   await step("create and delete a category", async () => {
     await page.goto(`${base}/admin/settings/categories`);
@@ -253,6 +259,9 @@ if (!only.size || only.has("admin")) {
   await close();
 }
 
-await browser.close();
+} finally {
+  await browser.close();
+  await env.stop();
+}
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

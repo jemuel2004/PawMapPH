@@ -6,7 +6,8 @@ import { buttonClass } from "@/components/ui/button";
 import { PageHeader, Panel, Stat, StatStrip } from "@/components/ui/layout-bits";
 import { minutesLabel, PERIODS } from "@pawmap/shared/analytics";
 import type { AnalyticsOverview } from "@pawmap/shared/types";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can, type Permission } from "@pawmap/shared/permissions";
 import { APPLICATION_STATUS_LABELS, BASIS_OF_RECORD_LABELS, RESCUE_ANIMAL_TYPES, RESCUE_OUTCOME_LABELS, RESCUE_SITUATIONS, URGENCY_LABELS } from "@pawmap/shared/constants";
 import { formatCompact, formatNumber } from "@pawmap/shared/format";
 import { getParam, type SearchParams } from "@pawmap/shared/list-params";
@@ -14,7 +15,6 @@ import { buildQuery, labelOf } from "@/utils";
 import { AnalyticsFilters } from "./filters";
 import { ProvinceMap } from "./province-map";
 import { api, qs } from "@/services/api-client";
-
 
 export const metadata: Metadata = { title: "Analytics" };
 
@@ -32,7 +32,8 @@ function SectionHeading({ title, description }: { title: string; description: st
 }
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("admin");
+  const user = await requirePermission("analytics.view");
+  const open = (permission: Permission, href: string) => (can(user, permission) ? href : undefined);
   const sp = await searchParams;
   const { period, regions, region, rescue, obs, community } = await api<AnalyticsOverview>(`/api/admin/analytics${qs({ period: getParam(sp, "period"), region: getParam(sp, "region") })}`);
   const t = rescue.totals;
@@ -54,7 +55,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         title="Analytics"
         description="Rescue operations, animal records and community activity across the Philippines."
         actions={
-          <Link href={`/admin/reports${buildQuery({ period: period === "12m" ? null : period, region: region?.code })}`} className={buttonClass("secondary", "sm")}>
+          <Link href={`/admin/reports${buildQuery({ period: period === "12m" ? null : period, region: region?.code })}`} className={buttonClass("secondary", "md")}>
             <Printer /> Printable report
           </Link>
         }
@@ -71,7 +72,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         <SectionHeading title="Rescue operations" description={`Reports submitted ${scope}. Resolved cases and outcomes are counted by the date the case was closed.`} />
         <StatStrip columns={4}>
-          <Stat label="Reports received" value={formatNumber(t.received)} hint={`${t.pending} waiting for review · ${t.open} in progress`} href="/admin/rescues" />
+          <Stat label="Reports received" value={formatNumber(t.received)} hint={`${t.pending} waiting for review · ${t.open} in progress`} href={open("rescues.view", "/admin/rescues")} />
           <Stat label="Confirmed rescue outcomes" value={formatNumber(t.with_outcome)} hint={`${formatNumber(t.animals_helped)} animals helped`} />
           <Stat label="Resolution rate" value={pct(t.resolved, closed)} hint={`${t.unable} unable to locate`} />
           <Stat label="Median time to resolve" value={t.resolve_hours == null ? "—" : `${t.resolve_hours} h`} hint="From report to closed case" />
@@ -101,7 +102,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <BarList title="Situation" data={keyed(rescue.situations, RESCUE_SITUATIONS)} valueLabel="Reports" labelWidth={120} />
         </div>
 
-        <SectionHeading title="By province" description="Where rescue reports come from compared with where animal records were made. Hover over a province for its total." />
+        <SectionHeading title="By province" description="Where rescue reports come from compared with where animal records were made." />
         <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
           <Panel>
             <ProvinceMap
@@ -117,10 +118,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         <SectionHeading title="Animal records" description={`Observation and specimen records dated ${scope}. Counts reflect survey effort as much as animal numbers.`} />
         <StatStrip columns={5}>
-          <Stat label="Records" value={formatCompact(obs.totals.records)} hint={`${formatNumber(obs.totals.undated)} records have no date`} href="/admin/records" />
-          <Stat label="Taxa recorded" value={formatNumber(obs.totals.species)} href="/admin/species" />
+          <Stat label="Records" value={formatCompact(obs.totals.records)} hint={`${formatNumber(obs.totals.undated)} records have no date`} href={open("records.view", "/admin/records")} />
+          <Stat label="Taxa recorded" value={formatNumber(obs.totals.species)} href={open("species.view", "/admin/species")} />
           <Stat label="Verified" value={pct(obs.totals.verified, obs.totals.records)} hint={`${formatNumber(obs.totals.verified)} records`} />
-          <Stat label="Flagged for checking" value={formatNumber(obs.totals.flagged)} href="/admin/verification?tab=records" />
+          <Stat label="Flagged for checking" value={formatNumber(obs.totals.flagged)} href={open("records.view", "/admin/records?verification=flagged")} />
           <Stat label="Sensitive species" value={formatNumber(obs.totals.sensitive)} hint="Locations generalized on the public map" />
         </StatStrip>
         <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
@@ -140,11 +141,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
         <SectionHeading title="Adoption and lost pets" description={`Applications and posts created ${scope}; adoptions counted by adoption date.`} />
         <StatStrip columns={4}>
-          <Stat label="Adoption applications" value={formatNumber(appsTotal)} hint={`${apps.approved ?? 0} approved · ${apps.rejected ?? 0} not approved`} href="/admin/adoptions" />
+          <Stat label="Adoption applications" value={formatNumber(appsTotal)} hint={`${apps.approved ?? 0} approved · ${apps.rejected ?? 0} not approved`} href={open("adoptions.view", "/admin/adoptions")} />
           <Stat label="Adoptions completed" value={formatNumber(community.adoption.completed)} hint={`${community.adoption.followups} follow-ups, ${community.adoption.concerns} with concerns`} />
           <Stat label="Shelter intake" value={formatNumber(community.intake.intakes)} hint={`${community.intake.in_care} in care now`} />
           <Stat label="Verified shelter occupancy" value={pct(community.intake.in_care, community.intake.capacity)} hint={`of ${formatNumber(community.intake.capacity)} spaces`} />
-          <Stat label="Lost pet posts" value={formatNumber(lf.lost)} href="/admin/lost-found" />
+          <Stat label="Lost pet posts" value={formatNumber(lf.lost)} href={open("lostfound.view", "/admin/lost-found")} />
           <Stat label="Found animal posts" value={formatNumber(lf.found)} />
           <Stat label="Reunited" value={formatNumber(lf.reunited)} hint={pct(lf.reunited, lf.lost + lf.found) + " of posts"} />
           <Stat label="Median days to reunite" value={lf.median_days == null ? "—" : formatNumber(lf.median_days, 1)} />

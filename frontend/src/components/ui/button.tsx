@@ -4,8 +4,8 @@ import type { ComponentProps } from "react";
 import { cn } from "@/utils";
 
 const variants = {
-  primary: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs hover:shadow-md hover:-translate-y-px",
-  accent: "bg-accent text-accent-foreground hover:bg-accent-hover shadow-xs hover:shadow-md hover:-translate-y-px",
+  primary: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs",
+  accent: "bg-accent text-accent-foreground hover:bg-accent-hover shadow-xs",
   secondary: "bg-surface text-foreground border border-border-strong hover:bg-surface-muted hover:border-subtle-foreground shadow-xs",
   ghost: "text-foreground hover:bg-surface-muted",
   subtle: "bg-surface-muted text-foreground hover:bg-surface-sunken",
@@ -33,8 +33,8 @@ export type ButtonProps = ComponentProps<"button"> & {
 export function buttonClass(variant: keyof typeof variants = "primary", size: keyof typeof sizes = "md", className?: string) {
   return cn(
     "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium",
-    "transition-[background-color,color,border-color,box-shadow,opacity,scale,translate] duration-150 ease-out",
-    "active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[1.125em] [&_svg]:shrink-0",
+    "transition-[background-color,color,border-color,opacity,scale] duration-150 ease-out",
+    "active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[1.125em] [&_svg]:shrink-0",
     variants[variant],
     sizes[size],
     className,

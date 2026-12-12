@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink, Flag, Globe, Mail, Navigation, Phone } from "lucide-react";
+import { ExternalLink, Globe, Mail, Navigation, Phone } from "lucide-react";
 import { LazyPointMap } from "@/components/map/lazy";
 import { VerificationBadge } from "@/components/shared/status";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
+import { CorrectionLink } from "@/components/shared/correction-link";
 import { Panel } from "@/components/ui/layout-bits";
 import { SERVICE_TYPE_LABELS, VET_OFFERING_LABELS } from "@pawmap/shared/constants";
 import { formatDate } from "@pawmap/shared/format";
@@ -37,7 +38,7 @@ export default async function VetPage({ params }: { params: Promise<{ slug: stri
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <DetailTop href="/services?type=vets" label="Veterinary services" share={v.name} />
-      <div className="rise mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold sm:text-4xl">{v.name}</h1>
           <p className="mt-1 text-muted-foreground">{labelOf(SERVICE_TYPE_LABELS, v.service_type)}{v.place ? ` · ${v.place}` : ""}</p>
@@ -47,17 +48,15 @@ export default async function VetPage({ params }: { params: Promise<{ slug: stri
             {v.emergency_services && <Badge tone="danger">Emergency care</Badge>}
           </div>
         </div>
-        <Link href={`/feedback?target=vet_service&id=${v.id}&label=${encodeURIComponent(v.name)}`} className={buttonClass("ghost", "sm", "text-muted-foreground")}>
-          <Flag /> Suggest a correction
-        </Link>
+        <CorrectionLink target="vet_service" id={v.id} label={v.name} />
       </div>
 
-      <div className="rise [--rise-delay:120ms] mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           <Panel title="Location" bodyClassName="p-0">
             <LazyPointMap lat={v.latitude} lng={v.longitude} className="h-72 rounded-none" color="#6250d6" />
             <div className="flex flex-col gap-3 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-              <p>{v.address ?? v.place ?? "Address not listed"}</p>
+              <p>{v.address || v.place || "Address not listed"}</p>
               <a href={directionsUrl(v.latitude, v.longitude)} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm", "shrink-0")}><Navigation /> Directions</a>
             </div>
           </Panel>

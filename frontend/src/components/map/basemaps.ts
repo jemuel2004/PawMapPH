@@ -1,4 +1,4 @@
-import type { FilterSpecification, Map as MapLibre, SourceSpecification, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, LayerSpecification, Map as MapLibre, SourceSpecification, StyleSpecification } from "maplibre-gl";
 
 /**
  * Map types. All are free and need no API key: OpenFreeMap vector styles, Esri
@@ -81,15 +81,93 @@ function nullSafe(expr: unknown): unknown {
 }
 
 /**
- * OpenFreeMap's Positron and Liberty styles compare road properties that most roads
- * lack (["<=", ["get", "ref_length"], 6] on the highway shields), so MapLibre logged
- * "Expected value to be of type number, but found null" for every map and treated
- * those filters as false. A fallback value keeps the same result without the errors.
+ * Works around two mistakes in OpenFreeMap's styles. Positron and Liberty compare road properties
+ * that most roads lack (["<=", ["get", "ref_length"], 6] on the highway shields), which MapLibre
+ * reported as an error for every map while treating those filters as false; a fallback value gives
+ * the same result quietly. Dark fills woods with a pattern it doesn't include, so they were missing.
  */
-export function nullSafeFilters(style: StyleSpecification): StyleSpecification {
+export function repairStyle(style: StyleSpecification): StyleSpecification {
   return {
     ...style,
-    layers: style.layers.map((l) => ("filter" in l && l.filter ? { ...l, filter: nullSafe(l.filter) as FilterSpecification } : l)),
+    layers: style.layers.map((l) => {
+      if (l.type === "fill" && l.paint?.["fill-pattern"] === "wood-pattern") {
+        const paint = { ...l.paint };
+        delete paint["fill-pattern"]; // Set to undefined it would make the whole style invalid.
+        return { ...l, paint };
+      }
+      return "filter" in l && l.filter ? { ...l, filter: nullSafe(l.filter) as FilterSpecification } : l;
+    }),
+  };
+}
+
+// OpenFreeMap's dark style writes names in dark grey on near black, too dim to read.
+const BRIGHTER: Record<string, string> = {
+  "rgb(101,101,101)": "#98a39e", // places
+  "rgba(80, 78, 78, 1)": "#7f8a85", // streets
+  "hsl(0,0%,37%)": "#7f8a85", // motorways
+  "hsla(0,0%,0%,0.7)": "#7c93a8", // water
+};
+
+/** Names in readable colors, and once: these styles repeat some in a second script, which takes the room of other places. */
+export function tidyNames(style: StyleSpecification): StyleSpecification {
+  const name = ["coalesce", ["get", "name_en"], ["get", "name:latin"], ["get", "name"]] as ExpressionSpecification;
+  return {
+    ...style,
+    layers: style.layers.map((l) => {
+      if (l.type !== "symbol") return l;
+      const twice = JSON.stringify(l.layout?.["text-field"] ?? "").includes("name:nonlatin");
+      const brighter = BRIGHTER[String(l.paint?.["text-color"])];
+      return {
+        ...l,
+        ...(twice && { layout: { ...l.layout, "text-field": name } }),
+        ...(brighter && { paint: { ...l.paint, "text-color": brighter, "text-halo-color": "rgba(0,0,0,0.7)" } }),
+      };
+    }),
+  };
+}
+
+/** Our own sources and layers use this prefix so they survive basemap swaps. */
+export const OWN = "pm-";
+/** Metadata for a layer of ours that belongs under the names of the basemap, such as shaded areas. */
+export const UNDER_LABELS = { "pm:under-labels": true };
+
+/** Where the names on top of a basemap begin: after its last road, border or building. */
+const namesStart = (layers: LayerSpecification[]) => layers.findLastIndex((l) => l.type !== "symbol" && !l.id.startsWith(OWN)) + 1;
+/** The layer in front of which shaded areas are added. */
+export function firstName(map: MapLibre) {
+  const { layers } = map.getStyle();
+  return layers[namesStart(layers)]?.id;
+}
+
+/** Carries our own layers over to the next basemap. */
+export function keepOwnLayers(prev: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification {
+  if (!prev) return next;
+  const sources = { ...next.sources };
+  for (const [id, src] of Object.entries(prev.sources)) if (id.startsWith(OWN)) sources[id] = src;
+  const own = prev.layers.filter((l) => l.id.startsWith(OWN));
+  const under = own.filter((l) => l.metadata && "pm:under-labels" in (l.metadata as object));
+  const names = namesStart(next.layers);
+  return { ...next, sources, layers: [...next.layers.slice(0, names), ...under, ...next.layers.slice(names), ...own.filter((l) => !under.includes(l))] };
+}
+
+/**
+ * Draws something now, and again after every change of basemap. MapLibre refuses changes while the
+ * next basemap is loading, and then restores what was there before; this puts back what changed
+ * meanwhile. The returned function stops it and, with `erase`, takes the drawing off the map.
+ */
+export function keepDrawn(map: MapLibre, draw: () => void, erase?: () => void) {
+  const ready = () => map.getLayersOrder().length > 0;
+  if (ready()) draw();
+  map.on("style.load", draw);
+  return () => {
+    map.off("style.load", draw);
+    if (!erase) return;
+    if (ready()) return erase();
+    const late = () => {
+      map.off("style.load", late);
+      erase();
+    };
+    map.on("style.load", late);
   };
 }
 
@@ -124,7 +202,9 @@ export function addRelief(map: MapLibre, id: "terrain" | "3d") {
     );
   }
   if (id === "3d") {
-    map.setTerrain({ source: "dem", exaggeration: 1.4 });
+    // The terrain reads its own copy of the heights: sharing the shading's would coarsen the shading.
+    if (!map.getSource("dem-terrain")) map.addSource("dem-terrain", DEM);
+    map.setTerrain({ source: "dem-terrain", exaggeration: 1.4 });
     map.setSky({
       "sky-color": "#9ec4e6",
       "horizon-color": "#e5edf2",

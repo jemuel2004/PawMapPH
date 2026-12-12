@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form-controls";
 import { Switch } from "@/components/ui/switch";
 import { ANNOUNCEMENT_AUDIENCE_LABELS, ANNOUNCEMENT_LEVEL_LABELS } from "@pawmap/shared/constants";
+import { formatNumber } from "@pawmap/shared/format";
 import { toastResult } from "@/utils/toast";
 
 export type AnnouncementValues = { id: number; title: string; body: string; audience: string; level: string; starts_at: Date; ends_at: Date | null; is_published: boolean };
@@ -78,9 +79,20 @@ export function DeleteAnnouncement({ id, title }: { id: number; title: string })
   );
 }
 
-type Event = { key: string; name: string; description: string | null; audience: string; enabled: boolean; title_template: string; body_template: string; sent_30d: number };
+export type NotificationEvent = { key: string; name: string; description: string | null; audience: string; enabled: boolean; title_template: string; body_template: string; sent_30d: number };
 
-export function EventRow({ event: e }: { event: Event }) {
+/** What a notification is for, how it reads and how often it is sent. */
+export function EventText({ event: e, editing }: { event: NotificationEvent; editing?: boolean }) {
+  return (
+    <>
+      <p className="text-sm font-medium">{e.name} <span className="font-normal text-muted-foreground">· to {e.audience.toLowerCase()}</span></p>
+      {e.description && <p className="text-xs text-muted-foreground">{e.description}</p>}
+      {!editing && <p className="mt-1 text-xs text-subtle-foreground">“{e.title_template}” · {formatNumber(e.sent_30d)} sent in 30 days</p>}
+    </>
+  );
+}
+
+export function EventRow({ event: e }: { event: NotificationEvent }) {
   const [enabled, setEnabled] = useState(e.enabled);
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
@@ -102,11 +114,7 @@ export function EventRow({ event: e }: { event: Event }) {
           aria-label={`Send "${e.name}"`}
           className="mt-0.5"
         />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">{e.name} <span className="font-normal text-muted-foreground">· to {e.audience.toLowerCase()}</span></p>
-          {e.description && <p className="text-xs text-muted-foreground">{e.description}</p>}
-          {!editing && <p className="mt-1 text-xs text-subtle-foreground">“{e.title_template}” · {e.sent_30d.toLocaleString()} sent in 30 days</p>}
-        </div>
+        <div className="min-w-0 flex-1"><EventText event={e} editing={editing} /></div>
         <div className="flex shrink-0 gap-1">
           <Button variant="ghost" size="icon-sm" onClick={() => start(async () => toastResult(await sendTestNotification(e.key)))} disabled={pending} aria-label={`Send a test of ${e.name} to yourself`} title="Send a test to yourself"><Send /></Button>
           <Button variant="ghost" size="icon-sm" onClick={() => setEditing((v) => !v)} aria-label={`Edit ${e.name}`} aria-expanded={editing}><Pencil /></Button>

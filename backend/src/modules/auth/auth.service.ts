@@ -35,7 +35,7 @@ const inactive = (status: string) =>
 /** Whether this account enters an emailed code after its password: its own choice, or the site's rule. */
 export async function needsCode(account: { role: Role; two_factor: boolean }) {
   const policy = (await getSettings())["security.two_factor"];
-  return account.two_factor || policy === "everyone" || (policy === "staff" && account.role === "admin");
+  return account.two_factor || policy === "everyone" || (policy === "staff" && (account.role === "admin" || account.role === "staff"));
 }
 
 /** Every check has passed: starts the session, notes it and tells the owner by email. */

@@ -60,7 +60,10 @@ export function Radio({ className, label, description, ...props }: ComponentProp
   );
 }
 
-/** Label + control + hint + error, wired with aria attributes. */
+/**
+ * A label, its control, and a hint or what is wrong with it. `htmlFor` names the control; leave it
+ * out when the label is for several (checkboxes, photos), which then form a named group.
+ */
 export function Field({
   label,
   htmlFor,
@@ -80,13 +83,15 @@ export function Field({
   className?: string;
   children: ReactNode;
 }) {
+  const id = useId();
+  const Label = htmlFor ? "label" : "p";
   return (
-    <div className={cn("space-y-2", className)}>
-      <label htmlFor={htmlFor} className="flex items-baseline gap-1.5 text-sm font-medium text-foreground">
+    <div className={cn("space-y-2", className)} {...(!htmlFor && { role: "group", "aria-labelledby": id })}>
+      <Label {...(htmlFor ? { htmlFor } : { id })} className="flex items-baseline gap-1.5 text-sm font-medium text-foreground">
         {label}
-        {required && <span className="text-danger" aria-hidden>*</span>}
+        {required && <><span className="text-danger" aria-hidden>*</span><span className="sr-only">(required)</span></>}
         {optional && <span className="text-xs font-normal text-subtle-foreground">Optional</span>}
-      </label>
+      </Label>
       {children}
       {error ? (
         <p id={htmlFor ? `${htmlFor}-error` : undefined} className="animate-fade-up text-xs font-medium text-danger-foreground" role="alert">
@@ -107,11 +112,12 @@ export function Field({
  * get squeezed inside cards and dialogs.
  */
 export function FieldGroup({ title, description, children, className }: { title: string; description?: string; children: ReactNode; className?: string }) {
+  const id = useId();
   return (
-    <fieldset className={cn("@container min-w-0 border-t border-border pt-8 first:border-t-0 first:pt-0", className)}>
+    <fieldset aria-labelledby={id} className={cn("@container min-w-0 border-t border-border pt-8 first-of-type:border-t-0 first-of-type:pt-0", className)}>
       <div className="grid gap-x-10 gap-y-4 @4xl:grid-cols-[230px_1fr]">
         <div>
-          <legend className="text-base font-semibold text-foreground">{title}</legend>
+          <p id={id} className="text-base font-semibold text-foreground">{title}</p>
           {description && <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>}
         </div>
         <div className="min-w-0 space-y-5">{children}</div>

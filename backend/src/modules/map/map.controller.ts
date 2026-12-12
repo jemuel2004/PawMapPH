@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { getCurrentUser } from "@/lib/auth";
 import { subscribeToMapChanges } from "@/lib/realtime";
+import { eventStream } from "@/utils/event-stream";
 import { badRequest, notFound } from "@/utils/http-error";
 import { parseQuery, searchParams } from "@/utils/handlers";
 import * as service from "./map.service";
@@ -41,21 +42,12 @@ export const mapController = {
   },
 
   /** GET /map/stream — Server-Sent Events naming each map layer that changed, so open maps reload it. */
-  async stream(req: Request, res: Response) {
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
-    res.write("event: ready\ndata: {}\n\n");
-    const unsubscribe = await subscribeToMapChanges((layer) => {
-      if ((service.LAYERS as readonly string[]).includes(layer)) res.write(`event: change\ndata: ${JSON.stringify({ layer })}\n\n`);
-    });
-    const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
-    req.on("close", () => {
-      clearInterval(ping);
-      unsubscribe();
+  async stream(_req: Request, res: Response) {
+    await eventStream(res, (send) => {
+      send("ready", {});
+      return subscribeToMapChanges((layer) => {
+        if ((service.LAYERS as readonly string[]).includes(layer)) send("change", { layer });
+      });
     });
   },
 };

@@ -1,11 +1,11 @@
 import { PassThrough, type Readable } from "node:stream";
-import { stringify } from "csv-stringify";
 import ExcelJS from "exceljs";
 import { audit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth";
 import { EXPORTS } from "@/lib/exports";
-import { getSettings } from "@/lib/settings";
-import { HttpError, notFound } from "@/utils/http-error";
+import { getSettings, sensitiveGridDeg } from "@/lib/settings";
+import { csvOf } from "@/utils/csv";
+import { forbidden, notFound } from "@/utils/http-error";
 
 /**
  * A dataset as a CSV or Excel stream. Rows come from a database cursor, so
@@ -16,12 +16,11 @@ import { HttpError, notFound } from "@/utils/http-error";
 export async function exportDataset(dataset: string, params: URLSearchParams, user: SessionUser) {
   const def = EXPORTS[dataset];
   if (!def) throw notFound("Unknown dataset");
-  if (!def.allowed(user)) throw new HttpError(403, "You don't have permission to export this data");
+  if (!def.allowed(user)) throw forbidden("Your role doesn't include downloading this data.");
 
   const format = params.get("format") === "xlsx" ? "xlsx" : "csv";
   const precise = params.get("precise") === "1" && user.canViewSensitive;
-  const settings = await getSettings();
-  const grid = Math.max(0.01, settings["privacy.sensitive_grid_km"] / 111);
+  const grid = sensitiveGridDeg(await getSettings());
   const cursor = def.query(params, user, { precise, grid }).cursor(2000);
   const filename = `pawmap-${dataset}-${new Date().toISOString().slice(0, 10)}.${format}`;
 
@@ -36,16 +35,7 @@ export async function exportDataset(dataset: string, params: URLSearchParams, us
 
   let stream: Readable;
   if (format === "csv") {
-    const csv = stringify({ header: true, columns: def.columns.map((c) => ({ key: c.key, header: c.header })), bom: true });
-    (async () => {
-      try {
-        for await (const rows of cursor) for (const row of rows) csv.write(row);
-        csv.end();
-      } catch (err) {
-        csv.destroy(err as Error);
-      }
-    })();
-    stream = csv;
+    stream = csvOf(cursor, def.columns.map((c) => ({ key: c.key, header: c.header })));
   } else {
     const out = new PassThrough();
     const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: out, useStyles: true });
@@ -55,7 +45,10 @@ export async function exportDataset(dataset: string, params: URLSearchParams, us
     sheet.getRow(1).commit();
     (async () => {
       try {
-        for await (const rows of cursor) for (const row of rows) sheet.addRow(row).commit();
+        for await (const rows of cursor) {
+          if (out.destroyed) return;
+          for (const row of rows) sheet.addRow(row).commit();
+        }
         sheet.commit();
         await workbook.commit();
       } catch (err) {

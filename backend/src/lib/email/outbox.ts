@@ -42,10 +42,10 @@ export async function queueLoginAlert(user: { id: string; email: string; fullNam
 }
 
 /** Tells the previous address that the account no longer uses it. */
-export async function queueEmailChanged(user: { id: string; fullName: string }, from: string, to: string) {
+export async function queueEmailChanged(user: { id: string; fullName: string }, from: string, to: string, db: Db = sql) {
   const settings = await getSettings();
   const message = emailChangedEmail({ site: settings["site.name"], name: user.fullName, newEmail: to, contact: settings["site.contact_email"] });
-  await queueEmail({ kind: "email-changed", userId: user.id, to: from, message });
+  await queueEmail({ kind: "email-changed", userId: user.id, to: from, message }, db);
 }
 
 /** Copies an in-app notification to the people who asked for email updates on their profile. */

@@ -6,8 +6,6 @@
  *
  *   npm run worker      (npm run dev starts it alongside Next.js)
  */
-process.env.PAWMAP_PROCESS ??= "pawmap-worker";
-
 import os from "node:os";
 import { pruneChallenges } from "@/lib/auth/challenge";
 import { pruneAttempts } from "@/lib/auth/throttle";

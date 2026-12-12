@@ -8,6 +8,7 @@ import { AnimalStatusBadge, ListingStatusBadge } from "@/components/shared/statu
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { requireShelterManager } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { SHELTER_ANIMAL_TYPES } from "@pawmap/shared/constants";
 import { formatPeso, formatRelative } from "@pawmap/shared/format";
 import { getParam, type SearchParams } from "@pawmap/shared/list-params";
@@ -27,7 +28,9 @@ export const metadata: Metadata = { title: "Adoption listings" };
 const TABS = ["published", "draft", "paused", "closed"] as const;
 
 export default async function ListingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireShelterManager();
+  const user = await requireShelterManager("shelter_listings.view");
+  const canCreate = can(user, "shelter_listings.create");
+  const canEdit = can(user, "shelter_listings.edit");
   const tab = getParam(await searchParams, "status");
   const status = TABS.find((t) => t === tab) ?? null;
   const { shelter, rows, counts } = await api<Listings>(`/api/shelter/listings${qs({ status: tab })}`);
@@ -39,7 +42,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Adoption listings"
         description="What families see on the adoption page. Publishing makes an animal available; pausing stops new applications."
-        actions={<Link href="/shelter/listings/new" className={buttonClass("primary", "md")}><Plus /> New listing</Link>}
+        actions={canCreate && <Link href="/shelter/listings/new" className={buttonClass("primary", "md")}><Plus /> New listing</Link>}
       />
       <VerificationNotice shelter={shelter} />
       <ListProvider>
@@ -60,15 +63,15 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               <EmptyState
                 icon={<Heart />}
                 title={status ? "No listings with this status" : "No open listings"}
-                description="List an animal from its record, or start a new listing here."
-                action={<Link href="/shelter/listings/new" className={buttonClass("secondary", "sm")}><Plus /> New listing</Link>}
+                description={canCreate ? "List an animal from its record, or start a new listing here." : undefined}
+                action={canCreate && <Link href="/shelter/listings/new" className={buttonClass("secondary", "sm")}><Plus /> New listing</Link>}
               />
             </div>
           ) : (
             <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {rows.map((l) => (
                 <li key={l.id} className="flex gap-4 rounded-xl border border-border bg-surface p-4">
-                  <Link href={`/shelter/animals/${l.animal_id}`} className="shrink-0">
+                  <Link href={`/shelter/listings/${l.id}`} className="shrink-0" tabIndex={-1} aria-hidden>
                     <AnimalPhoto photoId={l.photo} type={l.animal_type} alt={l.name} className="size-24 rounded-md" />
                   </Link>
                   <div className="min-w-0 flex-1">
@@ -77,7 +80,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                         <Link href={`/shelter/listings/${l.id}`} className="font-medium hover:underline">{l.name}</Link>
                         <p className="truncate text-sm text-muted-foreground">{l.headline}</p>
                       </div>
-                      <ListingMenu id={l.id} name={l.name} status={l.status} publicVisible={verified} />
+                      {canEdit && <ListingMenu id={l.id} name={l.name} status={l.status} publicVisible={verified} inList />}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <ListingStatusBadge value={l.status} />
@@ -85,7 +88,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
                       {labelOf(SHELTER_ANIMAL_TYPES, l.animal_type)} · {Number(l.adoption_fee) > 0 ? formatPeso(Number(l.adoption_fee)) : "No fee"} ·{" "}
-                      {l.open_apps > 0 ? <Link href={`/shelter/applications?listing=${l.id}`} className="font-medium text-primary hover:underline">{l.open_apps} open application{l.open_apps === 1 ? "" : "s"}</Link> : `${l.total_apps} application${l.total_apps === 1 ? "" : "s"}`}
+                      {l.open_apps > 0 && can(user, "shelter_applications.view") ? <Link href={`/shelter/applications?listing=${l.id}`} className="font-medium text-primary hover:underline">{l.open_apps} open application{l.open_apps === 1 ? "" : "s"}</Link> : `${l.total_apps} application${l.total_apps === 1 ? "" : "s"}`}
                     </p>
                     <p className="mt-0.5 text-xs text-subtle-foreground">{l.published_at ? `Published ${formatRelative(l.published_at)}` : `Updated ${formatRelative(l.updated_at)}`}</p>
                   </div>

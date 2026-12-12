@@ -1,7 +1,9 @@
 "use client";
 
 import { Monitor, Moon, Sun } from "lucide-react";
+import { DropdownMenu as M } from "radix-ui";
 import { useSyncExternalStore } from "react";
+import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/utils";
 
 export type ThemeChoice = "light" | "dark" | "system";
@@ -42,7 +44,7 @@ export function useIsDark() {
 }
 
 /**
- * One-tap light/dark switch for the public header, available to visitors too.
+ * One-tap light/dark switch for visitors on wide screens; everyone else has the choice in a menu.
  * The colors cross-fade where the browser supports view transitions.
  */
 export function ThemeToggle({ className }: { className?: string }) {
@@ -76,29 +78,29 @@ const OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Monitor },
 ];
 
-/** Three-way segmented control used in menus. */
-export function ThemeSwitcher({ className }: { className?: string }) {
-  const choice = useSyncExternalStore(subscribeTheme, readChoice, () => "system" as ThemeChoice);
+const useThemeChoice = () => useSyncExternalStore(subscribeTheme, readChoice, () => "system" as ThemeChoice);
+
+/** Light, dark or the device's own setting. */
+export function ThemeSwitcher() {
+  return <Segmented label="Appearance" fill value={useThemeChoice()} options={OPTIONS.map((o) => ({ ...o, icon: <o.icon /> }))} onChange={applyTheme} />;
+}
+
+/** The same choice as items of a dropdown menu, where only menu items can be reached with the keyboard. */
+export function ThemeMenuItems() {
   return (
-    <div role="radiogroup" aria-label="Theme" className={cn("grid grid-cols-3 gap-1 rounded-md bg-surface-muted p-1", className)}>
+    <M.RadioGroup value={useThemeChoice()} onValueChange={(v) => applyTheme(v as ThemeChoice)} aria-label="Appearance" className="mx-1 mb-1 grid grid-cols-3 gap-1 rounded-lg bg-surface-muted p-1">
       {OPTIONS.map((o) => (
-        <button
+        <M.RadioItem
           key={o.value}
-          role="radio"
-          aria-checked={choice === o.value}
-          onClick={(e) => {
-            e.stopPropagation();
-            applyTheme(o.value);
-          }}
-          className={cn(
-            "flex h-7 items-center justify-center gap-1.5 rounded text-xs transition-[background-color,color,box-shadow] duration-150",
-            choice === o.value ? "bg-surface text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
-          )}
+          value={o.value}
+          // The menu stays open, to see the change.
+          onSelect={(e) => e.preventDefault()}
+          className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-150 data-[state=checked]:bg-surface data-[highlighted]:text-foreground data-[state=checked]:text-foreground data-[state=checked]:shadow-xs data-[highlighted]:ring-2 data-[highlighted]:ring-border-strong"
         >
           <o.icon className="size-3.5" aria-hidden />
           {o.label}
-        </button>
+        </M.RadioItem>
       ))}
-    </div>
+    </M.RadioGroup>
   );
 }

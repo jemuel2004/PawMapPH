@@ -10,7 +10,7 @@ function authorLabel(e: TimelineEntry, viewerId: string, viewer: "reporter" | "s
   if (!e.author_name) return "PawMap PH";
   if (viewer === "reporter") {
     // Reporters see a role and first name, not staff contact details.
-    if (e.author_role === "admin") return "PawMap PH team";
+    if (e.author_role === "admin" || e.author_role === "staff") return "PawMap PH team";
     if (e.author_role === "rescuer") return `Rescuer ${e.author_name.split(" ")[0]}`;
     return e.author_name.split(" ")[0];
   }
@@ -50,7 +50,7 @@ export function RescueTimeline({ entries, viewerId, viewer }: { entries: Timelin
               {e.photos.map((p) => (
                 <a key={p} href={`/api/files/${p}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border border-border">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/files/${p}`} alt="Case photo" className="size-20 object-cover transition-transform hover:scale-105" loading="lazy" />
+                  <img src={`/api/files/${p}`} alt="Case photo" className="size-20 object-cover transition-opacity duration-150 hover:opacity-85" loading="lazy" />
                 </a>
               ))}
             </div>
@@ -87,20 +87,23 @@ function stepIndex(status: string) {
 export function RescueProgress({ status }: { status: string }) {
   if (status === "rejected" || status === "cancelled") return null;
   const current = stepIndex(status);
+  const name = (i: number) => (i === 4 && status === "unable_to_locate" ? "Closed" : STEPS[i].label);
   return (
-    <ol className="grid grid-cols-5 gap-1" aria-label="Report progress">
-      {STEPS.map((s, i) => {
-        const done = i < current || (i === current && (status === "resolved" || status === "unable_to_locate"));
-        const active = i === current && !done;
-        return (
-          <li key={s.key} className="min-w-0">
-            <div className={cn("h-1.5 rounded-full", done ? "bg-primary" : active ? "bg-primary/50" : "bg-surface-sunken")} />
-            <p className={cn("mt-1.5 truncate text-xs", done || active ? "font-medium text-foreground" : "text-subtle-foreground")} aria-current={active ? "step" : undefined}>
-              {i === 4 && status === "unable_to_locate" ? "Closed" : s.label}
-            </p>
-          </li>
-        );
-      })}
-    </ol>
+    <div>
+      <ol className="grid grid-cols-5 gap-1" aria-label="Report progress">
+        {STEPS.map((s, i) => {
+          const done = i < current || (i === current && (status === "resolved" || status === "unable_to_locate"));
+          const active = i === current && !done;
+          return (
+            <li key={s.key} className="min-w-0" aria-current={active ? "step" : undefined}>
+              <div className={cn("h-1.5 rounded-full", done ? "bg-primary" : active ? "bg-primary/50" : "bg-surface-sunken")} />
+              <p className={cn("mt-1.5 truncate text-xs max-sm:sr-only", done || active ? "font-medium text-foreground" : "text-subtle-foreground")}>{name(i)}</p>
+            </li>
+          );
+        })}
+      </ol>
+      {/* Phones have no room for all the names side by side. */}
+      <p className="mt-2 text-sm sm:hidden" aria-hidden><span className="font-medium">{name(current)}</span> <span className="text-muted-foreground">· step {current + 1} of {STEPS.length}</span></p>
+    </div>
   );
 }

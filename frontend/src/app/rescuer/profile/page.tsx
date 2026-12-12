@@ -20,7 +20,7 @@ export default async function RescuerProfilePage() {
     <div className="mx-auto max-w-4xl animate-fade-in">
       <PageHeader
         title="Profile and availability"
-        description={<>Coordinators use your base and coverage to pick the nearest rescuer. Change your email or password in <Link href="/account/profile" className="text-primary hover:underline">account settings</Link>.</>}
+        description={<>Coordinators use your base and coverage to pick the nearest rescuer. Change your email or password in <Link href="/account/profile" className="text-primary underline">account settings</Link>.</>}
       />
       <RescuerProfileForm fullName={user.fullName} phone={account.phone} profile={profile} />
     </div>

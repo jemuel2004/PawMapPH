@@ -5,15 +5,12 @@ import { SiteHeader } from "@/components/layout/site-header";
 
 export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
-        Skip to content
-      </a>
+    <div className="app-shell flex min-h-dvh flex-col">
       <SiteHeader />
       <Suspense fallback={null}>
         <AnnouncementBar scope="site" />
       </Suspense>
-      <main id="main" className="page-enter flex-1">
+      <main id="main" tabIndex={-1} className="page-enter flex-1 outline-none">
         {children}
       </main>
       <SiteFooter />

@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, ShieldAlert } from "lucide-react";
-import { FilterBar, FilterSelect, ListProvider, Pagination, PendingRegion, SearchInput, SortHeader } from "@/components/data/list-controls";
+import { ShieldAlert } from "lucide-react";
+import { ExportMenu } from "@/components/data/export-menu";
+import { FilterBar, FilterSelect, ListProvider, Pagination, PendingRegion, SortHeader } from "@/components/data/list-controls";
 import { IucnBadge } from "@/components/shared/status";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { requireRole } from "@/services/auth";
+import { requirePermission } from "@/services/auth";
+import { can } from "@pawmap/shared/permissions";
 import { IUCN_LABELS } from "@pawmap/shared/constants";
+import { formatNumber } from "@pawmap/shared/format";
 import { readListParams, type SearchParams } from "@pawmap/shared/list-params";
 import { api, qs } from "@/services/api-client";
 
@@ -20,7 +23,7 @@ type SpeciesList = {
 export const metadata: Metadata = { title: "Species" };
 
 export default async function AdminSpecies({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireRole("admin");
+  const user = await requirePermission("species.view");
   const sp = await searchParams;
   const p = readListParams(sp, { sorts: ["records", "name"] as const, defaultSort: "records", sizes: [50, 100] });
   const { rows, total, categories } = await api<SpeciesList>(`/api/admin/species${qs(sp)}`);
@@ -32,16 +35,15 @@ export default async function AdminSpecies({ searchParams }: { searchParams: Pro
         description="Names, categories and conservation information shown in the animal directory."
         actions={
           <>
-            <a href="/api/export/species" className={buttonClass("secondary", "md")}><Download /> CSV</a>
-            <Link href="/admin/settings?tab=categories" className={buttonClass("secondary", "md")}>Manage categories</Link>
+            {can(user, "species.export") && <ExportMenu dataset="species" />}
+            {can(user, "settings.view") && <Link href="/admin/settings/categories" className={buttonClass("secondary", "md")}>Categories</Link>}
           </>
         }
       />
       <ListProvider>
-        <FilterBar filterKeys={["q", "category", "iucn", "missing", "sensitive"]}>
-          <SearchInput placeholder="Scientific, common or family name" />
+        <FilterBar search="Species or family" filterKeys={["category", "iucn", "missing", "sensitive"]}>
           <FilterSelect name="category" label="Category" options={[{ value: "none", label: "Uncategorized" }, ...categories.map((c) => ({ value: String(c.id), label: c.name }))]} />
-          <FilterSelect name="iucn" label="IUCN" options={[{ value: "none", label: "Not set" }, ...Object.entries(IUCN_LABELS).map(([value, label]) => ({ value, label }))]} />
+          <FilterSelect name="iucn" label="Conservation" options={[{ value: "none", label: "Not set" }, ...Object.entries(IUCN_LABELS).map(([value, label]) => ({ value, label }))]} />
           <FilterSelect name="missing" label="Missing" allLabel="Anything" options={[{ value: "common", label: "Common name" }, { value: "description", label: "Description" }, { value: "photo", label: "Photo" }]} />
           <FilterSelect name="sensitive" label="Sensitive" allLabel="All" options={[{ value: "1", label: "Sensitive only" }]} />
         </FilterBar>
@@ -73,8 +75,8 @@ export default async function AdminSpecies({ searchParams }: { searchParams: Pro
                     <TD className="text-xs text-muted-foreground">{s.rank.toLowerCase()}</TD>
                     <TD className="text-muted-foreground">{s.category ?? "—"}</TD>
                     <TD><IucnBadge value={s.iucn_status} short /></TD>
-                    <TD className="text-muted-foreground">{s.has_description ? "Yes" : "—"}</TD>
-                    <TD className="tabular text-right">{s.observation_count.toLocaleString()}</TD>
+                    <TD className="text-muted-foreground" data-empty>{s.has_description ? "Yes" : "—"}</TD>
+                    <TD label="Records" className="tabular text-right">{formatNumber(s.observation_count)}</TD>
                   </TR>
                 ))}
               </tbody>

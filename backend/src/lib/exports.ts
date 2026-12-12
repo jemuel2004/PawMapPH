@@ -1,9 +1,10 @@
 import type { PendingQuery, Row } from "postgres";
 import { sql } from "@/config/database";
+import { can } from "@pawmap/shared/permissions";
 import type { SessionUser } from "@/lib/auth/session";
 import { auditWhere } from "@/lib/audit-filters";
-import { observationWhere, readObservationFilters } from "@/lib/map-tiles";
-import { likePattern } from "@pawmap/shared/list-params";
+import { recordListWhere } from "@/lib/record-filters";
+import { rescueListWhere } from "@/lib/rescue-filters";
 
 type Column = { key: string; header: string; width?: number };
 export type ExportDef = {
@@ -14,15 +15,11 @@ export type ExportDef = {
 };
 
 const p = (params: URLSearchParams, k: string) => params.get(k)?.trim() || null;
-const GROUPS: Record<string, string[]> = {
-  pending: ["pending"], approved: ["approved"], open: ["assigned", "accepted", "in_progress"],
-  resolved: ["resolved"], closed: ["unable_to_locate", "rejected", "cancelled"],
-};
 
 export const EXPORTS: Record<string, ExportDef> = {
   rescues: {
     title: "Rescue reports",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "rescues.export"),
     columns: [
       { key: "reference_code", header: "Reference", width: 14 }, { key: "created_at", header: "Reported at", width: 20 },
       { key: "animal_type", header: "Animal" }, { key: "situation", header: "Situation" }, { key: "urgency", header: "Urgency" },
@@ -32,32 +29,22 @@ export const EXPORTS: Record<string, ExportDef> = {
       { key: "rescuer", header: "Rescuer", width: 18 }, { key: "resolved_at", header: "Resolved at", width: 20 },
       { key: "hours_to_resolve", header: "Hours to resolve" },
     ],
-    query: (params) => {
-      const status = p(params, "status");
-      const q = p(params, "q");
-      return sql`
-        SELECT r.reference_code, to_char(r.created_at, 'YYYY-MM-DD HH24:MI') AS created_at, r.animal_type, r.situation, r.urgency,
-               r.status, r.outcome, rg.name AS region, pr.name AS province, c.name AS city, b.name AS barangay,
-               r.latitude, r.longitude, u.full_name AS rescuer, to_char(r.resolved_at, 'YYYY-MM-DD HH24:MI') AS resolved_at,
-               round((extract(epoch FROM r.resolved_at - r.created_at) / 3600)::numeric, 1) AS hours_to_resolve
-          FROM rescue_reports r
-          LEFT JOIN regions rg ON rg.code = r.region_code LEFT JOIN provinces pr ON pr.code = r.province_code
-          LEFT JOIN cities c ON c.code = r.city_code LEFT JOIN barangays b ON b.code = r.barangay_code
-          LEFT JOIN users u ON u.id = r.assigned_rescuer_id
-         WHERE TRUE
-           ${status && GROUPS[status] ? sql`AND r.status = ANY(${GROUPS[status]})` : sql``}
-           ${p(params, "urgency") ? sql`AND r.urgency = ${p(params, "urgency")}` : sql``}
-           ${p(params, "animal") ? sql`AND r.animal_type = ${p(params, "animal")}` : sql``}
-           ${p(params, "province") ? sql`AND r.province_code = ${p(params, "province")}` : sql``}
-           ${p(params, "from") ? sql`AND r.created_at >= ${p(params, "from")}::date` : sql``}
-           ${p(params, "to") ? sql`AND r.created_at < ${p(params, "to")}::date + 1` : sql``}
-           ${q ? sql`AND (r.reference_code ILIKE ${likePattern(q)} OR r.description ILIKE ${likePattern(q)})` : sql``}
-         ORDER BY r.created_at DESC`;
-    },
+    query: (params) => sql`
+      SELECT r.reference_code, to_char(r.created_at, 'YYYY-MM-DD HH24:MI') AS created_at, r.animal_type, r.situation, r.urgency,
+             r.status, r.outcome, rg.name AS region, pr.name AS province, c.name AS city, b.name AS barangay,
+             r.latitude, r.longitude, u.full_name AS rescuer, to_char(r.resolved_at, 'YYYY-MM-DD HH24:MI') AS resolved_at,
+             round((extract(epoch FROM r.resolved_at - r.created_at) / 3600)::numeric, 1) AS hours_to_resolve
+        FROM rescue_reports r
+        JOIN users rep ON rep.id = r.reporter_id
+        LEFT JOIN regions rg ON rg.code = r.region_code LEFT JOIN provinces pr ON pr.code = r.province_code
+        LEFT JOIN cities c ON c.code = r.city_code LEFT JOIN barangays b ON b.code = r.barangay_code
+        LEFT JOIN users u ON u.id = r.assigned_rescuer_id
+       WHERE ${rescueListWhere((k) => p(params, k))}
+       ORDER BY r.created_at DESC`,
   },
   observations: {
     title: "Animal records",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "records.export"),
     columns: [
       { key: "id", header: "Record ID" }, { key: "scientific_name", header: "Scientific name", width: 26 },
       { key: "common_name", header: "Common name", width: 22 }, { key: "category", header: "Category", width: 16 },
@@ -70,32 +57,30 @@ export const EXPORTS: Record<string, ExportDef> = {
       { key: "source_record_id", header: "Source record ID", width: 14 }, { key: "dataset_name", header: "Dataset", width: 30 },
       { key: "license", header: "License" }, { key: "source_url", header: "Source URL", width: 40 },
     ],
-    query: (params, _u, opts) => {
-      const filters = readObservationFilters(params);
-      const q = p(params, "q");
+    query: (params, u, opts) => {
+      const general = sql`(o.is_sensitive AND NOT ${opts.precise})`;
       return sql`
         SELECT o.id::text, o.scientific_name, coalesce(s.common_name, o.common_name) AS common_name, cat.name AS category,
                s.iucn_status, o.observed_on::text,
-               CASE WHEN o.is_sensitive AND NOT ${opts.precise} THEN round((o.latitude / ${opts.grid})::numeric) * ${opts.grid} ELSE o.latitude END AS latitude,
-               CASE WHEN o.is_sensitive AND NOT ${opts.precise} THEN round((o.longitude / ${opts.grid})::numeric) * ${opts.grid} ELSE o.longitude END AS longitude,
-               CASE WHEN o.is_sensitive AND NOT ${opts.precise} THEN 'generalized' ELSE 'exact' END AS coordinates,
-               rg.name AS region, pr.name AS province, c.name AS city,
-               CASE WHEN o.is_sensitive AND NOT ${opts.precise} THEN NULL ELSE b.name END AS barangay,
+               CASE WHEN ${general} THEN round((o.latitude / ${opts.grid})::numeric) * ${opts.grid} ELSE o.latitude END AS latitude,
+               CASE WHEN ${general} THEN round((o.longitude / ${opts.grid})::numeric) * ${opts.grid} ELSE o.longitude END AS longitude,
+               CASE WHEN ${general} THEN 'generalized' ELSE 'exact' END AS coordinates,
+               rg.name AS region, pr.name AS province, c.name AS city, b.name AS barangay,
                o.basis_of_record, o.verification_status, ds.name AS source, o.source_record_id, o.dataset_name, o.license, o.source_url
           FROM observations o
           LEFT JOIN species s ON s.id = o.species_id
           LEFT JOIN animal_categories cat ON cat.id = o.category_id
           LEFT JOIN data_sources ds ON ds.id = o.source_id
           LEFT JOIN regions rg ON rg.code = o.region_code LEFT JOIN provinces pr ON pr.code = o.province_code
-          LEFT JOIN cities c ON c.code = o.city_code LEFT JOIN barangays b ON b.code = o.barangay_code
-         WHERE o.status = 'active' ${observationWhere(filters)}
-           ${q ? sql`AND (o.scientific_name ILIKE ${likePattern(q)} OR o.locality ILIKE ${likePattern(q)} OR s.common_name ILIKE ${likePattern(q)})` : sql``}
+          LEFT JOIN cities c ON c.code = o.city_code AND NOT ${general}
+          LEFT JOIN barangays b ON b.code = o.barangay_code AND NOT ${general}
+         WHERE ${recordListWhere(params, u.canViewSensitive)}
          ORDER BY o.id`;
     },
   },
   species: {
     title: "Species",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "species.export"),
     columns: [
       { key: "scientific_name", header: "Scientific name", width: 28 }, { key: "common_name", header: "Common name", width: 24 },
       { key: "local_names", header: "Local names", width: 22 }, { key: "rank", header: "Rank" }, { key: "category", header: "Category", width: 16 },
@@ -111,7 +96,7 @@ export const EXPORTS: Record<string, ExportDef> = {
   },
   shelters: {
     title: "Shelters",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "shelters.export"),
     columns: [
       { key: "name", header: "Name", width: 32 }, { key: "org_type", header: "Type" }, { key: "verification_status", header: "Verification" },
       { key: "province", header: "Province", width: 18 }, { key: "city", header: "City/Municipality", width: 18 }, { key: "address", header: "Address", width: 34 },
@@ -129,7 +114,7 @@ export const EXPORTS: Record<string, ExportDef> = {
   },
   services: {
     title: "Veterinary services",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "services.export"),
     columns: [
       { key: "name", header: "Name", width: 32 }, { key: "service_type", header: "Type", width: 16 }, { key: "verification_status", header: "Verification" },
       { key: "province", header: "Province", width: 18 }, { key: "city", header: "City/Municipality", width: 18 }, { key: "address", header: "Address", width: 34 },
@@ -146,7 +131,7 @@ export const EXPORTS: Record<string, ExportDef> = {
   },
   adoptions: {
     title: "Adoptions",
-    allowed: (u) => u.role === "admin" || (u.role === "shelter_manager" && Boolean(u.shelterId)),
+    allowed: (u) => can(u, "adoptions.export") || (can(u, "shelter_adoptions.export") && Boolean(u.shelterId)),
     columns: [
       { key: "adopted_on", header: "Adopted on", width: 12 }, { key: "animal", header: "Animal" }, { key: "animal_type", header: "Type" },
       { key: "breed", header: "Breed" }, { key: "shelter", header: "Shelter", width: 28 }, { key: "adopter", header: "Adopter", width: 22 },
@@ -157,12 +142,12 @@ export const EXPORTS: Record<string, ExportDef> = {
              (SELECT count(*)::int FROM adoption_followups f WHERE f.adoption_id = ad.id) AS followups,
              (SELECT f.wellbeing FROM adoption_followups f WHERE f.adoption_id = ad.id ORDER BY f.followup_date DESC LIMIT 1) AS latest_wellbeing
         FROM adoptions ad JOIN shelter_animals a ON a.id = ad.animal_id JOIN shelters s ON s.id = ad.shelter_id
-       WHERE ${u.role === "admin" ? sql`TRUE` : sql`ad.shelter_id = ${u.shelterId}`}
+       WHERE ${u.role === "shelter_manager" ? sql`ad.shelter_id = ${u.shelterId}` : sql`TRUE`}
        ORDER BY ad.adopted_on DESC`,
   },
   "shelter-animals": {
     title: "Shelter animals",
-    allowed: (u) => u.role === "shelter_manager" && Boolean(u.shelterId),
+    allowed: (u) => can(u, "shelter_animals.export") && Boolean(u.shelterId),
     columns: [
       { key: "code", header: "Code" }, { key: "name", header: "Name" }, { key: "animal_type", header: "Type" }, { key: "breed", header: "Breed" },
       { key: "sex", header: "Sex" }, { key: "age_group", header: "Age" }, { key: "intake_date", header: "Intake date" },
@@ -175,18 +160,19 @@ export const EXPORTS: Record<string, ExportDef> = {
   },
   users: {
     title: "Users",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "users.export"),
     columns: [
       { key: "full_name", header: "Name", width: 24 }, { key: "email", header: "Email", width: 30 }, { key: "role", header: "Role" },
       { key: "status", header: "Status" }, { key: "created_at", header: "Joined" }, { key: "last_login_at", header: "Last sign-in" },
     ],
     query: () => sql`
-      SELECT full_name, email, role, status, created_at::date::text AS created_at, to_char(last_login_at, 'YYYY-MM-DD HH24:MI') AS last_login_at
-        FROM users ORDER BY created_at DESC`,
+      SELECT u.full_name, u.email, coalesce(access.role_name, u.role) AS role, u.status, u.created_at::date::text AS created_at,
+             to_char(u.last_login_at, 'YYYY-MM-DD HH24:MI') AS last_login_at
+        FROM users u LEFT JOIN user_access access ON access.user_id = u.id ORDER BY u.created_at DESC`,
   },
   audit: {
     title: "Audit log",
-    allowed: (u) => u.role === "admin",
+    allowed: (u) => can(u, "audit.export"),
     columns: [
       { key: "created_at", header: "Time", width: 20 }, { key: "actor", header: "Actor", width: 22 }, { key: "actor_role", header: "Role" },
       { key: "action", header: "Action", width: 22 }, { key: "entity", header: "Entity", width: 22 }, { key: "summary", header: "Summary", width: 60 },

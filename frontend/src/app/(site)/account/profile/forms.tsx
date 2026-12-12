@@ -197,24 +197,33 @@ export function PasswordForm({ mustChange }: { mustChange: boolean }) {
   );
 }
 
-export function SessionsPanel({ sessions, count }: { count: number; sessions: { id: string; created_at: string; last_seen_at: string; user_agent: string | null; ip: string | null }[] }) {
+export type Session = { current: boolean; last_seen_at: Date; user_agent: string | null; ip: string | null };
+
+/** Every browser signed in to the account, this one first, so one that isn't theirs stands out. */
+export function SessionsPanel({ sessions }: { sessions: Session[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? sessions : sessions.slice(0, 5);
   return (
-    <Panel title="Where you're signed in" description={`${count} active ${count === 1 ? "session" : "sessions"}`} className="h-fit">
+    <Panel title="Where you're signed in" description="Don't recognize one? Sign out the others, then change your password." className="h-fit">
       <ul className="space-y-3">
-        {sessions.map((s, i) => {
+        {shown.map((s, i) => {
           const Icon = isPhoneOrTablet(s.user_agent) ? Smartphone : Monitor;
           return (
-            <li key={s.id} className="flex gap-3 text-sm">
+            <li key={i} className="flex gap-3 text-sm">
               <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0">
-                <p className="truncate">{describeDevice(s.user_agent)}{i === 0 && <span className="ml-1.5 text-xs text-success-foreground">· most recent</span>}</p>
-                <p className="text-xs text-muted-foreground">{s.ip ?? "Unknown IP"} · active {formatRelative(s.last_seen_at)}</p>
+                <p className="truncate">{describeDevice(s.user_agent)}{s.current && <span className="ml-1.5 text-xs font-medium text-success-foreground">This device</span>}</p>
+                {/* "5 minutes ago" may be six by the time the browser draws it. */}
+                <p className="text-xs text-muted-foreground" suppressHydrationWarning>{s.ip ?? "Unknown IP"} · active {formatRelative(s.last_seen_at)}</p>
               </div>
             </li>
           );
         })}
       </ul>
-      {count > 1 && (
+      {shown.length < sessions.length && (
+        <button type="button" onClick={() => setAll(true)} className="mt-3 text-sm text-primary hover:underline">Show {sessions.length - shown.length} more</button>
+      )}
+      {sessions.length > 1 && (
         <div className="mt-4 border-t border-border pt-4">
           <ConfirmDialog
             trigger={<Button variant="secondary" size="sm" className="w-full"><LogOut /> Sign out other devices</Button>}
