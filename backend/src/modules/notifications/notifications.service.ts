@@ -160,10 +160,16 @@ export async function lastNotificationId(userId: string) {
   return last;
 }
 
-export async function newerThan(userId: string, lastId: number) {
+/**
+ * The user's notifications after `lastId`, and also those saved in the last 10 minutes. Notifications
+ * saved at the same moment can become visible out of order: one with a lower number can commit after a
+ * higher one was already sent, so a number alone would skip it. The live stream drops the ones it sent.
+ */
+export async function newOrRecent(userId: string, lastId: number) {
   return sql<{ id: number; title: string; body: string | null; link: string | null; created_at: Date }[]>`
     SELECT id::int, title, body, link, created_at FROM notifications
-     WHERE user_id = ${userId} AND id > ${lastId} ORDER BY id`;
+     WHERE user_id = ${userId} AND (id > ${lastId} OR created_at > now() - interval '10 minutes')
+     ORDER BY id`;
 }
 
 /** Active announcements for the viewer's role, minus ones they dismissed. */

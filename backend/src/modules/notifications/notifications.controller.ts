@@ -45,13 +45,15 @@ export const notificationsController = {
   async stream(_req: Request, res: Response) {
     const user = await requireUser();
     let lastId = await service.lastNotificationId(user.id);
+    // Each check also gets the recent notifications, which may have committed late (see newOrRecent),
+    // and skips those already sent. What the tab had when it connected counts as sent.
+    let sent = new Set((await service.newOrRecent(user.id, lastId)).filter((row) => row.id <= lastId).map((row) => row.id));
     await eventStream(
       res,
-      (send) => {
-        send("ready", { lastId });
+      async (send) => {
         let checking = false;
         let again = false;
-        return subscribeToNotifications(user.id, async () => {
+        const check = async () => {
           // One check at a time; news that arrives during one is picked up by the next.
           again = true;
           if (checking) return;
@@ -59,17 +61,25 @@ export const notificationsController = {
           try {
             while (again) {
               again = false;
-              const rows = await service.newerThan(user.id, lastId);
-              if (!rows.length) continue;
-              lastId = rows[rows.length - 1].id;
-              send("notification", { items: rows, unread: await service.unreadCount(user.id) });
+              const rows = await service.newOrRecent(user.id, lastId);
+              const fresh = rows.filter((row) => !sent.has(row.id));
+              // Only what a later check can return again needs remembering.
+              sent = new Set(rows.map((row) => row.id));
+              if (!fresh.length) continue;
+              lastId = Math.max(lastId, fresh[fresh.length - 1].id);
+              send("notification", { items: fresh, unread: await service.unreadCount(user.id) });
             }
           } catch (err) {
             console.error("[notifications] live update failed:", err);
           } finally {
             checking = false;
           }
-        });
+        };
+        const stop = await subscribeToNotifications(user.id, check);
+        // Ready only once the server is listening; then one check for anything saved while it started.
+        send("ready", { lastId });
+        void check();
+        return stop;
       },
       sessionIsActive,
     );

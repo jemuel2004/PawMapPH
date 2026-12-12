@@ -43,11 +43,13 @@ export const mapController = {
 
   /** GET /map/stream — Server-Sent Events naming each map layer that changed, so open maps reload it. */
   async stream(_req: Request, res: Response) {
-    await eventStream(res, (send) => {
-      send("ready", {});
-      return subscribeToMapChanges((layer) => {
+    await eventStream(res, async (send) => {
+      const stop = await subscribeToMapChanges((layer) => {
         if ((service.LAYERS as readonly string[]).includes(layer)) send("change", { layer });
       });
+      // Ready (and "live" on the map) only once the server is listening, so no later change is missed.
+      send("ready", {});
+      return stop;
     });
   },
 };

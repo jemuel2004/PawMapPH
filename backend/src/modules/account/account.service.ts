@@ -17,9 +17,13 @@ import { notFound } from "@/utils/http-error";
 import { needsCode } from "../auth/auth.service";
 import { dropImage, replaceSquareImage } from "../files/files.service";
 
-/** Gives the account another profile photo, or none, and returns the one it had. */
+/**
+ * Gives the account another profile photo, or none, and returns the one it had. Two uploads at once take
+ * turns here. FOR NO KEY UPDATE, because the new photo's record already holds a key-share lock on this
+ * row (it names the uploader): with FOR UPDATE, two uploads would each wait for the other (a deadlock).
+ */
 async function swapAvatar(tx: Tx, userId: string, id: string | null) {
-  const [before] = await tx<{ avatar_id: string | null }[]>`SELECT avatar_id::text FROM users WHERE id = ${userId} FOR UPDATE`;
+  const [before] = await tx<{ avatar_id: string | null }[]>`SELECT avatar_id::text FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
   await tx`UPDATE users SET avatar_id = ${id} WHERE id = ${userId}`;
   return before?.avatar_id ?? null;
 }
