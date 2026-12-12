@@ -57,7 +57,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${publicSans.variable} ${bricolage.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-dvh bg-background font-sans text-base text-foreground antialiased">
+      <body
+        className="min-h-dvh bg-background font-sans text-base text-foreground antialiased"
+        // Browser extensions such as Grammarly add attributes to <body> before React loads.
+        // This only covers <body>'s own attributes, not the page inside it.
+        suppressHydrationWarning
+      >
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
