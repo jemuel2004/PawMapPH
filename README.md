@@ -10,7 +10,8 @@ The repository is a monorepo with two separately deployable apps and a shared pa
 | [`backend/`](backend) | Express 5 REST API and background worker on PostgreSQL + PostGIS. | port 4000 | `backend/Dockerfile` (API and worker) |
 | [`shared/`](shared) | Types, Zod schemas, constants and formatting used by both (`@pawmap/shared/*`). | — | bundled into both |
 | [`docs/`](docs) | [API](docs/API_DOCUMENTATION.md), [database schema](docs/DATABASE_SCHEMA.md), [deployment](docs/DEPLOYMENT_GUIDE.md). | | |
-| [`.github/workflows/`](.github/workflows) | Separate CI/CD for the frontend and the backend. | | |
+| [`.github/workflows/`](.github/workflows) | Checks for the frontend and the backend on every push to GitHub; publishing images is optional. | | |
+| [`scripts/`](scripts) | Lock file check and repair (see [Uploading to GitHub](#uploading-to-github)). | | |
 
 ## Quick start (Windows, project-local database)
 
@@ -249,3 +250,19 @@ npm run shots -w frontend -- <outDir> /map /adopt                # screenshots o
 ```
 
 None of the tests touch the development database or anyone's account. Each test file starts its own API on a throwaway database (copied from the `pawmap_template` database that `npm run setup` makes), with its own accounts and a mail catcher, and removes it all afterwards; the browser tests also start the built website against it. To run the browser tests against a site that is already running, such as a staging server, see the top of `frontend/tests/e2e/environment.mjs`. For screenshots while signed in, add `--as <email>` and set `E2E_PASSWORD`, using an account made for testing. Install Playwright's browser once with `npx playwright install chromium`.
+
+## Uploading to GitHub
+
+Commit and push as usual (in VS Code: **Source Control → Commit → Sync Changes**). `.gitignore` keeps the secrets, the database and its backups out, and `git status` shows exactly what will be uploaded.
+
+Each push to `main` runs the checks on GitHub: the backend's when `backend/` or `shared/` change, the frontend's when `frontend/` or `shared/` change. They are the typecheck, lint, build and API tests above, on Linux. After about five minutes the commit shows ✓ or ✗, and the **Actions** tab shows each step. The checks publish nothing unless you switch that on (see the [deployment guide](docs/DEPLOYMENT_GUIDE.md#4-cicd-with-github-actions)).
+
+If the first step says the lock file is missing builds, run this and push the changed `package-lock.json`:
+
+```bash
+npm run lockfile:repair      # npm run lockfile:check only looks
+```
+
+npm sometimes records only the Windows builds of packages with native code (sharp, Tailwind CSS, lightningcss), for example when `package-lock.json` is deleted while `node_modules` exists. Windows keeps working, but GitHub runs Linux. The repair adds the missing builds without changing any version. To clear install problems, delete `node_modules` and `package-lock.json` together, never the lock file alone.
+
+All text files use LF line endings (`.gitattributes`), so Git no longer warns "LF will be replaced by CRLF" on each commit.

@@ -1,0 +1,19 @@
+# Line endings: every text file is stored and checked out with LF, on Windows as on GitHub and in the
+# Docker images. This overrides Git's core.autocrlf, so `git add` no longer warns
+# "LF will be replaced by CRLF" for each changed file.
+* text=auto eol=lf
+
+# Binary files are never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.dump binary

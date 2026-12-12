@@ -141,7 +141,8 @@ git pull
 docker compose up -d --build          # migrate runs again before the API and worker restart
 ```
 
-Or use the images published by GitHub Actions: set `BACKEND_IMAGE` and `FRONTEND_IMAGE` in `.env`
+Or use the images published by GitHub Actions (switch publishing on first, see
+[CI/CD](#4-cicd-with-github-actions)): set `BACKEND_IMAGE` and `FRONTEND_IMAGE` in `.env`
 (see `.env.docker.example`), then:
 
 ```bash
@@ -200,18 +201,26 @@ environment. Use a process manager (systemd, PM2, NSSM on Windows) to keep them 
 
 Two independent workflows run only when their part of the repository changes:
 
-| Workflow | Triggers on | Checks | Publishes |
+| Workflow | Triggers on | Checks | Publishes (when switched on) |
 |---|---|---|---|
-| `.github/workflows/backend-deploy.yml` | `backend/**`, `shared/**`, lockfile | typecheck, lint, build, migrations on a fresh PostGIS (twice), API tests | `ghcr.io/<owner>/<repo>-backend:{sha,latest}` |
-| `.github/workflows/frontend-deploy.yml` | `frontend/**`, `shared/**`, lockfile | typecheck, lint, production build (no API needed) | `ghcr.io/<owner>/<repo>-frontend:{sha,latest}` |
+| `.github/workflows/backend-deploy.yml` | `backend/**`, `shared/**`, lockfile | lock file, typecheck, lint, build, migrations on a fresh PostGIS (twice), API tests | `ghcr.io/<owner>/<repo>-backend:{sha,latest}` |
+| `.github/workflows/frontend-deploy.yml` | `frontend/**`, `shared/**`, lockfile | lock file, typecheck, lint, production build (no API needed) | `ghcr.io/<owner>/<repo>-frontend:{sha,latest}` |
 
-Pull requests run the checks only. Pushes to `main` also publish the image and run the `deploy` job in
-the `production` environment (add required reviewers there if you want a manual approval step).
+Every push to `main` and every pull request runs the checks. The first one makes sure `package-lock.json`
+holds the Linux builds of packages with native code, because GitHub and the images run Linux. If it
+fails, run `npm run lockfile:repair` and push the changed lock file.
+
+Publishing images is off until you host the app, so a push only runs the checks. To switch it on, add the
+repository variable `PUBLISH_IMAGES` with the value `true` (**Settings → Secrets and variables → Actions →
+Variables**). Pushes to `main` then also publish the image and run the `deploy` job in the `production`
+environment (add required reviewers there if you want a manual approval step). To publish once without
+switching it on, open the workflow in the **Actions** tab and choose **Run workflow**.
 
 To deploy automatically, add a deploy hook URL from your host as a repository secret:
 
 | Secret / variable | Used by | Purpose |
 |---|---|---|
+| `PUBLISH_IMAGES` (variable) | both | `true` publishes the images, and deploys, on every push to `main`. |
 | `BACKEND_DEPLOY_HOOK_URL` (secret) | backend | POSTed after the image is published (redeploy API and worker). |
 | `FRONTEND_DEPLOY_HOOK_URL` (secret) | frontend | POSTed after the image is published. |
 | `NEXT_PUBLIC_MAP_STYLE_LIGHT` / `_DARK` (variables) | frontend | Optional basemap styles baked into the build. |

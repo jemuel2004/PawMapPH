@@ -21,7 +21,9 @@
     "db:seed": "npm run db:seed -w backend",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w backend && npm run typecheck -w frontend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",
-    "test:e2e": "npm run test:e2e -w frontend"
+    "test:e2e": "npm run test:e2e -w frontend",
+    "lockfile:check": "node scripts/lockfile.mjs check",
+    "lockfile:repair": "node scripts/lockfile.mjs repair"
   },
   "devDependencies": {
     "concurrently": "^10.0.6"

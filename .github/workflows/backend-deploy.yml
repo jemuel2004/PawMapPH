@@ -1,6 +1,6 @@
-# Backend (REST API + worker): check, test the migrations on a real PostGIS database,
-# then publish the image to GitHub Container Registry and optionally trigger a deploy.
-# Runs only when the backend, the shared package or the lockfile change.
+# Backend (REST API + worker): typecheck, lint, build, test the migrations on a real PostGIS database
+# and run the API tests. Publishing the image to GitHub Container Registry (and a deploy) is optional,
+# see the image job. Runs only when the backend, the shared package or the lockfile change.
 name: Backend
 
 on:
@@ -11,23 +11,32 @@ on:
       - "shared/**"
       - "package.json"
       - "package-lock.json"
+      - "scripts/lockfile.mjs"
       - ".dockerignore"
       - ".github/workflows/backend-deploy.yml"
   pull_request:
     paths:
       - "backend/**"
       - "shared/**"
+      - "package.json"
       - "package-lock.json"
+      - "scripts/lockfile.mjs"
       - ".github/workflows/backend-deploy.yml"
   workflow_dispatch:
 
+# Read-only, unless a job asks for more.
+permissions:
+  contents: read
+
+# A newer push to a pull request stops the older run. On main every run finishes, so a deploy is never cut off.
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgis/postgis:17-3.5
@@ -47,6 +56,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Lock file has the builds for every platform
+        run: node scripts/lockfile.mjs check
       - run: npm ci
       - run: npm run typecheck -w shared
       - run: npm run typecheck -w backend
@@ -60,10 +71,13 @@ jobs:
       - name: Tests
         run: npm test -w backend
 
+  # Publishing is off until you host the app: set the repository variable PUBLISH_IMAGES to true
+  # (Settings > Secrets and variables > Actions > Variables), or publish once with "Run workflow".
   image:
     needs: check
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.PUBLISH_IMAGES == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -98,6 +112,7 @@ jobs:
     needs: image
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: production
     env:
       # A deploy hook URL from your host (Render, Railway, Coolify, a small webhook on your VM...).
