@@ -7,6 +7,7 @@
 #   API      docker run -p 4000:4000 --env-file backend/.env.production pawmap-backend
 #   worker   docker run --env-file backend/.env.production pawmap-backend node dist/worker.js
 #   migrate  docker run --env-file backend/.env.production pawmap-backend node dist/migrate.js
+#   Render   sh render-start.sh  (migrations, then the worker and the API in one container; see render.yaml)
 
 ARG NODE_VERSION=22
 # pg_dump / pg_restore must be the same major version as the database server (or newer).
@@ -58,6 +59,7 @@ RUN npm ci --omit=dev --workspace backend --include-workspace-root=false && npm 
 WORKDIR /app/backend
 COPY --from=build /app/backend/dist ./dist
 COPY backend/src/database/migrations ./src/database/migrations
+COPY backend/render-start.sh ./
 
 # Uploaded files, backups and downloaded datasets. Mount volumes here in production.
 RUN mkdir -p storage backups data && chown -R node:node storage backups data

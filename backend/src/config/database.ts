@@ -10,6 +10,15 @@ const PROCESS = `pawmap-${path.parse(process.argv[1] ?? "").name}`;
 /** The API gives up on a statement after this long, so a stuck one can't keep a connection from everyone else. */
 const API_STATEMENT_TIMEOUT_MS = 30_000;
 
+/**
+ * Hosted databases such as Neon hand out connection strings with `channel_binding=require`, an option for
+ * libpq. postgres.js would send it to the server as a setting, which the server refuses ("unrecognized
+ * configuration parameter"), so it is left out. The connection is still encrypted through `sslmode`.
+ */
+export function withoutChannelBinding(url: string) {
+  return url.replace(/([?&])channel_binding=[^&]*&?/, (match, separator: string) => (match.endsWith("&") ? separator : ""));
+}
+
 function createClient() {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -17,7 +26,7 @@ function createClient() {
       "DATABASE_URL is not set. Run `npm run db:setup -w backend` for a local database or add it to backend/.env.local.",
     );
   }
-  return postgres(url, {
+  return postgres(withoutChannelBinding(url), {
     max: Number(process.env.DATABASE_POOL_MAX ?? 10),
     idle_timeout: 30,
     connect_timeout: 10,
