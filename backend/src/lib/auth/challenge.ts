@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { fail, type ActionResult } from "@pawmap/shared/action";
 import type { CodeChallenge } from "@pawmap/shared/types";
 import { sql } from "@/config/database";
-import { canDeliverTo, mailMode, sendMail } from "@/lib/email/mailer";
+import { canDeliverTo, mailSetup, sendMail } from "@/lib/email/mailer";
 import { codeEmail } from "@/lib/email/templates";
 import { cookies } from "@/lib/request";
 import { getSettings } from "@/lib/settings";
@@ -87,9 +87,10 @@ async function deliver(email: string, name: string, code: string, purpose: Purpo
 }
 
 /** Whether a code could reach this address at all; a message for the person when it can't. */
-export function codeProblem(email: string) {
-  if (mailMode === "off") return "This site can't send email yet, so sign-in codes aren't available.";
-  if (!canDeliverTo(email)) return `Email can't be delivered to ${email}. Use a real address first.`;
+export async function codeProblem(email: string) {
+  const { mode } = await mailSetup();
+  if (mode === "off") return "This site can't send email yet, so sign-in codes aren't available.";
+  if (!canDeliverTo(email, mode)) return `Email can't be delivered to ${email}. Use a real address first.`;
   return null;
 }
 
@@ -101,7 +102,7 @@ export async function openChallenge(
   user: { id: string; fullName: string },
   opts: { purpose: Purpose; email: string; nextPath?: string | null },
 ): Promise<ActionResult<CodeChallenge>> {
-  const problem = codeProblem(opts.email);
+  const problem = await codeProblem(opts.email);
   if (problem) return fail(problem, undefined, { code: "email_unavailable" });
   const limited = await sendLimit(user.id);
   if (limited) return limited;
@@ -133,10 +134,11 @@ export async function openChallenge(
     path: "/",
     expires: new Date(Date.now() + LIFETIME_MINUTES * 60_000),
   });
+  const preview = (await mailSetup()).mode === "preview";
   return {
     ok: true,
-    message: mailMode === "preview" ? "Your code is in the API's terminal window (no mail server is set up)." : `We sent a 6-digit code to ${opts.email}.`,
-    data: { purpose: opts.purpose, email: opts.email, resendIn: RESEND_SECONDS, preview: mailMode === "preview" },
+    message: preview ? "Your code is in the API's terminal window (no mail server is set up)." : `We sent a 6-digit code to ${opts.email}.`,
+    data: { purpose: opts.purpose, email: opts.email, resendIn: RESEND_SECONDS, preview },
   };
 }
 
@@ -145,7 +147,7 @@ export async function currentChallenge(purpose: Purpose): Promise<CodeChallenge 
   const token = await currentToken();
   const row = token && (await load(token, purpose));
   if (!row || row.consumed || row.closed || row.expired) return null;
-  return { purpose, email: row.email, resendIn: row.resend_in, preview: mailMode === "preview" };
+  return { purpose, email: row.email, resendIn: row.resend_in, preview: (await mailSetup()).mode === "preview" };
 }
 
 /** Replaces this browser's code with a new one. The earlier code stops working. */

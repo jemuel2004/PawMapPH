@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useTransition } from "react";
-import { Send } from "lucide-react";
 import { TWO_FACTOR_POLICIES, type Settings, type TwoFactorPolicy } from "@pawmap/shared/settings";
-import { saveSecuritySettings, sendTestEmail } from "@/actions/settings";
+import { saveSecuritySettings } from "@/actions/settings";
+import { FormBar } from "@/components/forms/form-bar";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Radio } from "@/components/ui/form-controls";
 import { Panel } from "@/components/ui/layout-bits";
 import { useActionForm } from "@/hooks/use-action-form";
-import { toast } from "@/utils/toast";
 
 const POLICY_HINTS: Record<TwoFactorPolicy, string> = {
   optional: "People turn codes on for themselves on their profile.",
@@ -26,8 +24,8 @@ export function SecurityForm({ settings: s, confirmed, canRequireCodes, myEmail,
   const locked = !(canRequireCodes && confirmed) && current === "optional";
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6" noValidate>
-      <Panel title="Wrong passwords" description="After too many wrong tries, signing in to that account pauses for a while on that connection. It never locks for good.">
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <Panel title="Wrong passwords" description="Too many wrong tries pause sign-in on that connection for a while. Accounts never lock for good.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Tries before a pause" htmlFor="maxAttempts" hint="3 to 10" error={errors.maxAttempts}>
             <Input {...field("maxAttempts")} type="number" inputMode="numeric" min={3} max={10} defaultValue={s["security.login_max_attempts"]} className="w-28" />
@@ -38,7 +36,7 @@ export function SecurityForm({ settings: s, confirmed, canRequireCodes, myEmail,
         </div>
       </Panel>
 
-      <Panel title="Sign-in codes by email" description="A second step after the password: a 6-digit code sent to the account's email.">
+      <Panel title="Sign-in codes" description="A 6-digit code by email, after the password.">
         <fieldset data-field="twoFactor" className="space-y-3">
           <legend className="sr-only">Who needs a code</legend>
           {(Object.keys(TWO_FACTOR_POLICIES) as TwoFactorPolicy[]).map((value) => (
@@ -58,11 +56,10 @@ export function SecurityForm({ settings: s, confirmed, canRequireCodes, myEmail,
           <p className="mt-4 rounded-lg bg-surface-muted px-3 py-2.5 text-sm text-muted-foreground">
             {canRequireCodes ? (
               <>
-                To require codes, first <Link href="/account/profile" className="text-primary hover:underline">turn them on for your own account</Link>. That proves they reach {myEmail}, so you can&apos;t
-                lock yourself out.
+                To require codes, first <Link href="/admin/settings/password" className="text-primary hover:underline">turn them on for your own account</Link>. That proves they reach {myEmail}, so you can&apos;t lock yourself out.
               </>
             ) : (
-              "Codes can be required once this site can send email to your address."
+              <>Codes can be required once <Link href="/admin/settings/email" className="text-primary hover:underline">email is set up</Link> and reaches your address.</>
             )}
           </p>
         )}
@@ -78,25 +75,14 @@ export function SecurityForm({ settings: s, confirmed, canRequireCodes, myEmail,
           name="loginAlerts"
           defaultChecked={s["security.login_alerts"]}
           label="Email people when their account signs in"
-          description="The message shows the time, the device and, where known, the place, and explains what to do if it wasn't them."
+          description="With the time, the device and, where known, the place."
         />
       </Panel>
 
-      <div className="flex justify-end">
+      <FormBar>
         <Button type="submit" loading={pending}>Save security settings</Button>
-      </div>
+      </FormBar>
     </form>
   );
 }
 
-export function TestEmailButton() {
-  const [pending, start] = useTransition();
-  const send = () =>
-    start(async () => {
-      const result = await sendTestEmail().catch(() => null);
-      if (!result) toast.error("We couldn't reach the server. Check your connection and try again.");
-      else if (result.ok) toast.success(result.message ?? "Sent.");
-      else toast.error(result.message);
-    });
-  return <Button variant="secondary" size="sm" className="w-full" onClick={send} loading={pending}><Send /> Send me a test email</Button>;
-}

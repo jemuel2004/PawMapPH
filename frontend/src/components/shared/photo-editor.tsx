@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/layout-bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -31,11 +31,17 @@ const TEXT: Record<Kind, { choose: string; change: string; remove: string; title
   },
 };
 
+/** What a custom layout gets to show its own photo buttons. */
+export type PhotoControls = { open: () => void; remove: () => void; removing: boolean; hasPhoto: boolean; label: string; removeLabel: string };
+
 /**
  * A round photo (profile picture or site logo) with an Instagram-style crop
  * dialog. Saves through `endpoint` (POST the image, DELETE to remove).
+ * Pass `render` to lay out the photo and its buttons yourself; the dialog stays the same.
  */
-export function PhotoEditor({ kind, endpoint, currentUrl, name }: { kind: Kind; endpoint: string; currentUrl: string | null; name: string }) {
+export function PhotoEditor({ kind, endpoint, currentUrl, name, render }: {
+  kind: Kind; endpoint: string; currentUrl: string | null; name: string; render?: (controls: PhotoControls) => ReactNode;
+}) {
   const router = useRouter();
   const t = TEXT[kind];
   const [open, setOpen] = useState(false);
@@ -102,6 +108,62 @@ export function PhotoEditor({ kind, endpoint, currentUrl, name }: { kind: Kind; 
     }
   };
 
+  const dialog = (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent
+        title={t.title}
+        description={src ? t.hint : "JPG, PNG or WebP. You'll crop it to a circle next."}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => close(false)} disabled={saving}>Cancel</Button>
+            {src && <Button variant="ghost" onClick={() => input.current?.click()} disabled={saving}>Choose another</Button>}
+            <Button onClick={save} loading={saving} disabled={!src}>Save</Button>
+          </>
+        }
+      >
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/*" className="sr-only" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+        {src ? (
+          <RoundCropper
+            key={src}
+            ref={cropper}
+            src={src}
+            onError={() => {
+              toast.error("That image couldn't be opened.", { description: "Try a JPG or PNG photo." });
+              setSrc(null);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+            className={cn(
+              "flex aspect-square w-full max-w-[320px] mx-auto flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 text-center transition-colors",
+              dragging ? "border-primary bg-primary-soft/60" : "border-border-strong hover:border-primary hover:bg-surface-muted",
+            )}
+          >
+            <span className="flex size-20 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-muted-foreground">
+              {kind === "avatar" ? "Photo" : "Logo"}
+            </span>
+            <span className="mt-4 text-sm font-medium">Choose a photo</span>
+            <span className="mt-1 text-xs text-muted-foreground">or drag one here</span>
+          </button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (render) {
+    return (
+      <>
+        {render({ open: () => setOpen(true), remove, removing, hasPhoto: !!currentUrl, label: currentUrl ? t.change : t.choose, removeLabel: t.remove })}
+        {dialog}
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-4">
       {kind === "avatar" ? (
@@ -121,51 +183,7 @@ export function PhotoEditor({ kind, endpoint, currentUrl, name }: { kind: Kind; 
           </Button>
         )}
       </div>
-
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent
-          title={t.title}
-          description={src ? t.hint : "JPG, PNG or WebP. You'll crop it to a circle next."}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => close(false)} disabled={saving}>Cancel</Button>
-              {src && <Button variant="ghost" onClick={() => input.current?.click()} disabled={saving}>Choose another</Button>}
-              <Button onClick={save} loading={saving} disabled={!src}>Save</Button>
-            </>
-          }
-        >
-          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/*" className="sr-only" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
-          {src ? (
-            <RoundCropper
-              key={src}
-              ref={cropper}
-              src={src}
-              onError={() => {
-                toast.error("That image couldn't be opened.", { description: "Try a JPG or PNG photo." });
-                setSrc(null);
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => input.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-              className={cn(
-                "flex aspect-square w-full max-w-[320px] mx-auto flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 text-center transition-colors",
-                dragging ? "border-primary bg-primary-soft/60" : "border-border-strong hover:border-primary hover:bg-surface-muted",
-              )}
-            >
-              <span className="flex size-20 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-muted-foreground">
-                {kind === "avatar" ? "Photo" : "Logo"}
-              </span>
-              <span className="mt-4 text-sm font-medium">Choose a photo</span>
-              <span className="mt-1 text-xs text-muted-foreground">or drag one here</span>
-            </button>
-          )}
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </div>
   );
 }

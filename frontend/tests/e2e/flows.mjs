@@ -213,6 +213,7 @@ if (!only.size || only.has("admin")) {
     return await toast(page, /saved|no changes/i);
   });
   await step("settings validation", async () => {
+    await page.goto(`${base}/admin/settings/privacy`);
     await page.fill("input[name=sensitiveGridKm]", "500");
     await page.click("button:has-text('Save settings')");
     const error = page.locator("#sensitiveGridKm-error");

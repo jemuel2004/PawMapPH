@@ -677,6 +677,40 @@
       border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
     }
   }
+
+  /*
+   * A soft coloured square behind an icon, to tell sections and figures apart at a glance. The hue
+   * comes from the validated chart palette, so it follows the theme; the icon is darkened (lightened
+   * in dark mode) toward the text colour to keep it readable on the tint.
+   */
+  .tile {
+    --tile: var(--primary);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in oklab, var(--tile) 14%, var(--surface));
+    color: color-mix(in oklab, var(--tile) 72%, var(--foreground));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tile) 16%, transparent);
+  }
+  .tile[data-tone="blue"] { --tile: var(--series-1); }
+  .tile[data-tone="orange"] { --tile: var(--series-2); }
+  .tile[data-tone="green"] { --tile: var(--series-3); }
+  .tile[data-tone="amber"] { --tile: var(--series-4); }
+  .tile[data-tone="pink"] { --tile: var(--series-5); }
+  .tile[data-tone="violet"] { --tile: var(--series-7); }
+  .tile[data-tone="red"] { --tile: var(--series-8); }
+  .tile[data-tone="accent"] { --tile: var(--accent); }
+  .tile[data-tone="slate"] { --tile: var(--muted-foreground); }
+
+  /* The deep forest band behind page greetings and profile headers. */
+  .banner {
+    background:
+      radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--nav-active) 30%, transparent) 0%, transparent 55%),
+      radial-gradient(90% 120% at 0% 100%, color-mix(in oklab, var(--accent) 22%, transparent) 0%, transparent 60%),
+      linear-gradient(135deg, var(--primary) 0%, var(--nav) 55%, var(--nav-deep) 100%);
+    color: var(--nav-foreground);
+  }
 }
 
 @layer base {

@@ -9,7 +9,13 @@ export async function saveSecuritySettings(fd: FormData) {
   return act("PUT", "/api/admin/settings/security", fd);
 }
 export async function sendTestEmail() {
-  return act("POST", "/api/admin/settings/security/test-email");
+  return act("POST", "/api/admin/settings/mail/test");
+}
+export async function saveMailSettings(fd: FormData) {
+  return act("PUT", "/api/admin/settings/mail", fd);
+}
+export async function removeMailSettings() {
+  return act("DELETE", "/api/admin/settings/mail");
 }
 export async function saveBackupSettings(fd: FormData) {
   return act("PUT", "/api/admin/settings/backups", fd);

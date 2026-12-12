@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, MapPinned } from "lucide-react";
+import { SettingsHeading } from "@/components/layout/settings-nav";
 import { FilterBar, ListProvider, PendingRegion } from "@/components/data/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Stat, StatStrip } from "@/components/ui/layout-bits";
@@ -43,23 +44,21 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SettingsHeading
+        icon={MapPinned}
+        tone="teal"
+        title="Geographic areas"
+        description={<>PSGC regions down to barangays, from <a href="https://github.com/faeldon/philippines-json-maps" className="text-primary hover:underline" target="_blank" rel="noreferrer">philippines-json-maps</a>.</>}
+        actions={canEdit && <ReassignButton />}
+      />
       <StatStrip columns={5}>
         <Stat label="Regions" value={formatNumber(totals.regions)} />
-        <Stat label="Provinces and districts" value={formatNumber(totals.provinces)} />
-        <Stat label="Cities and municipalities" value={formatNumber(totals.cities)} />
-        <Stat label="Barangays" value={formatNumber(totals.barangays)} hint={`${formatNumber(totals.barangays_mapped)} with boundaries`} />
-        <Stat label="Records outside any area" value={formatNumber(totals.unplaced)} hint={totals.unplaced_reports ? `${totals.unplaced_reports} rescue reports` : "Offshore or not yet placed"} />
+        <Stat label="Provinces" value={formatNumber(totals.provinces)} />
+        <Stat label="Cities and towns" value={formatNumber(totals.cities)} />
+        <Stat label="Barangays" value={formatNumber(totals.barangays)} hint={`${formatNumber(totals.barangays_mapped)} mapped`} />
+        <Stat label="Unplaced records" value={formatNumber(totals.unplaced)} hint={totals.unplaced_reports ? `${totals.unplaced_reports} rescue reports` : "Offshore or not placed"} />
       </StatStrip>
-
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-muted-foreground">
-          Codes and boundaries follow the Philippine Standard Geographic Code (PSA), from{" "}
-          <a href="https://github.com/faeldon/philippines-json-maps" className="text-primary underline" target="_blank" rel="noreferrer">philippines-json-maps</a> (MIT license).
-          Records are placed in an area by their coordinates{canEdit && "; run this after loading new boundaries or importing records"}.
-        </p>
-        {canEdit && <ReassignButton />}
-      </div>
 
       <ListProvider>
         <FilterBar search="Region, province, city or barangay" />
@@ -94,7 +93,7 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
                   </span>
                 ))}
               </nav>
-              <div className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
                 <Table>
                   <THead>
                     <tr>
@@ -118,7 +117,7 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
                           </TD>
                           <TD label="PSGC"><code className="text-xs text-muted-foreground">{r.code}</code></TD>
                           <TD label="Boundary" data-empty={r.has_boundary || undefined}>{r.has_boundary ? <span className="text-sm text-muted-foreground">Mapped</span> : <Badge tone="warning">Missing</Badge>}</TD>
-                          {level !== "barangay" && <TD label="Area" className="tabular text-right text-muted-foreground">{r.area_km2 ? `${formatNumber(Number(r.area_km2))} km²` : "—"}</TD>}
+                          {level !== "barangay" && <TD label="Area" className="tabular whitespace-nowrap text-right text-muted-foreground">{r.area_km2 ? `${formatNumber(Number(r.area_km2))} km²` : "—"}</TD>}
                           {CHILD[level] && <TD label={LEVEL_LABEL[CHILD[level]!]} className="tabular text-right">{formatNumber(r.children)}</TD>}
                           <TD label="Animal records" className="tabular text-right">{formatNumber(r.records)}</TD>
                           <TD label="Rescue reports" className="tabular text-right">{formatNumber(r.reports)}</TD>

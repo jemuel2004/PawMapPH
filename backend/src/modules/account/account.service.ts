@@ -8,7 +8,7 @@ import { checkCode, codeProblem, currentChallenge, openChallenge, resendCode } f
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { hashPassword } from "@/lib/auth/password";
 import { currentSessionId, revokeUserSessions } from "@/lib/auth/session";
-import { mailMode } from "@/lib/email/mailer";
+import { mailSetup } from "@/lib/email/mailer";
 import { queueEmailChanged } from "@/lib/email/outbox";
 import { sql, type Tx } from "@/config/database";
 import { email, optionalPhone, password, requiredText } from "@pawmap/shared/validation";
@@ -124,7 +124,7 @@ export async function changeEmail(input: Record<string, unknown>): Promise<Actio
 
   // An address nobody can open would lock out an account that signs in with codes.
   const [row] = await sql<{ two_factor: boolean }[]>`SELECT two_factor FROM users WHERE id = ${user.id}`;
-  if (mailMode === "smtp" || (await needsCode({ role: user.role, two_factor: row.two_factor }))) {
+  if ((await mailSetup()).mode === "smtp" || (await needsCode({ role: user.role, two_factor: row.two_factor }))) {
     const sent = await openChallenge(user, { purpose: "email_change", email: d.email });
     return sent.ok ? { ok: true, message: sent.message, data: { challenge: sent.data ?? null } } : sent;
   }
@@ -264,8 +264,8 @@ export async function profile(user: SessionUser) {
       codesOn: details.two_factor,
       codesRequired: await needsCode({ role: user.role, two_factor: false }),
       /** Why codes can't be turned on right now, or null. */
-      codesProblem: codeProblem(user.email),
-      emailsWork: mailMode !== "off",
+      codesProblem: await codeProblem(user.email),
+      emailsWork: (await mailSetup()).mode !== "off",
       /** A code this browser still has to enter, so a reload doesn't lose the step. */
       pending: (await currentChallenge("two_factor")) ?? (await currentChallenge("email_change")),
     },

@@ -26,7 +26,7 @@ export function DetailsForm({ id, fullName, email, phone, isSelf }: { id: string
           label="Email"
           htmlFor="email"
           error={errors.email}
-          hint={isSelf && <>Change your own email on <Link href="/account/profile" className="text-primary underline">your profile</Link>, where your password confirms it.</>}
+          hint={isSelf && <>Change your own email on <Link href="/admin/settings/profile" className="text-primary underline">your profile</Link>, where your password confirms it.</>}
         >
           <Input {...field("email")} type="email" defaultValue={email} readOnly={isSelf} />
         </Field>

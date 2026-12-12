@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CircleCheck, CircleX, DatabaseBackup, TriangleAlert } from "lucide-react";
+import { SettingsHeading } from "@/components/layout/settings-nav";
 import { Badge } from "@/components/ui/badge";
 import { DescriptionList, EmptyState, Panel } from "@/components/ui/layout-bits";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
@@ -34,7 +35,8 @@ export default async function BackupsPage() {
   const lastVerified = completed.find((b) => b.verified_at);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SettingsHeading icon={DatabaseBackup} tone="slate" title="Backups" description="Copies of the database, tested by restoring them." />
       {!worker.online && (
         <div className="flex gap-3 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-foreground" role="status">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -46,9 +48,8 @@ export default async function BackupsPage() {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <Panel
-          title="Backups"
+          title="Backup history"
           description={latest ? `Latest ${formatRelative(latest.created_at)}${latest.stale ? " — older than a day" : ""}. ${lastVerified ? `Last test restore ${formatRelative(lastVerified.verified_at!)}.` : "Not yet tested by restoring."}` : "No backups yet."}
           actions={<>{activeJobs.length > 0 && <AutoRefresh />}{canCreate && <CreateBackupButton disabled={activeJobs.length > 0} />}</>}
           bodyClassName="p-0"
@@ -125,7 +126,7 @@ export default async function BackupsPage() {
           )}
         </Panel>
 
-        <div className="space-y-6">
+        <div className="grid gap-5 md:grid-cols-2">
           <Panel title="Schedule">
             {can(user, "backups.manage")
               ? <BackupSettingsForm daily={daily} keep={keep} />
@@ -141,7 +142,6 @@ export default async function BackupsPage() {
             <p className="mt-3 text-xs text-subtle-foreground">Backups are stored in <code className="break-all">{backupDir}</code>. Copy them to separate storage regularly so a disk failure can&apos;t take both.</p>
           </Panel>
         </div>
-      </div>
     </div>
   );
 }

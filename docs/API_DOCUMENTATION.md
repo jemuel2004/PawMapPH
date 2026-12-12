@@ -212,7 +212,7 @@ Source: `backend/src/modules/account/`
 | GET | `/api/account/applications` | Signed in | Page data for `/account/applications`. |
 | GET | `/api/account/feedback` | Signed in | Page data for `/account/feedback`. |
 | GET | `/api/account/lost-found` | Signed in | Page data for `/account/lost-found`. |
-| GET | `/api/account/profile` | Signed in | Page data for `/account/profile`, including `sessions`: `{ current, last_seen_at, user_agent, ip }` for each device signed in, this one first. |
+| GET | `/api/account/profile` | Signed in | Page data for `/account/profile` (and, on the dashboard, `/admin/settings/profile` and `/admin/settings/password`), including `sessions`: `{ current, last_seen_at, user_agent, ip }` for each device signed in, this one first. |
 | GET | `/api/account/reports` | Signed in | Page data for `/account/reports`. |
 | GET | `/api/account/reports/:id` | Signed in | Page data for `/account/reports/[id]`. |
 
@@ -481,11 +481,15 @@ Source: `backend/src/modules/settings/`
 | Method | Path | Access | Description |
 |---|---|---|---|
 | GET | `/api/settings/public` | Public | Settings anyone may see (site logo, footer contact details, whether sign-ups are open). |
-| PUT | `/api/admin/settings` | `settings.manage` | Save system settings. |
+| PUT | `/api/admin/settings` | `settings.manage` | Save system settings. With `section` (`organization`, `moderation`, `privacy` or `quality`), only that settings page's fields are read and saved. |
 | PUT | `/api/admin/settings/backups` | `backups.manage` | Save the daily backup schedule and retention. |
 | GET | `/api/admin/settings/security` | Admin | Page data for `/admin/settings/security`: the sign-in rules, whether email is being sent, and how many accounts use codes. |
 | PUT | `/api/admin/settings/security` | Admin | Save the sign-in rules: `{ maxAttempts, cooldownMinutes, twoFactor, loginAlerts }`, where `twoFactor` is `optional`, `staff` or `everyone`. Requiring codes needs working email, and the administrator must have turned on codes for their own account first. |
-| POST | `/api/admin/settings/security/test-email` | Admin | Sends a test message to your own address. |
+| POST | `/api/admin/settings/security/test-email` | Admin | Older path of `POST /api/admin/settings/mail/test`. |
+| GET | `/api/admin/settings/mail` | Admin | Page data for `/admin/settings/email`: whether email is sent and from where (`environment`, `settings` or none), the saved server without its password (`hasPassword` only), and the last 7 days of mail. |
+| PUT | `/api/admin/settings/mail` | Admin | Save the mail server: `{ provider, host, port, security, user, password, from }`, where `security` is `starttls` or `tls`. The server is contacted and signed in to first; nothing is saved if that fails. An empty `password` keeps the saved one. Refused while `SMTP_HOST` is set. |
+| DELETE | `/api/admin/settings/mail` | Admin | Remove the saved mail server. Refused while sign-in codes are required. |
+| POST | `/api/admin/settings/mail/test` | Admin | Sends a test message to your own address. |
 | POST | `/api/admin/settings/logo` | `settings.manage` | Replace the site logo (multipart field "file": a square image cropped in the browser). |
 | DELETE | `/api/admin/settings/logo` | `settings.manage` | Goes back to the built-in PawMap logo. |
 | POST | `/api/admin/categories` | `settings.manage` | Create or update an animal category. |

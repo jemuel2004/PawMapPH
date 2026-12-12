@@ -75,7 +75,7 @@ const NAV: Record<NavArea, Group[]> = {
         { href: "/admin/users", label: "Users", icon: Users, needs: ["users.view"] },
         { href: "/admin/notifications", label: "Notifications", icon: Megaphone, needs: ["notifications.view"] },
         { href: "/admin/audit", label: "Audit logs", icon: ScrollText, needs: ["audit.view"] },
-        { href: "/admin/settings", label: "Settings", icon: Settings, needs: ["settings.view", "backups.view"] },
+        { href: "/admin/settings", label: "Settings", icon: Settings },
       ],
     },
   ],
@@ -173,7 +173,8 @@ export function DashboardSearch({ area, permissions }: { area: NavArea; permissi
     ...sectionsFor(area, permissions).flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.href, group: group.label ?? SUBTITLE[area] }))),
     { label: "View public site", href: "/", group: "PawMap PH" },
     { label: "Animal map", href: "/map", group: "PawMap PH" },
-    { label: "Profile and password", href: "/account/profile", group: "Account", keywords: "photo settings" },
+    { label: "My profile", href: area === "admin" ? "/admin/settings/profile" : "/account/profile", group: "Account", keywords: "photo name settings" },
+    ...(area === "admin" ? [{ label: "Password and sign-in", href: "/admin/settings/password", group: "Account", keywords: "codes devices sessions" }] : []),
   ];
   const held = (p: Permission) => can({ permissions }, p);
   const topics = [held("rescues.view") && "reports", held("cases.view") && "cases", held("users.view") && "users"].filter(Boolean);

@@ -163,6 +163,6 @@ export function testEmail(d: { site: string; name: string }) {
     heading: "Email is working",
     greeting: `Hi ${firstName(d.name)},`,
     paragraphs: ["This is the test message you asked for. Sign-in codes and alerts can now reach people by email."],
-    footer: "Sent from Settings, Security.",
+    footer: "Sent from Settings, Email.",
   });
 }

@@ -231,5 +231,5 @@ export async function start({ worker = false, settings = {}, env: extra = {} } =
     return { ...b, user };
   }
 
-  return { sql, port, mail: smtp.mail, storage: env.STORAGE_DIR, browser, person, signedIn, log, stop, PASSWORD };
+  return { sql, port, mail: smtp.mail, mailPort: smtp.port, storage: env.STORAGE_DIR, browser, person, signedIn, log, stop, PASSWORD };
 }

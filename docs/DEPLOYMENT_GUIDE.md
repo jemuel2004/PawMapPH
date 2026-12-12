@@ -37,16 +37,16 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `CORS_ORIGINS` | no | `https://admin.example.ph` | Only for browsers calling the API directly. Not needed when the browser goes through the web app (the default). |
 | `STORAGE_DIR` | no | `/app/backend/storage` | Uploaded photos and import files. Must be shared by the API and worker. |
 | `BACKUP_DIR` | no | `/app/backend/backups` | Database backups. Copy them off this disk regularly. |
-| `PG_BIN_DIR` | no | `/usr/lib/postgresql/17/bin` | Set in the image. `pg_dump` must be the server's major version or newer. |
+| `PG_BIN_DIR` | no | `/usr/lib/postgresql/18/bin` | Set in the image. `pg_dump` must be the server's major version or newer. |
 | `DATABASE_POOL_MAX` | no | `10` | Connections per process. |
 | `PHOTON_URL` | no | `https://photon.example.ph` | Place and street search. Empty uses `photon.komoot.io`. See [Map services](#map-services). |
 | `NOMINATIM_URL` | no | `https://nominatim.example.ph` | Street address for a point. Empty uses `nominatim.openstreetmap.org`. |
 | `OSRM_URL` | no | `https://osrm.example.ph` | Directions. Empty uses `routing.openstreetmap.de` (FOSSGIS). A self-hosted OSRM needs `/routed-car`, `/routed-foot` and `/routed-bike` paths, one per profile, like FOSSGIS. |
 | `MAP_CONTACT` | no | `maps@example.ph` | An address the public map services may write to about your traffic. Sent with every request to them only when set. |
-| `SMTP_HOST` | for email | `smtp.example.ph` | Mail server for sign-in codes and sign-in alerts. Without one, production sends no email, so codes can't be required. |
+| `SMTP_HOST` | no | `smtp.example.ph` | Mail server for sign-in codes and sign-in alerts. Administrators can instead set one under **Settings → Email**; a server set here takes precedence. Without either, production sends no email, so codes can't be required. |
 | `SMTP_PORT` | no | `587` | `465` with `SMTP_SECURE=true` encrypts from the start; other ports switch to TLS after connecting. |
 | `SMTP_SECURE` | no | `true` | See `SMTP_PORT`. |
-| `SMTP_USER` / `SMTP_PASS` | for email | | The mail account. Gmail and Microsoft 365 need an app password. |
+| `SMTP_USER` / `SMTP_PASS` | with `SMTP_HOST` | | The mail account. Gmail needs an app password. Render's free plan blocks ports 25, 465 and 587; use 2525 or 2587 there. |
 | `MAIL_FROM` | no | `PawMap PH <no-reply@example.ph>` | Sender of the messages. Use an address the mail server may send as. |
 | `LOCATION_HEADERS` | no | `cloudflare` or `vercel` | Behind Cloudflare or Vercel, sign-in alerts name the approximate city from their visitor-location headers. Leave empty elsewhere: those headers could be faked. |
 
@@ -76,7 +76,7 @@ each asks for fair use, so check them before a large public launch:
 
 The backend caches results, spaces requests to each service within its limit, and identifies itself
 as the services ask: its user agent names the site's public `https://` address and, if you set it,
-the `MAP_CONTACT` address. The contact email from **Settings → General** is never sent to them. When a service is busy or down, PawMap falls back to its own data (PSGC areas for search,
+the `MAP_CONTACT` address. The contact email from **Settings → Organization** is never sent to them. When a service is busy or down, PawMap falls back to its own data (PSGC areas for search,
 PostGIS for barangay and city), and directions explain the problem and offer the Google Maps link. For heavy traffic, host Photon,
 Nominatim and OSRM yourself with Philippine OpenStreetMap data and set the three URLs above.
 
@@ -264,8 +264,8 @@ docker compose exec db psql -U pawmap -d pawmap \
 **Users**, and manage everyone else from there. If sign-ups are closed under **Settings**, open them
 briefly or insert the account the same way.
 
-Then set up sign-in security under **Settings → Security**: send yourself a test email, and once it
-arrives, require sign-in codes for the team. If a mail problem ever keeps everyone out, run on the
+Then add a mail server under **Settings → Email** and send yourself a test email. Once it arrives,
+require sign-in codes for the team under **Settings → Security**. If a mail problem ever keeps everyone out, run on the
 server (or with `docker compose run --rm backend node dist/auth-recover.js …`):
 
 ```bash
@@ -275,7 +275,7 @@ npm run auth:recover -w backend -- codes-off                   # make codes each
 
 ## 6. Backups and recovery
 
-- The worker writes a compressed `pg_dump` daily (configurable under **Settings → Backup and recovery**,
+- The worker writes a compressed `pg_dump` daily (configurable under **Settings → Backups**,
   default: keep 14) into `BACKUP_DIR`. Administrators can back up on demand, download backups and run a
   **test restore**, which restores into a scratch database and compares row counts.
 - Copy the backups volume off the server (object storage, another region) on a schedule.
@@ -300,10 +300,10 @@ test restore is unavailable.
 - [ ] Database, API and worker are not reachable from the internet; only the reverse proxy is.
 - [ ] The reverse proxy sets `X-Forwarded-For`, and port 3000 is reachable only through it.
 - [ ] `storage` and `backups` are on persistent volumes; backups are copied off-site.
-- [ ] `/api/health` is monitored; **Settings → Backup and recovery** shows the worker online.
+- [ ] `/api/health` is monitored; **Settings → Backups** shows the worker online.
 - [ ] Demo accounts (`@pawmap.test`, `@example.com`) do not exist in production.
-- [ ] A mail server is set (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`), **Send a test email** under
-      **Settings → Security** arrives, and sign-in codes are required at least for the team.
+- [ ] A mail server is set (**Settings → Email**, or `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`), its
+      **Send test email** arrives, and sign-in codes are required at least for the team.
 - [ ] Every administrator's email can receive mail (no `@pawmap.test` addresses).
 - [ ] The site is served over https (browsers will refuse plain http for half a year once they've seen it).
 - [ ] Optional: `MAP_CONTACT` is an address someone reads, so the public map services can reach you

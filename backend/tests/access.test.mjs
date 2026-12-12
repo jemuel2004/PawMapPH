@@ -108,6 +108,10 @@ const ROUTES = {
   "GET /admin/settings/security": ADMIN_ONLY,
   "PUT /admin/settings/security": ADMIN_ONLY,
   "POST /admin/settings/security/test-email": ADMIN_ONLY,
+  "GET /admin/settings/mail": ADMIN_ONLY,
+  "PUT /admin/settings/mail": ADMIN_ONLY,
+  "DELETE /admin/settings/mail": ADMIN_ONLY,
+  "POST /admin/settings/mail/test": ADMIN_ONLY,
   "GET /backups/:id": ADMIN_ONLY,
 };
 /** Open to everyone who works in the administration area; the answer holds only what their role includes. */

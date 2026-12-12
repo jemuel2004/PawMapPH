@@ -10,8 +10,9 @@
 #   Render   sh render-start.sh  (migrations, then the worker and the API in one container; see render.yaml)
 
 ARG NODE_VERSION=22
-# pg_dump / pg_restore must be the same major version as the database server (or newer).
-ARG PG_MAJOR=17
+# pg_dump / pg_restore must be the same major version as the database server (or newer): 18 serves
+# PostgreSQL 18 (Neon) as well as 17 (Docker Compose and the GitHub checks).
+ARG PG_MAJOR=18
 
 # --- Dependencies (all, for building) -------------------------------------------
 FROM node:${NODE_VERSION}-bookworm-slim AS deps

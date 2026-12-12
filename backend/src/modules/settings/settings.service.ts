@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import { fail, parseInput, refuse, unexpected, type ActionResult } from "@pawmap/shared/action";
-import { env } from "@/config/environment";
 import { deleteFiles } from "@/lib/attachments";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireRole } from "@/lib/auth";
 import { codeProblem } from "@/lib/auth/challenge";
 import { BACKUP_DIR, queueBackup, workerStatus } from "@/lib/backup";
-import { canDeliverTo, mailMode, MailError, sendMail } from "@/lib/email/mailer";
+import { canDeliverTo, forgetMailPassword, MAIL_PASSWORD_KEY, MailError, mailSetup, sendMail, testMailServer } from "@/lib/email/mailer";
 import { testEmail } from "@/lib/email/templates";
 import { sql, takeTurns, type Tx } from "@/config/database";
 import { enqueueJob, oneAtATime } from "@/lib/jobs/queue";
 import { clearTileCache } from "@/lib/map-tiles";
-import type { PublicSettings } from "@pawmap/shared/settings";
+import type { MailProviderId, PublicSettings } from "@pawmap/shared/settings";
+import type { z } from "zod";
 import { forgetSettings, getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { getParam } from "@pawmap/shared/list-params";
 import { slugify } from "@pawmap/shared/text";
@@ -19,7 +19,7 @@ import { notFound } from "@/utils/http-error";
 import type { SessionUser } from "@/lib/auth";
 import { contains } from "@/lib/search";
 import { dropImage, replaceSquareImage } from "../files/files.service";
-import { systemSettingsSchema, backupSchema, categorySchema, securitySchema } from "./settings.validation";
+import { backupSchema, categorySchema, mailSchema, securitySchema, settingsSections, systemSettingsSchema } from "./settings.validation";
 
 const LABELS: Partial<Record<keyof Settings, string>> = {
   "site.name": "site name",
@@ -41,29 +41,55 @@ const LABELS: Partial<Record<keyof Settings, string>> = {
   "security.login_cooldown_minutes": "length of the sign-in pause",
   "security.two_factor": "who needs sign-in codes",
   "security.login_alerts": "sign-in alerts",
+  "mail.provider": "mail service",
+  "mail.host": "mail server",
+  "mail.port": "mail server port",
+  "mail.security": "mail encryption",
+  "mail.user": "mail user name",
+  "mail.from": "sender address",
 };
 
+type Section<K extends keyof typeof settingsSections> = z.infer<(typeof settingsSections)[K]>;
+
+const organization = (d: Section<"organization">): Partial<Settings> => ({ "site.name": d.siteName, "site.contact_email": d.contactEmail, "site.hotline": d.hotline ?? "" });
+const moderation = (d: Section<"moderation">): Partial<Settings> => ({
+  "registration.open": d.registrationOpen,
+  "rescue.auto_approve": d.rescueAutoApprove,
+  "lostfound.require_review": d.lostFoundReview,
+});
+const privacy = (d: Section<"privacy">): Partial<Settings> => ({ "privacy.sensitive_grid_km": d.sensitiveGridKm, "privacy.public_location_precision_m": d.publicPrecisionM });
+const quality = (d: Section<"quality">): Partial<Settings> => ({
+  "duplicates.observation_radius_m": d.obsRadius,
+  "duplicates.observation_days": d.obsDays,
+  "duplicates.rescue_radius_m": d.rescueRadius,
+  "duplicates.rescue_hours": d.rescueHours,
+  "imports.max_file_mb": d.importMaxMb,
+});
+
+/**
+ * Saves one part of the system settings, named in "section" (each has its own page), or all of
+ * them when no section is named. A section's unticked checkboxes are saved as off.
+ */
 export async function saveSystemSettings(input: Record<string, unknown>): Promise<ActionResult> {
   const user = await requirePermission("settings.manage");
-  const parsed = parseInput(systemSettingsSchema, input);
-  if (!parsed.success) return parsed.result;
-  const d = parsed.data;
-  const next: Partial<Settings> = {
-    "site.name": d.siteName,
-    "site.contact_email": d.contactEmail,
-    "site.hotline": d.hotline ?? "",
-    "registration.open": d.registrationOpen,
-    "rescue.auto_approve": d.rescueAutoApprove,
-    "lostfound.require_review": d.lostFoundReview,
-    "privacy.sensitive_grid_km": d.sensitiveGridKm,
-    "privacy.public_location_precision_m": d.publicPrecisionM,
-    "duplicates.observation_radius_m": d.obsRadius,
-    "duplicates.observation_days": d.obsDays,
-    "duplicates.rescue_radius_m": d.rescueRadius,
-    "duplicates.rescue_hours": d.rescueHours,
-    "imports.max_file_mb": d.importMaxMb,
+  const save = <T,>(schema: z.ZodType<T>, values: (d: T) => Partial<Settings>) => {
+    const parsed = parseInput(schema, input);
+    return parsed.success ? applySettings(user, values(parsed.data)) : parsed.result;
   };
-  return applySettings(user, next);
+  switch (input.section) {
+    case undefined:
+      return save(systemSettingsSchema, (d) => ({ ...organization(d), ...moderation(d), ...privacy(d), ...quality(d) }));
+    case "organization":
+      return save(settingsSections.organization, organization);
+    case "moderation":
+      return save(settingsSections.moderation, moderation);
+    case "privacy":
+      return save(settingsSections.privacy, privacy);
+    case "quality":
+      return save(settingsSections.quality, quality);
+    default:
+      return fail("These settings can't be saved here.");
+  }
 }
 
 export async function saveBackupSettings(input: Record<string, unknown>): Promise<ActionResult> {
@@ -83,7 +109,7 @@ export async function saveSecuritySettings(input: Record<string, unknown>): Prom
   if (!parsed.success) return parsed.result;
   const d = parsed.data;
   if (d.twoFactor !== "optional") {
-    const problem = codeProblem(admin.email);
+    const problem = await codeProblem(admin.email);
     if (problem) return fail(problem, { twoFactor: "Not possible yet" });
     const [me] = await sql<{ verified: boolean }[]>`SELECT email_verified_at IS NOT NULL AS verified FROM users WHERE id = ${admin.id}`;
     if (!me?.verified) {
@@ -101,41 +127,148 @@ export async function saveSecuritySettings(input: Record<string, unknown>): Prom
 /** Sends the signed-in administrator a test message, to check the mail server's settings. */
 export async function sendTestEmail(): Promise<ActionResult> {
   const admin = await requireRole("admin");
-  const problem = codeProblem(admin.email);
+  const problem = await codeProblem(admin.email);
   if (problem) return fail(problem);
+  const { mode } = await mailSetup();
   try {
     await sendMail(admin.email, testEmail({ site: (await getSettings())["site.name"], name: admin.fullName }), { kind: "test" });
   } catch (err) {
     return fail(err instanceof MailError ? err.message : "The message couldn't be sent.");
   }
   await audit({ actor: admin, action: "settings.test_email", entityType: "settings", summary: "Sent a test email" });
-  return { ok: true, message: mailMode === "smtp" ? `Sent to ${admin.email}. Check your inbox, and the spam folder.` : "Saved as a file in backend/storage/outbox. No mail server is set up yet." };
+  return { ok: true, message: mode === "smtp" ? `Sent to ${admin.email}. Check your inbox, and the spam folder.` : "Saved as a file in backend/storage/outbox. No mail server is set up yet." };
+}
+
+/** Email sent and waiting over the last 7 days, and the latest delivery problem. */
+async function mailActivity() {
+  const [row] = await sql<{ sent: number; waiting: number; failed: number; last_error: string | null }[]>`
+    SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, count(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS waiting,
+           count(*) FILTER (WHERE status = 'failed')::int AS failed,
+           (SELECT last_error FROM email_outbox WHERE last_error IS NOT NULL AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 1) AS last_error
+      FROM email_outbox WHERE created_at > now() - interval '7 days'`;
+  return row;
+}
+
+const MAIL_KEYS = ["mail.provider", "mail.host", "mail.port", "mail.security", "mail.user", "mail.from"] as const;
+
+async function storedMailPassword() {
+  const [row] = await sql<{ value: unknown }[]>`SELECT value FROM system_settings WHERE key = ${MAIL_PASSWORD_KEY}`;
+  return typeof row?.value === "string" ? row.value : "";
+}
+
+/** Data for /admin/settings/email. The saved password itself never leaves the API. */
+export async function adminMail() {
+  const admin = await requireRole("admin");
+  const [setup, settings, password, activity] = await Promise.all([mailSetup(), getSettings(), storedMailPassword(), mailActivity()]);
+  const environment = setup.source === "environment" && setup.server ? { server: `${setup.server.host}:${setup.server.port}`, user: setup.server.user, from: setup.server.from } : null;
+  return {
+    mode: setup.mode,
+    source: setup.source,
+    environment,
+    saved: {
+      provider: settings["mail.provider"],
+      host: settings["mail.host"],
+      port: settings["mail.port"],
+      security: settings["mail.security"],
+      user: settings["mail.user"],
+      from: settings["mail.from"],
+      hasPassword: password !== "",
+    },
+    me: { email: admin.email, canReceive: canDeliverTo(admin.email, setup.mode) },
+    activity,
+  };
+}
+
+/**
+ * Saves the mail server from the Email settings page, after checking that it answers and accepts
+ * the user name and password, so a typing mistake never replaces a server that works.
+ */
+export async function saveMailSettings(input: Record<string, unknown>): Promise<ActionResult> {
+  const admin = await requireRole("admin");
+  if ((await mailSetup()).source === "environment") return fail("This server's email comes from its environment (SMTP_HOST). Change it there.");
+  const parsed = parseInput(mailSchema, input);
+  if (!parsed.success) return parsed.result;
+  const d = parsed.data;
+  const saved = await storedMailPassword();
+  const pass = d.password ?? saved;
+  if (d.user && !pass) return fail("Enter the password for this account.", { password: "Required" });
+
+  const problem = await testMailServer({ host: d.host, port: d.port, secure: d.security === "tls", user: d.user ?? "", pass, from: d.from });
+  if (problem) return fail(`Not saved. ${problem}`);
+
+  const current = await getSettings();
+  const next: Partial<Settings> = {
+    "mail.provider": d.provider as MailProviderId,
+    "mail.host": d.host,
+    "mail.port": d.port,
+    "mail.security": d.security,
+    "mail.user": d.user ?? "",
+    "mail.from": d.from,
+  };
+  const changed = MAIL_KEYS.filter((k) => JSON.stringify(current[k]) !== JSON.stringify(next[k]));
+  const newPassword = d.password !== null && d.password !== saved;
+  if (!changed.length && !newPassword) return { ok: true, message: "No changes to save. The server answered." };
+  try {
+    await sql.begin(async (tx) => {
+      if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, next[k]])) as Partial<Settings>, admin.id, tx);
+      if (newPassword) {
+        await tx`
+          INSERT INTO system_settings (key, value, updated_by, updated_at) VALUES (${MAIL_PASSWORD_KEY}, ${tx.json(d.password)}, ${admin.id}, now())
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
+      }
+    });
+  } catch (err) {
+    return unexpected(err, "saveMailSettings");
+  }
+  forgetSettings();
+  forgetMailPassword();
+  await audit({
+    actor: admin,
+    action: "settings.updated",
+    entityType: "settings",
+    summary: `Changed the ${[...changed.map((k) => LABELS[k] ?? k), ...(newPassword ? ["mail password"] : [])].join(", ")}`,
+    // The password is recorded as changed, never written down.
+    details: { ...Object.fromEntries(changed.map((k) => [k, { from: current[k], to: next[k] }])), ...(newPassword && { "mail.password": "changed" }) },
+  });
+  return { ok: true, message: "Saved. The mail server answered and accepted the sign-in." };
+}
+
+/** Stops using the saved mail server. Refused while everyone or the team must enter emailed codes. */
+export async function removeMailSettings(): Promise<ActionResult> {
+  const admin = await requireRole("admin");
+  if ((await mailSetup()).source === "environment") return fail("This server's email comes from its environment (SMTP_HOST). Change it there.");
+  if ((await getSettings())["security.two_factor"] !== "optional") {
+    return fail("Sign-in codes are required for some people (Security settings). Make them optional first, or those people couldn't sign in.");
+  }
+  await sql`DELETE FROM system_settings WHERE key = ANY(${[...MAIL_KEYS, MAIL_PASSWORD_KEY]})`;
+  forgetSettings();
+  forgetMailPassword();
+  await audit({ actor: admin, action: "settings.updated", entityType: "settings", summary: "Removed the mail server" });
+  return { ok: true, message: "Mail server removed." };
 }
 
 /** Data for /admin/settings/security. */
 export async function adminSecurity() {
   const admin = await requireRole("admin");
-  const [settings, [me], [people], [outbox]] = await Promise.all([
+  const [settings, [me], [people], outbox, setup] = await Promise.all([
     getSettings(),
     sql<{ verified: boolean }[]>`SELECT email_verified_at IS NOT NULL AS verified FROM users WHERE id = ${admin.id}`,
     sql<{ active: number; codes: number; undeliverable: number }[]>`
       SELECT count(*)::int AS active, count(*) FILTER (WHERE two_factor)::int AS codes,
              count(*) FILTER (WHERE email::text ~* '(\.|@)(test|invalid|example)$')::int AS undeliverable
         FROM users WHERE status = 'active'`,
-    sql<{ sent: number; waiting: number; failed: number; last_error: string | null }[]>`
-      SELECT count(*) FILTER (WHERE status = 'sent')::int AS sent, count(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS waiting,
-             count(*) FILTER (WHERE status = 'failed')::int AS failed,
-             (SELECT last_error FROM email_outbox WHERE last_error IS NOT NULL ORDER BY created_at DESC LIMIT 1) AS last_error
-        FROM email_outbox WHERE created_at > now() - interval '7 days'`,
+    mailActivity(),
+    mailSetup(),
   ]);
   return {
     settings,
     confirmed: me?.verified ?? false,
     people,
     mail: {
-      mode: mailMode,
-      server: env.SMTP_HOST ? `${env.SMTP_HOST}:${env.SMTP_PORT}` : null,
-      myAddressWorks: canDeliverTo(admin.email),
+      mode: setup.mode,
+      source: setup.source,
+      server: setup.server ? `${setup.server.host}:${setup.server.port}` : null,
+      myAddressWorks: canDeliverTo(admin.email, setup.mode),
       ...outbox,
     },
   };

@@ -191,11 +191,13 @@ Every imported record keeps its source, original ID, link, license, dataset and 
 ## Signing in and email
 
 - **Wrong passwords**: after 5 wrong passwords in a row, signing in to that account from that network pauses for 15 minutes, and the sign-in page says how long is left. The server counts the tries, so reloading the page, clearing cookies or switching browsers doesn't reset the count. Guessing spread over many networks or many accounts is slowed down as well, but never on a network the owner signed in from before, so a stranger can't lock someone out. A correct password resets the count, the pause ends by itself, and nothing locks for good. Both numbers can be changed under **Settings → Security** (3 to 10 tries, 5 to 15 minutes).
-- **Sign-in codes (two-step sign-in)**: after the password, PawMap emails a 6-digit code. A code works once, for 10 minutes, and 5 wrong tries end it. A new code can be requested after 60 seconds, and it replaces the old one. Codes are stored only as hashes. Anyone can turn codes on under **Profile and password**. Administrators can require them for the team or for everyone under **Settings → Security**, but only once email works and their own address can receive mail (a `@pawmap.test` address can't).
+- **Sign-in codes (two-step sign-in)**: after the password, PawMap emails a 6-digit code. A code works once, for 10 minutes, and 5 wrong tries end it. A new code can be requested after 60 seconds, and it replaces the old one. Codes are stored only as hashes. Anyone can turn codes on under **Profile and password** (on the dashboard: **Settings → Password & sign-in**). Administrators can require them for the team or for everyone under **Settings → Security**, but only once email works and their own address can receive mail (a `@pawmap.test` address can't).
 - **Sign-in alerts**: after each sign-in, the account's owner gets one email with the time, the device and browser, the IP address and the approximate place, and what to do if it wasn't them. It never contains a password or a code. The place is filled in only behind a proxy that adds the visitor's location (`LOCATION_HEADERS=cloudflare` or `vercel`). Otherwise it is left out.
 - **Where you're signed in**: the profile page lists the account's sessions, marks the current device, and can sign out all the others.
 
-**Setting up email.** Codes and alerts need a mail server. Add it to `backend/.env.local` (or the API's environment in production), then restart the API and the worker:
+**Setting up email.** Codes and alerts need a mail server. The easy way: as an administrator, open **Settings → Email**, pick your mail service (Gmail, Brevo, SendGrid, Resend, Mailgun, or any other SMTP server), type the sign-in details and press **Check and save**. PawMap connects and signs in before it saves anything, keeps the password in the database and never shows it again. Then press **Send test email**.
+
+Or set the server in `backend/.env.local` (or the API's environment in production) and restart the API and the worker. A server set this way takes precedence, and the Email page shows it read-only:
 
 ```bash
 SMTP_HOST=smtp.example.ph
@@ -205,7 +207,7 @@ SMTP_PASS=the-password-or-app-password
 MAIL_FROM="PawMap PH <no-reply@example.ph>"
 ```
 
-Any provider with SMTP works. Gmail and Microsoft 365 need an app password; Brevo, Mailgun and Amazon SES give you the details when you add a sender. Then press **Send a test email** under Settings → Security. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.
+Any provider with SMTP works. Gmail needs an app password; Brevo, Mailgun and Amazon SES give you the details when you add a sender. Some hosts, Render's free plan among them, block ports 25, 465 and 587: use port 2525 (Brevo, SendGrid, Mailgun) or 2587 (Resend) there. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.
 
 **Locked out?** Run one of these on the server:
 
@@ -217,7 +219,7 @@ npm run auth:recover -w backend -- codes-off                   # make codes each
 
 ## Backup and recovery
 
-The worker writes a compressed `pg_dump` every day (configurable under **Settings → Backup and recovery**) and keeps the latest 14. Administrators can also back up on demand, download a backup, and run a **test restore**, which restores it into a scratch database and compares row counts with the live one.
+The worker writes a compressed `pg_dump` every day (configurable under **Settings → Backups**) and keeps the latest 14. Administrators can also back up on demand, download a backup, and run a **test restore**, which restores it into a scratch database and compares row counts with the live one.
 
 ```bash
 npm run db:backup -w backend                          # back up now (no worker needed)

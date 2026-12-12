@@ -3,7 +3,7 @@ import { describeDevice } from "@pawmap/shared/user-agent";
 import { sql, type Db } from "@/config/database";
 import { isPublicIp, requestIp, requestLocation, requestUserAgent } from "@/lib/request";
 import { getSettings } from "@/lib/settings";
-import { canDeliverTo, mailMode, MailError, sendMail, type Message } from "./mailer";
+import { canDeliverTo, MailError, mailSetup, sendMail, type Message } from "./mailer";
 import { emailChangedEmail, loginAlertEmail, notificationEmail } from "./templates";
 
 /**
@@ -14,7 +14,7 @@ import { emailChangedEmail, loginAlertEmail, notificationEmail } from "./templat
 type Queued = { kind: string; userId?: string | null; to: string; message: Message; dedupeKey?: string };
 
 async function queueEmail(mail: Queued, db: Db = sql) {
-  if (!canDeliverTo(mail.to)) return;
+  if (!canDeliverTo(mail.to, (await mailSetup()).mode)) return;
   await db`
     INSERT INTO email_outbox (dedupe_key, kind, user_id, to_address, subject, body_text, body_html)
     VALUES (${mail.dedupeKey ?? null}, ${mail.kind}, ${mail.userId ?? null}, ${mail.to}, ${mail.message.subject}, ${mail.message.text}, ${mail.message.html})
@@ -50,7 +50,7 @@ export async function queueEmailChanged(user: { id: string; fullName: string }, 
 
 /** Copies an in-app notification to the people who asked for email updates on their profile. */
 export async function queueNotificationEmails(userIds: string[], n: { title: string; body: string; link: string | null }, db: Db = sql) {
-  if (mailMode === "off") return;
+  if ((await mailSetup()).mode === "off") return;
   const people = await db<{ id: string; email: string; full_name: string }[]>`
     SELECT id, email::text, full_name FROM users WHERE id = ANY(${userIds}::uuid[]) AND notify_email AND status = 'active'`;
   if (!people.length) return;
@@ -68,6 +68,8 @@ const RETRY_AFTER = ["1 minute", "5 minutes", "30 minutes", "2 hours", "6 hours"
 type OutboxRow = { id: string; kind: string; to_address: string; subject: string; body_text: string; body_html: string; attempts: number };
 
 async function deliverNext() {
+  // Messages wait in the outbox while no mail server is set up.
+  if ((await mailSetup()).mode === "off") return false;
   const [mail] = await sql<OutboxRow[]>`
     UPDATE email_outbox SET status = 'sending', attempts = attempts + 1, send_after = now() + interval '10 minutes'
      WHERE id = (
@@ -95,11 +97,10 @@ async function deliverNext() {
 
 /** Sends queued email until stopped. Runs beside the job loop, so a long import never delays it. */
 export async function startOutbox() {
-  if (mailMode === "off") {
-    console.log("[mail] no mail server set (SMTP_HOST): no email will be sent");
-    return () => {};
-  }
-  if (mailMode === "preview") console.log("[mail] no mail server set (SMTP_HOST): messages are saved in storage/outbox instead");
+  // Runs even without a mail server: one can be added on the Email settings page at any time.
+  const { mode } = await mailSetup();
+  if (mode === "off") console.log("[mail] no mail server set up yet: email waits until one is added (Settings, Email)");
+  if (mode === "preview") console.log("[mail] no mail server set up: messages are saved in storage/outbox instead");
   let stopped = false;
   let due = true;
   let wake: (() => void) | null = null;

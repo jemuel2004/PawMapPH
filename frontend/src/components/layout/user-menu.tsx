@@ -69,7 +69,7 @@ export function UserMenu({ user, compact, inDashboard }: { user: MenuUser; compa
           <Link href="/notifications">Notifications</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild icon={<UserRound />}>
-          <Link href="/account/profile">Profile and password</Link>
+          <Link href={user.role === "admin" || user.role === "staff" ? "/admin/settings/profile" : "/account/profile"}>Profile and password</Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Appearance</DropdownMenuLabel>

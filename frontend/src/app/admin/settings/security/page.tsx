@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight, KeyRound, Mail, ShieldCheck, Users } from "lucide-react";
 import { formatNumber } from "@pawmap/shared/format";
 import type { Settings } from "@pawmap/shared/settings";
-import { pluralize } from "@pawmap/shared/text";
+import { SettingsHeading } from "@/components/layout/settings-nav";
 import { Badge } from "@/components/ui/badge";
-import { DescriptionList, Panel } from "@/components/ui/layout-bits";
+import { IconTile } from "@/components/ui/icon-tile";
 import { api } from "@/services/api-client";
 import { requireRole } from "@/services/auth";
-import { SecurityForm, TestEmailButton } from "./security-form";
+import { SecurityForm } from "./security-form";
 
 type Security = {
   settings: Settings;
@@ -15,6 +16,7 @@ type Security = {
   people: { active: number; codes: number; undeliverable: number };
   mail: {
     mode: "smtp" | "preview" | "off";
+    source: "environment" | "settings" | null;
     server: string | null;
     myAddressWorks: boolean;
     sent: number;
@@ -26,54 +28,56 @@ type Security = {
 
 export const metadata: Metadata = { title: "Security settings" };
 
-const MAIL = {
-  smtp: { tone: "success", label: "Sending", text: "Codes and alerts are sent through your mail server." },
-  preview: { tone: "warning", label: "Not sending", text: "No mail server is set. While developing, messages are saved in backend/storage/outbox instead of being sent." },
-  off: { tone: "warning", label: "Not sending", text: "No mail server is set, so sign-in codes and alerts can't reach anyone." },
-} as const;
-
 export default async function SecuritySettings() {
   const user = await requireRole("admin");
   const { settings, confirmed, people, mail } = await api<Security>("/api/admin/settings/security");
-  const status = MAIL[mail.mode];
+  const sending = mail.mode === "smtp";
+  const share = people.active ? Math.round((people.codes / people.active) * 100) : 0;
 
   return (
-    <div className="grid max-w-5xl items-start gap-6 lg:grid-cols-[1fr_20rem]">
-      <SecurityForm settings={settings} confirmed={confirmed} canRequireCodes={mail.mode !== "off" && mail.myAddressWorks} myEmail={user.email} undeliverable={people.undeliverable} />
+    <div className="space-y-5">
+      <SettingsHeading icon={ShieldCheck} tone="red" title="Security" description="How people sign in, and what happens after wrong passwords." />
 
-      <Panel title="Email" actions={<Badge tone={status.tone} dot>{status.label}</Badge>}>
-        <p className="text-sm text-muted-foreground">{status.text}</p>
-        {mail.mode !== "smtp" && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Add <code className="rounded bg-surface-muted px-1">SMTP_HOST</code>, <code className="rounded bg-surface-muted px-1">SMTP_USER</code> and{" "}
-            <code className="rounded bg-surface-muted px-1">SMTP_PASS</code> to the API&apos;s settings file and restart it. The README explains how.
-          </p>
-        )}
-        <DescriptionList
-          columns={1}
-          className="mt-4 gap-y-3 border-t border-border pt-4"
-          items={[
-            ...(mail.server ? [{ label: "Mail server", value: mail.server }] : []),
-            { label: "Last 7 days", value: `${formatNumber(mail.sent)} sent, ${formatNumber(mail.waiting)} waiting, ${formatNumber(mail.failed)} failed` },
-            ...(mail.last_error ? [{ label: "Latest problem", value: mail.last_error }] : []),
-            { label: "Accounts with sign-in codes", value: `${formatNumber(people.codes)} of ${formatNumber(people.active)}` },
-          ]}
-        />
-        <div className="mt-4 border-t border-border pt-4">
-          {mail.myAddressWorks ? (
-            <TestEmailButton />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Your own address, {user.email}, can&apos;t receive email. <Link href="/account/profile" className="text-primary hover:underline">Change it on your profile</Link> first.
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link
+          href="/admin/settings/email"
+          className="card-hover group flex items-center gap-3 rounded-xl border border-border bg-surface p-4 shadow-xs"
+        >
+          <IconTile icon={Mail} tone={sending ? "green" : "amber"} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2 font-medium text-foreground">
+              Email
+              <Badge tone={sending ? "success" : "warning"} dot>{sending ? "Sending" : "Not sending"}</Badge>
+            </span>
+            <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+              {sending ? `Codes and alerts go out through ${mail.server}` : "Set up a mail server so codes can reach people"}
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-subtle-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-4 shadow-xs">
+          <IconTile icon={people.codes ? KeyRound : Users} tone="violet" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-foreground">
+              <span className="font-display tabular">{formatNumber(people.codes)}</span>
+              <span className="text-muted-foreground"> of {formatNumber(people.active)} accounts</span>
             </p>
-          )}
+            <p className="mt-0.5 text-sm text-muted-foreground">use sign-in codes</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
+              <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
+            </div>
+          </div>
         </div>
-        {people.undeliverable > 0 && (
-          <p className="mt-3 text-xs text-muted-foreground">
-            {pluralize(people.undeliverable, "account")} {people.undeliverable === 1 ? "uses" : "use"} a test address (such as name@pawmap.test) that can never receive email.
-          </p>
-        )}
-      </Panel>
+      </div>
+
+      <SecurityForm
+        settings={settings}
+        confirmed={confirmed}
+        canRequireCodes={mail.mode !== "off" && mail.myAddressWorks}
+        myEmail={user.email}
+        undeliverable={people.undeliverable}
+      />
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Layers } from "lucide-react";
+import { SettingsHeading } from "@/components/layout/settings-nav";
 import { Badge } from "@/components/ui/badge";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { TextLink } from "@/components/ui/layout-bits";
@@ -22,16 +24,16 @@ export default async function CategoriesPage() {
   const nextOrder = (categories.at(-1)?.sort_order ?? 0) + 10;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Categories group species on the map, in the directory and in reports. Imported species join a category through its taxon groups
-          (taxonomic classes such as Aves or Reptilia).
-        </p>
-        {canEdit && <CategoryDialog nextOrder={nextOrder} />}
-      </div>
+    <div className="space-y-5">
+      <SettingsHeading
+        icon={Layers}
+        tone="pink"
+        title="Animal categories"
+        description="Groups of species on the map and in reports. Imported species join one by taxon group, such as Aves."
+        actions={canEdit && <CategoryDialog nextOrder={nextOrder} />}
+      />
 
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
         <Table>
           <THead>
             <tr>
