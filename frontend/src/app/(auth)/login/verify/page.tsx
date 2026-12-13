@@ -16,7 +16,7 @@ export default async function VerifyPage() {
   if (!challenge) redirect("/login");
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+    <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-surface/90 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
       <h1 className="text-[1.75rem] font-bold leading-9">Check your email</h1>
       <p className="mt-1.5 text-muted-foreground">One more step: enter the code we just sent, so we know it&apos;s you.</p>
       <VerifyForm challenge={challenge} />

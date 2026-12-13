@@ -12,7 +12,7 @@ import {
   type LngLatBoundsLike,
   type StyleSpecification,
 } from "maplibre-gl";
-import { RotateCcw } from "lucide-react";
+import { Box, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useIsDark } from "@/components/layout/theme";
 import { Button } from "@/components/ui/button";
@@ -78,17 +78,21 @@ export function MapCanvas({
   const mapRef = useRef<MapLibre | null>(null);
   const readyRef = useRef(onReady);
   const locateCb = useRef(onLocate);
-  // Keep the latest callbacks without re-creating the map when they change.
+  const dark = useIsDark();
+  const darkRef = useRef(dark);
+  // Keep the latest callbacks (and theme) without re-creating the map when they change.
   useLayoutEffect(() => {
     readyRef.current = onReady;
     locateCb.current = onLocate;
+    darkRef.current = dark;
   });
-  const dark = useIsDark();
   const [basemap, setBasemap] = useState<BasemapId>(() => {
     const saved = basemaps ? readSavedBasemap() : "default";
     return saved === "3d" && !rotate ? "default" : saved;
   });
   const basemapRef = useRef(basemap);
+  /** The flat map type to go back to from 3D. */
+  const flatRef = useRef<BasemapId>(basemap === "3d" ? "default" : basemap);
   const styleRef = useRef<string | null>(null);
   /** The style being shown: its address, or for imagery the style itself. */
   const styleShown = useRef<StyleSpecification | string>("");
@@ -173,7 +177,7 @@ export function MapCanvas({
     let reliefFailures = 0;
     map.on("style.load", () => {
       const id = basemapRef.current;
-      if (id === "terrain" || id === "3d") addRelief(map, id);
+      if (id === "terrain" || id === "3d") addRelief(map, id, darkRef.current);
       if (id === "3d" && map.getPitch() < 30) map.easeTo({ pitch: 60, bearing: map.getBearing() || -20, duration: 1400 });
     });
 
@@ -230,7 +234,7 @@ export function MapCanvas({
     if (!map || !loaded) return;
     const key = styleKey(basemap, dark);
     if (styleRef.current === key) return;
-    const leaving3d = styleRef.current === "3d";
+    const leaving3d = styleRef.current?.startsWith("3d:") && basemap !== "3d";
     styleRef.current = key;
     basemapRef.current = basemap;
     if (map.getTerrain()) map.setTerrain(null);
@@ -245,9 +249,11 @@ export function MapCanvas({
     setAttempt((n) => n + 1);
   };
   const chooseBasemap = (id: BasemapId) => {
+    if (id !== "3d") flatRef.current = id;
     setBasemap(id);
     saveBasemap(id);
   };
+  const toggle3d = () => chooseBasemap(basemap === "3d" ? flatRef.current : "3d");
 
   return (
     <div className={cn("relative overflow-hidden bg-surface-sunken", className)}>
@@ -256,6 +262,22 @@ export function MapCanvas({
       <div ref={container} className="h-full w-full" />
       {basemaps && loaded && !problem && (
         <BasemapSwitcher value={basemap} onChange={chooseBasemap} allow3d={rotate} className="absolute bottom-9 right-2.5 z-10" />
+      )}
+      {/* One tap to tilt the map into 3D (terrain and buildings) and back, above the map-type picker. */}
+      {basemaps && rotate && loaded && !problem && (
+        <button
+          type="button"
+          onClick={toggle3d}
+          aria-pressed={basemap === "3d"}
+          aria-label="3D view"
+          title={basemap === "3d" ? "Back to the flat map" : "Tilt the map in 3D, with terrain and buildings"}
+          className={cn(
+            "absolute bottom-[5.5rem] right-2.5 z-10 flex h-11 items-center gap-1 rounded-xl border px-2.5 text-xs font-bold shadow-md transition-[background-color,box-shadow,transform] duration-150 hover:shadow-lg active:scale-[0.97] sm:h-10",
+            basemap === "3d" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground",
+          )}
+        >
+          <Box className="size-4" aria-hidden /> 3D
+        </button>
       )}
       {!loaded && !problem && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status">

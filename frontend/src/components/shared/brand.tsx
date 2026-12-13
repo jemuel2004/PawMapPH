@@ -35,7 +35,7 @@ export function Logo({ href = "/", className, markClassName, subtitle, src, onCl
         <span className="font-display text-xl font-bold leading-none text-foreground">
           PawMap<span className="text-xs font-semibold text-primary"> PH</span>
         </span>
-        {subtitle && <span className="mt-1 text-2xs font-medium text-muted-foreground">{subtitle}</span>}
+        {subtitle && <span className="mt-1 whitespace-nowrap text-2xs font-medium text-muted-foreground">{subtitle}</span>}
         <span className="sr-only"> home</span>
       </span>
     </Link>

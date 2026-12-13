@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     // relative + overflow-hidden: the success state covers the whole card (auth-bits.tsx).
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+    <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-surface/90 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
       <h1 className="text-[1.75rem] font-bold leading-9">Welcome back</h1>
       <p className="mt-1.5 text-muted-foreground">Sign in to track your reports and applications.</p>
       <LoginForm next={next} demo={process.env.PAWMAP_DEMO === "1" ? DEMO : null} supportEmail={settings.contactEmail} />

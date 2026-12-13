@@ -1,8 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
-import heroPhoto from "@/assets/hero-bacuit-bay.jpg";
 import { ArrowRight, ClipboardCheck, HeartHandshake, MapPin, MapPinned, Maximize2, PawPrint, Search, Siren, Stethoscope, Truck } from "lucide-react";
+import { LAYER_LABELS, type LayerKey } from "@/components/map/explore-layers";
 import { LazyPreviewMap } from "@/components/map/lazy";
+import { PawScene } from "@/components/scene/paw-scene";
 import { ListingCard } from "@/components/shared/listing-card";
 import { buttonClass } from "@/components/ui/button";
 import { RESCUE_OUTCOME_LABELS } from "@pawmap/shared/constants";
@@ -28,6 +28,15 @@ const STEPS = [
   { icon: MapPin, title: "Pin the location", text: "Describe what you saw, add a photo and drop a pin where the animal is." },
   { icon: ClipboardCheck, title: "We review and assign", text: "A coordinator checks the report and assigns the nearest available rescuer." },
   { icon: Truck, title: "Follow the rescue", text: "Get updates as the rescuer responds, until the animal is safe." },
+];
+
+// The map's layers in their marker colors (globals.css --series-*, as in components/map/icons.ts).
+const MAP_LAYERS: { layer: LayerKey; color: string }[] = [
+  { layer: "rescues", color: "var(--series-2)" },
+  { layer: "lostfound", color: "var(--series-5)" },
+  { layer: "shelters", color: "var(--series-3)" },
+  { layer: "services", color: "var(--series-7)" },
+  { layer: "observations", color: "var(--series-1)" },
 ];
 
 const ACTIVITY_DOT: Record<string, string> = {
@@ -69,15 +78,15 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* Hero over a photo of Bacuit Bay, El Nido (Palawan), shaded in forest green behind the text
-          (globals.css .hero-shade). The text column takes the header's light-on-forest colors. */}
-      <section className="relative isolate overflow-hidden">
-        {/* Below lg the hero is taller than wide, so the cropped photo is drawn wider than the screen. */}
-        <Image src={heroPhoto} alt="" fill preload placeholder="blur" sizes="(max-width: 1023px) 75vh, 100vw" className="-z-20 object-cover object-[50%_42%]" />
-        <div aria-hidden className="hero-shade pointer-events-none absolute inset-0 -z-10" />
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 pb-16 pt-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-14 lg:pb-24 lg:pt-16">
-          <div className="on-nav">
-            <h1 className="max-w-2xl text-4xl font-bold leading-[1.08] sm:text-5xl lg:text-[3.5rem]">
+      {/* Hero over PawMap's 3D island (components/scene): the text on the left with the island beside it,
+          or the island under the text on phones, in the space marked data-scene-stage. A tint behind the text
+          keeps it clear (globals.css .hero-tint). */}
+      <section className="relative isolate overflow-hidden border-b border-border/60">
+        <PawScene variant="home" className="absolute inset-0 -z-20" />
+        <div aria-hidden className="hero-tint pointer-events-none absolute inset-0 -z-10" />
+        <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:flex lg:min-h-[36rem] lg:items-center lg:pb-20 lg:pt-14">
+          <div className="max-w-xl lg:max-w-[34rem]">
+            <h1 className="text-4xl font-bold leading-[1.08] sm:text-5xl lg:text-[3.5rem]">
               Help animals in need, <span className="text-primary">anywhere in the Philippines.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
@@ -100,9 +109,35 @@ export default async function HomePage() {
               </Link>
             </p>
           </div>
+          <div data-scene-stage aria-hidden className="mt-6 h-[max(16rem,62vw)] sm:h-[22rem] lg:hidden" />
+        </div>
+      </section>
 
-          <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-lg">
-            <LazyPreviewMap className="h-72 sm:h-96 lg:h-[27rem]" />
+      {/* The live map, with a way into each of its layers. */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-16">
+        <div className="grid gap-6 rounded-3xl border border-border bg-surface p-4 shadow-xs sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-center lg:gap-10 lg:p-8">
+          <div className="sm:px-2">
+            <h2 className="font-display text-2xl font-semibold sm:text-[1.75rem]">One map for every animal</h2>
+            <p className="mt-1.5 text-muted-foreground">Choose what to see, anywhere in the country.</p>
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {MAP_LAYERS.map((l) => (
+                <li key={l.layer}>
+                  <Link
+                    href={`/map?layer=${l.layer}`}
+                    className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-muted px-3 py-1.5 text-sm font-medium transition-colors duration-150 hover:border-border-strong hover:bg-surface"
+                  >
+                    <span aria-hidden className="size-2.5 rounded-full" style={{ background: l.color }} />
+                    {LAYER_LABELS[l.layer]}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link href="/map" className={buttonClass("primary", "md", "group mt-6")}>
+              <MapPinned /> Open the full map <ArrowRight className="nudge" />
+            </Link>
+          </div>
+          <div className="relative overflow-hidden rounded-2xl border border-border">
+            <LazyPreviewMap className="h-72 sm:h-96" />
             <Link
               href="/map"
               aria-label="Open the full map"
@@ -113,15 +148,6 @@ export default async function HomePage() {
             </Link>
           </div>
         </div>
-        {/* The photo's license (CC BY 4.0) asks for this credit. */}
-        <a
-          href="https://commons.wikimedia.org/wiki/File:Limestone_island_in_Bacuit_Bay,_El_Nido,_Palawan,_Philippines.jpg"
-          target="_blank"
-          rel="noreferrer"
-          className="absolute bottom-2 right-4 text-2xs text-white/60 transition-colors duration-150 hover:text-white sm:right-6"
-        >
-          Bacuit Bay, El Nido · Photo: Vyacheslav Argenberg, CC BY 4.0
-        </a>
       </section>
 
       {/* Pathways */}

@@ -1,52 +1,66 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, BellRing, HeartHandshake, MapPinned, PawPrint } from "lucide-react";
+import { ArrowLeft, HeartHandshake, Search, Siren, Stethoscope } from "lucide-react";
+import { ThemeToggle } from "@/components/layout/theme";
+import { PawScene } from "@/components/scene/paw-scene";
 import { Logo } from "@/components/shared/brand";
 import { getPublicSettings } from "@/services/settings";
 
+// What PawMap PH is for, in the colors of the map's markers (and of the pins on the island).
 const POINTS = [
-  { icon: MapPinned, text: "Report an animal in need and follow the rescue step by step." },
-  { icon: BellRing, text: "Get notified when a rescuer responds or your pet is matched." },
-  { icon: HeartHandshake, text: "Apply to adopt from verified shelters near you." },
+  { icon: Siren, text: "Report a rescue", color: "var(--series-2)" },
+  { icon: Search, text: "Find lost pets", color: "var(--series-5)" },
+  { icon: HeartHandshake, text: "Adopt", color: "var(--series-3)" },
+  { icon: Stethoscope, text: "Vets and shelters", color: "var(--series-7)" },
 ];
 
-/** Sign-in and registration: a brand panel beside the form on wide screens, the form alone on phones. */
+const glass = "bg-surface/75 shadow-sm ring-1 ring-border/60 backdrop-blur-md";
+
+/**
+ * Sign-in and registration over PawMap's 3D island: the headline on the left and the form on the right,
+ * or the form under the island on phones, where the island fills the space marked data-scene-stage.
+ */
 export default async function AuthLayout({ children }: { children: ReactNode }) {
   const { logoUrl } = await getPublicSettings();
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="on-nav relative isolate hidden overflow-hidden bg-nav bg-[linear-gradient(155deg,var(--nav-deep),var(--nav)_70%)] p-12 lg:flex lg:flex-col lg:justify-between xl:p-16">
-        <PawPrint aria-hidden className="pointer-events-none absolute -bottom-16 -right-16 -z-10 size-96 -rotate-12 text-white/[0.04]" />
-        <Logo src={logoUrl} className="self-start" />
-        <div>
-          <h2 className="font-display max-w-md text-4xl font-semibold leading-[1.1] xl:text-5xl">
-            Every report puts an animal on someone&apos;s radar.
+    <div className="relative isolate flex min-h-dvh flex-col">
+      <PawScene variant="auth" className="fixed inset-0 -z-20" />
+      <div aria-hidden className="auth-tint pointer-events-none fixed inset-0 -z-10" />
+
+      <header className="flex items-center justify-between gap-3 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-8 sm:pt-[calc(1.25rem+env(safe-area-inset-top))]">
+        <Logo src={logoUrl} subtitle="Animal rescue map" className={`rounded-2xl py-1.5 pl-2 pr-3.5 ${glass}`} />
+        <div className="flex items-center gap-2">
+          <ThemeToggle className={`rounded-full ${glass}`} />
+          <Link
+            href="/"
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-surface ${glass}`}
+          >
+            <ArrowLeft className="size-4" />
+            <span className="sm:hidden">Home</span>
+            <span className="max-sm:hidden">Back to site</span>
+          </Link>
+        </div>
+      </header>
+
+      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-10 px-4 pb-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:pb-14">
+        <section className="hidden self-start pt-[7vh] lg:block" aria-label="About PawMap PH">
+          <p className="text-sm font-semibold uppercase tracking-[0.22em] text-primary">PawMap PH · Animal rescue map</p>
+          <h2 className="font-display mt-4 max-w-xl text-5xl font-bold leading-[1.05] text-foreground xl:text-[3.5rem]">
+            Every stray seen. Every rescue mapped.
           </h2>
-          <ul className="mt-9 space-y-4">
+          <ul className="mt-7 flex max-w-2xl flex-wrap gap-2.5">
             {POINTS.map((p) => (
-              <li key={p.text} className="flex max-w-md items-start gap-3.5 text-base text-muted-foreground">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-primary">
-                  <p.icon className="size-[18px]" aria-hidden />
+              <li key={p.text} className={`inline-flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-foreground ${glass}`}>
+                <span className="flex size-7 items-center justify-center rounded-full text-white" style={{ background: p.color }}>
+                  <p.icon className="size-3.5" aria-hidden />
                 </span>
-                <span className="pt-1">{p.text}</span>
+                {p.text}
               </li>
             ))}
           </ul>
-        </div>
-        <p className="text-xs text-subtle-foreground">Animal rescue and geographic information system for the Philippines</p>
-      </aside>
-
-      <div className="relative flex flex-col items-center justify-center px-4 py-10 sm:py-14">
-        <header className="contents">
-          <Link
-            href="/"
-            className="absolute left-4 top-[calc(1rem+env(safe-area-inset-top))] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:bg-surface-muted hover:text-foreground sm:left-6"
-          >
-            <ArrowLeft className="size-4" /> Back to site
-          </Link>
-          <Logo className="mb-8 mt-8 lg:hidden" src={logoUrl} />
-        </header>
-        <main id="main" className="w-full max-w-[420px]">
+        </section>
+        <main id="main" className="mx-auto w-full max-w-[440px] lg:mr-0">
+          <div data-scene-stage aria-hidden className="h-[min(30vh,15rem)] lg:hidden" />
           {children}
         </main>
       </div>

@@ -62,6 +62,8 @@ export function styleFor(id: BasemapId, dark: boolean): string | StyleSpecificat
   if (id === "satellite") return imagery(false);
   if (id === "hybrid") return imagery(true);
   if (id === "default") return dark ? STYLE_DARK : STYLE_LIGHT;
+  // 3D follows light and dark mode too: by night, the dark map with buildings and a night sky (addRelief).
+  if (id === "3d") return dark ? STYLE_DARK : STYLE_STREETS;
   return STYLE_STREETS;
 }
 
@@ -172,9 +174,9 @@ export function keepDrawn(map: MapLibre, draw: () => void, erase?: () => void) {
   };
 }
 
-/** Identifies the style actually shown (the default map differs between light and dark). */
+/** Identifies the style actually shown (the default map and 3D differ between light and dark). */
 export function styleKey(id: BasemapId, dark: boolean) {
-  return id === "default" ? `default:${dark ? "dark" : "light"}` : id;
+  return id === "default" || id === "3d" ? `${id}:${dark ? "dark" : "light"}` : id;
 }
 
 const DEM: SourceSpecification = {
@@ -186,8 +188,27 @@ const DEM: SourceSpecification = {
   attribution: "Elevation: Mapzen Terrain Tiles (SRTM and others)",
 };
 
-/** Adds hill shading (and in 3D, real terrain and a sky) on top of the street style. */
-export function addRelief(map: MapLibre, id: "terrain" | "3d") {
+const SKY_DAY = {
+  "sky-color": "#9ec4e6",
+  "horizon-color": "#e5edf2",
+  "fog-color": "#f2f4f5",
+  "sky-horizon-blend": 0.6,
+  "horizon-fog-blend": 0.5,
+  "fog-ground-blend": 0.35,
+  "atmosphere-blend": 0.7,
+};
+const SKY_NIGHT = {
+  "sky-color": "#050c16",
+  "horizon-color": "#163a37",
+  "fog-color": "#0c1a17",
+  "sky-horizon-blend": 0.7,
+  "horizon-fog-blend": 0.6,
+  "fog-ground-blend": 0.4,
+  "atmosphere-blend": 0.5,
+};
+
+/** Adds hill shading (and in 3D, real terrain, buildings and a sky) on top of the street or, by night, the dark style. */
+export function addRelief(map: MapLibre, id: "terrain" | "3d", dark = false) {
   if (!map.getSource("dem")) map.addSource("dem", DEM);
   if (!map.getLayer("hillshade")) {
     // Under the labels, so names stay crisp.
@@ -197,7 +218,11 @@ export function addRelief(map: MapLibre, id: "terrain" | "3d") {
         id: "hillshade",
         type: "hillshade",
         source: "dem",
-        paint: { "hillshade-exaggeration": id === "3d" ? 0.3 : 0.5, "hillshade-shadow-color": "#3b3833", "hillshade-highlight-color": "#ffffff" },
+        paint: {
+          "hillshade-exaggeration": id === "3d" ? (dark ? 0.45 : 0.3) : 0.5,
+          "hillshade-shadow-color": dark ? "#000000" : "#3b3833",
+          "hillshade-highlight-color": dark ? "#2e403a" : "#ffffff",
+        },
       },
       firstSymbol,
     );
@@ -206,15 +231,28 @@ export function addRelief(map: MapLibre, id: "terrain" | "3d") {
     // The terrain reads its own copy of the heights: sharing the shading's would coarsen the shading.
     if (!map.getSource("dem-terrain")) map.addSource("dem-terrain", DEM);
     map.setTerrain({ source: "dem-terrain", exaggeration: 1.4 });
-    map.setSky({
-      "sky-color": "#9ec4e6",
-      "horizon-color": "#e5edf2",
-      "fog-color": "#f2f4f5",
-      "sky-horizon-blend": 0.6,
-      "horizon-fog-blend": 0.5,
-      "fog-ground-blend": 0.35,
-      "atmosphere-blend": 0.7,
-    });
+    // The street style raises its own buildings; the dark style only draws their outlines, so they're raised here.
+    const raised = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
+    if (!raised && map.getSource("openmaptiles")) {
+      map.addLayer(
+        {
+          id: "building-3d",
+          type: "fill-extrusion",
+          source: "openmaptiles",
+          "source-layer": "building",
+          minzoom: 14,
+          filter: ["!", ["has", "hide_3d"]],
+          paint: {
+            "fill-extrusion-base": ["get", "render_min_height"],
+            "fill-extrusion-height": ["get", "render_height"],
+            "fill-extrusion-color": "#2b3a35",
+            "fill-extrusion-opacity": 0.9,
+          },
+        },
+        map.getStyle().layers.find((l) => l.type === "symbol")?.id,
+      );
+    }
+    map.setSky(dark ? SKY_NIGHT : SKY_DAY);
   }
 }
 

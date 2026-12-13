@@ -73,6 +73,10 @@
 
   --shadow-color: 56 42 20;
 
+  /* The 3D island's painted sky (components/scene), and the tint that keeps text clear over it. */
+  --scene-sky: linear-gradient(180deg, #6faee0 0%, #9ccbe9 30%, #d9e3d9 62%, #f7e5c6 100%);
+  --scene-tint: 247 241 230;
+
   /* Motion: quick feedback 150ms, normal transitions ~240ms, page entrances 320ms. */
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -128,6 +132,9 @@
     --series-7: #9085e9;
     --series-8: #e66767;
     --shadow-color: 0 0 0;
+
+    --scene-sky: linear-gradient(180deg, #03070e 0%, #061210 38%, #0b2622 72%, #0f312d 100%);
+    --scene-tint: 4 10 12;
   }
 }
 
@@ -180,6 +187,9 @@
   --series-7: #9085e9;
   --series-8: #e66767;
   --shadow-color: 0 0 0;
+
+  --scene-sky: linear-gradient(180deg, #03070e 0%, #061210 38%, #0b2622 72%, #0f312d 100%);
+  --scene-tint: 4 10 12;
 }
 
 /*
@@ -480,28 +490,27 @@
 }
 
 /*
- * Forest-green shade over the home hero's photo: deepest behind the text (the top on
- * phones, the left from lg up) so it reads clearly, lightest behind the map card so the
- * bay shows through, and slightly deeper along the bottom edge.
+ * PawMap's 3D island backdrop (components/scene). .scene-sky is the sky it is drawn over, shown
+ * until it loads and wherever it can't. The tints keep text clear over it: behind the sign-in
+ * headline (top left) and the home headline (left from lg up, the top on phones).
  */
-.hero-shade {
+.scene-sky {
+  background: var(--scene-sky);
+}
+
+.auth-tint {
   background:
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--nav-deep) 90%, transparent) 0%,
-      color-mix(in srgb, var(--nav-deep) 78%, transparent) 50%,
-      color-mix(in srgb, var(--nav-deep) 58%, transparent) 78%,
-      color-mix(in srgb, var(--nav-deep) 80%, transparent) 100%);
+    radial-gradient(ellipse 62% 46% at 22% 26%, rgb(var(--scene-tint) / 0.62), transparent 72%),
+    linear-gradient(180deg, rgb(var(--scene-tint) / 0.28), transparent 18%);
+}
+
+.hero-tint {
+  background: linear-gradient(180deg, rgb(var(--scene-tint) / 0.7) 0%, rgb(var(--scene-tint) / 0.5) 42%, transparent 62%);
 }
 
 @media (width >= 64rem) {
-  .hero-shade {
-    background:
-      linear-gradient(180deg, transparent 62%, color-mix(in srgb, var(--nav-deep) 50%, transparent) 100%),
-      linear-gradient(100deg,
-        color-mix(in srgb, var(--nav-deep) 95%, transparent) 0%,
-        color-mix(in srgb, var(--nav-deep) 86%, transparent) 36%,
-        color-mix(in srgb, var(--nav-deep) 46%, transparent) 64%,
-        color-mix(in srgb, var(--nav-deep) 22%, transparent) 100%);
+  .hero-tint {
+    background: linear-gradient(90deg, rgb(var(--scene-tint) / 0.78) 0%, rgb(var(--scene-tint) / 0.5) 38%, transparent 60%);
   }
 }
 

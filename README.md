@@ -168,7 +168,7 @@ The API checks the permission on every request, so a hidden button or a typed ad
 | Wildlife observation and specimen records (122,000+) | [GBIF.org](https://www.gbif.org) occurrence API | Per dataset (CC0, CC BY, CC BY-NC); stored on every record |
 | Species names, IUCN status and descriptions | GBIF species API, Wikipedia REST API | Per source; stored with each species |
 | Species photos | Photos attached to GBIF records (mostly iNaturalist field photos; museum collections for invertebrates), then Wikipedia's lead image via Wikimedia Commons. Filled by the admin job **Find species photos** or `npm run data:photos -w backend` | Per photo (CC0, CC BY, BY-SA, BY-NC, BY-NC-SA; never "no derivatives"); photographer, license and source shown on each species page |
-| Home page photo (Bacuit Bay, El Nido) | Vyacheslav Argenberg, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Limestone_island_in_Bacuit_Bay,_El_Nido,_Palawan,_Philippines.jpg) | CC BY 4.0; credited on the page |
+| 3D island on the home, sign-in and sign-up pages | Modelled in code (`frontend/src/components/scene`) with [three.js](https://threejs.org) | Our own; three.js is MIT |
 | Veterinary clinics and animal shelters | [OpenStreetMap](https://www.openstreetmap.org/copyright) via Overpass | ODbL |
 | Basemaps | [OpenFreeMap](https://openfreemap.org); Esri World Imagery (Satellite, Hybrid); AWS open terrain tiles (Terrain, 3D) | OpenMapTiles / ODbL; Esri terms with attribution; open data |
 | Place search, street addresses, directions | [Photon](https://photon.komoot.io), [Nominatim](https://nominatim.org), [OSRM](https://routing.openstreetmap.de) on OpenStreetMap data | ODbL; fair use (see the [deployment guide](docs/DEPLOYMENT_GUIDE.md#map-services)) |
