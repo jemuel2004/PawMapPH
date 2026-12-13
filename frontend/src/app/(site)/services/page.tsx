@@ -51,7 +51,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
         </FilterBar>
         <ListSummary>
           <b>{formatNumber(total)}</b> {total === 1 ? "place" : "places"}{near ? ", nearest first" : ""}.
-          {" "}Verified listings were confirmed by the PawMap team; the rest come from OpenStreetMap.
+          {" "}Verified listings were confirmed by the AniMap team; the rest come from OpenStreetMap.
         </ListSummary>
         <PendingRegion>
           {results.length === 0 ? (

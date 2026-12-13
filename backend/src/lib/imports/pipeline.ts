@@ -453,14 +453,14 @@ export async function runObservationImport(importJobId: number, progress: Progre
       };
     });
 
-    // Exact repeats of records already in PawMap are skipped and listed in the error report.
+    // Exact repeats of records already in AniMap are skipped and listed in the error report.
     const repeats = await findRepeatObservations(prepared, job.source_id);
     for (const [i, id] of repeats) {
       counters.duplicates++;
       counters.skipped++;
       pendingErrors.push({
         row_number: batch[i].rowNumber, field: null, code: "already_recorded",
-        message: `Already in PawMap as record #${id} (same species, place, date and observer)`, raw: null,
+        message: `Already in AniMap as record #${id} (same species, place, date and observer)`, raw: null,
       });
     }
     const rows = repeats.size ? prepared.filter((_, i) => !repeats.has(i)) : prepared;

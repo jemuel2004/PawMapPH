@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** Lets phones and desktops install PawMap PH like an app (home-screen icon, its own window). */
+/** Lets phones and desktops install AniMap PH like an app (home-screen icon, its own window). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PawMap PH",
-    short_name: "PawMap",
+    name: "AniMap PH",
+    short_name: "AniMap",
     description: "Report animals in need, find lost pets, adopt from verified shelters, and find vets near you in the Philippines.",
     start_url: "/",
     scope: "/",

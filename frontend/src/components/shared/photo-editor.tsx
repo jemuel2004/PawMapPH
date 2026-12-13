@@ -20,7 +20,7 @@ const TEXT: Record<Kind, { choose: string; change: string; remove: string; title
     change: "Change photo",
     remove: "Remove",
     title: "Profile photo",
-    hint: "Drag to position, pinch or scroll to zoom. Your photo appears in a circle across PawMap.",
+    hint: "Drag to position, pinch or scroll to zoom. Your photo appears in a circle across AniMap.",
   },
   logo: {
     choose: "Upload logo",

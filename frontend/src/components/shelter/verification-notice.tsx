@@ -13,7 +13,7 @@ export function VerificationNotice({ shelter }: { shelter: ManagedShelter }) {
         <p className="mt-0.5">
           {pending
             ? "You can record animals and prepare listings now. Your shelter and its adoption listings become public once an administrator verifies them."
-            : "Your shelter and listings are hidden from the public. Contact the PawMap team to resolve this."}
+            : "Your shelter and listings are hidden from the public. Contact the AniMap team to resolve this."}
           {shelter.verification_note && <> Note from the team: “{shelter.verification_note}”</>}
         </p>
       </div>

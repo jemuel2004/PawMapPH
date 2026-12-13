@@ -135,7 +135,7 @@ export function CommandPalette({
           aria-describedby={undefined}
           className="fixed left-1/2 top-[max(1rem,10vh)] z-50 flex max-h-[min(34rem,calc(100dvh-2rem))] w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-lg outline-none data-[state=closed]:animate-scale-out data-[state=open]:animate-dropdown-in"
         >
-          <D.Title className="sr-only">Search PawMap PH</D.Title>
+          <D.Title className="sr-only">Search AniMap PH</D.Title>
           <div className="flex items-center gap-3 border-b border-border px-4">
             {searching ? <LoaderCircle className="size-5 shrink-0 animate-spin text-primary" aria-hidden /> : <Search className="size-5 shrink-0 text-subtle-foreground" aria-hidden />}
             <input

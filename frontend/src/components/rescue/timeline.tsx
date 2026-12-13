@@ -7,10 +7,10 @@ import { cn, labelOf } from "@/utils";
 
 function authorLabel(e: TimelineEntry, viewerId: string, viewer: "reporter" | "staff") {
   if (e.author_id === viewerId) return "You";
-  if (!e.author_name) return "PawMap PH";
+  if (!e.author_name) return "AniMap PH";
   if (viewer === "reporter") {
     // Reporters see a role and first name, not staff contact details.
-    if (e.author_role === "admin" || e.author_role === "staff") return "PawMap PH team";
+    if (e.author_role === "admin" || e.author_role === "staff") return "AniMap PH team";
     if (e.author_role === "rescuer") return `Rescuer ${e.author_name.split(" ")[0]}`;
     return e.author_name.split(" ")[0];
   }

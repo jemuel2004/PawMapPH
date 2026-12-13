@@ -95,7 +95,7 @@ export default async function VetPage({ params }: { params: Promise<{ slug: stri
             </Panel>
           )}
           <p className="text-xs text-subtle-foreground">
-            {v.verification_status === "verified" && v.verified_at ? `Verified by PawMap PH on ${formatDate(v.verified_at)}. ` : "Not yet verified by PawMap PH. "}
+            {v.verification_status === "verified" && v.verified_at ? `Verified by AniMap PH on ${formatDate(v.verified_at)}. ` : "Not yet verified by AniMap PH. "}
             {v.source_name && <>Source: {v.source_url ? <a className="underline" href={v.source_url} target="_blank" rel="noreferrer">{v.source_name}</a> : v.source_name}{v.source_license ? ` (${v.source_license})` : ""}.</>}
           </p>
         </div>

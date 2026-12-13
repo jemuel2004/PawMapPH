@@ -1,5 +1,5 @@
 /**
- * PawMap PH API server.
+ * AniMap PH API server.
  *
  *   npm run dev -w backend     (watch mode)
  *   npm run start -w backend   (after npm run build -w backend)

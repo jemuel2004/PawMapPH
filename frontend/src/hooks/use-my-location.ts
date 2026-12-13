@@ -13,7 +13,7 @@ const NO_ANSWER_MS = 20_000;
 
 /** Why the browser didn't share a location, and what to do about it. */
 export function locationProblem({ code }: Problem): [title: string, advice: string] {
-  if (!window.isSecureContext) return ["Location needs a secure connection", "Open PawMap over https (or on this computer at localhost) to use your location."];
+  if (!window.isSecureContext) return ["Location needs a secure connection", "Open AniMap over https (or on this computer at localhost) to use your location."];
   if (code === NOT_SUPPORTED) return ["Your browser can't share its location", "Search for a place instead."];
   if (code === NO_ANSWER) return ["Your browser hasn't shared your location", "If it is asking for permission, choose Allow."];
   if (code === 1) return ["Location access is blocked", "Allow location for this site in your browser settings, then try again."];

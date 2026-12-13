@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { forbidden, notFound, redirect } from "next/navigation";
 
 /**
- * Server-side client for the PawMap API. Pages and server actions call the
+ * Server-side client for the AniMap API. Pages and server actions call the
  * backend directly (BACKEND_URL) and pass along the visitor's session cookie,
  * IP and browser so the API sees the same person the page does.
  */
@@ -72,8 +72,8 @@ export async function api<T>(path: string): Promise<T> {
     text = await res.text();
   } catch (err) {
     throw timedOut(err)
-      ? new ApiError(504, "PawMap is taking too long to answer. Please try again in a moment.", "timeout")
-      : new ApiError(503, "The PawMap server can't be reached right now. Please try again in a moment.", "unreachable");
+      ? new ApiError(504, "AniMap is taking too long to answer. Please try again in a moment.", "timeout")
+      : new ApiError(503, "The AniMap server can't be reached right now. Please try again in a moment.", "unreachable");
   }
   if (res.ok) return JSON.parse(text, reviveDates) as T;
 

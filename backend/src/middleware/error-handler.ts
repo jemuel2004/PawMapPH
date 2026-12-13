@@ -41,7 +41,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   }
   // The database is restarting or can't be reached.
   if (/^(57P0[123]|08\d{3}|ECONNREFUSED|ECONNRESET|CONNECT_TIMEOUT|CONNECTION_(CLOSED|ENDED|DESTROYED))$/.test(code)) {
-    res.status(503).setHeader("Retry-After", "10").json({ error: "PawMap PH is restarting. Please try again in a moment.", code: "unavailable" });
+    res.status(503).setHeader("Retry-After", "10").json({ error: "AniMap PH is restarting. Please try again in a moment.", code: "unavailable" });
     return;
   }
   res.status(500).json({ error: "Something went wrong on our side. Please try again.", code: "server_error" });

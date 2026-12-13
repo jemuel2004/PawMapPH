@@ -1,4 +1,4 @@
-# PawMap PH — full stack on one machine: database, API, worker and web app.
+# AniMap PH — full stack on one machine: database, API, worker and web app.
 #
 #   cp .env.docker.example .env      # then change the passwords
 #   docker compose up -d --build

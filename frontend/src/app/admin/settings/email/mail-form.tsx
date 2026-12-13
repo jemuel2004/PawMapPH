@@ -36,7 +36,7 @@ const STEPS = [
 
 /**
  * Connects the Gmail account that sends sign-in codes and alerts: its address, and an app password
- * Google makes for PawMap. Gmail checks both before anything is saved; the password is never shown again.
+ * Google makes for AniMap. Gmail checks both before anything is saved; the password is never shown again.
  */
 export function GmailForm({ gmail, hasPassword }: { gmail: string; hasPassword: boolean }) {
   const password = useRef<HTMLInputElement>(null);

@@ -6,7 +6,7 @@ import { PawScene } from "@/components/scene/paw-scene";
 import { Logo } from "@/components/shared/brand";
 import { getPublicSettings } from "@/services/settings";
 
-// What PawMap PH is for, in the colors of the map's markers (and of the pins on the island).
+// What AniMap PH is for, in the colors of the map's markers (and of the pins on the island).
 const POINTS = [
   { icon: Siren, text: "Report a rescue", color: "var(--series-2)" },
   { icon: Search, text: "Find lost pets", color: "var(--series-5)" },
@@ -17,7 +17,7 @@ const POINTS = [
 const glass = "bg-surface/75 shadow-sm ring-1 ring-border/60 backdrop-blur-md";
 
 /**
- * Sign-in and registration over PawMap's 3D island: the headline on the left and the form on the right,
+ * Sign-in and registration over AniMap's 3D island: the headline on the left and the form on the right,
  * or the form under the island on phones, where the island fills the space marked data-scene-stage.
  */
 export default async function AuthLayout({ children }: { children: ReactNode }) {
@@ -43,8 +43,8 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
       </header>
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 gap-10 px-4 pb-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-16 lg:pb-14">
-        <section className="hidden self-start pt-[7vh] lg:block" aria-label="About PawMap PH">
-          <p className="text-sm font-semibold uppercase tracking-[0.22em] text-primary">PawMap PH · Animal rescue map</p>
+        <section className="hidden self-start pt-[7vh] lg:block" aria-label="About AniMap PH">
+          <p className="text-sm font-semibold uppercase tracking-[0.22em] text-primary">AniMap PH · Animal rescue map</p>
           <h2 className="font-display mt-4 max-w-xl text-5xl font-bold leading-[1.05] text-foreground xl:text-[3.5rem]">
             Every stray seen. Every rescue mapped.
           </h2>

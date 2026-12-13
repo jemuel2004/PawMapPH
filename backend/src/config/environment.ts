@@ -22,7 +22,7 @@ const schema = z.object({
   SMTP_SECURE: z.preprocess(unset, z.enum(["true", "false"]).optional()),
   SMTP_USER: z.preprocess(unset, z.string().optional()),
   SMTP_PASS: z.preprocess(unset, z.string().optional()),
-  /** Sender, e.g. "PawMap PH <no-reply@pawmap.example.ph>". */
+  /** Sender, e.g. "AniMap PH <no-reply@pawmap.example.ph>". */
   MAIL_FROM: z.preprocess(unset, z.string().optional()),
   /**
    * Whether the website (APP_URL) talks to the mail server for the API: "auto" does on Render, whose

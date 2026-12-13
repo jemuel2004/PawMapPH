@@ -45,7 +45,7 @@ export default async function MyFeedback() {
               <p className="mt-2 text-sm text-muted-foreground">{f.message}</p>
               {f.admin_response && (
                 <div className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm">
-                  <p className="text-xs font-medium text-muted-foreground">PawMap PH team · {f.handled_at ? formatRelative(f.handled_at) : ""}</p>
+                  <p className="text-xs font-medium text-muted-foreground">AniMap PH team · {f.handled_at ? formatRelative(f.handled_at) : ""}</p>
                   <p className="mt-0.5">{f.admin_response}</p>
                 </div>
               )}

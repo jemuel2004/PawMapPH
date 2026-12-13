@@ -26,7 +26,7 @@ export function CookieBanner() {
         <div className="flex items-start gap-3.5">
           <IconTile icon={Cookie} tone="amber" />
           <div className="min-w-0">
-            <h2 id="cookie-banner-title" className="font-semibold text-foreground">Cookies on PawMap</h2>
+            <h2 id="cookie-banner-title" className="font-semibold text-foreground">Cookies on AniMap</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               We use cookies to keep you signed in. With your OK, we also remember your theme and map style. No ads or tracking.{" "}
               <Link href="/cookies" className="font-medium text-primary underline underline-offset-2">Cookie policy</Link>

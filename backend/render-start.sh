@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the PawMap API on Render (see render.yaml): the migrations first, then the background worker and
+# Starts the AniMap API on Render (see render.yaml): the migrations first, then the background worker and
 # the API side by side in this one container. Render can't share a disk between two services and its free
 # plan has no background workers, so the worker (email, imports, backups, statistics) runs here.
 # Docker Compose and the other hosts in docs/DEPLOYMENT_GUIDE.md run them as separate services instead.

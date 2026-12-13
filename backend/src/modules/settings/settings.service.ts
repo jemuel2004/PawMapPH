@@ -429,7 +429,7 @@ export async function setLogo(user: SessionUser, fileName: string, data: Buffer)
   return { ok: true, message: "Logo updated. It now appears across the site.", data: { url: saved.url } };
 }
 
-/** Goes back to the built-in PawMap logo. */
+/** Goes back to the built-in AniMap logo. */
 export async function removeLogo(): Promise<ActionResult> {
   const user = await requirePermission("settings.manage");
   const unused = await sql.begin(async (tx) => dropImage(tx, await swapLogo(tx, user.id, "")));
@@ -437,7 +437,7 @@ export async function removeLogo(): Promise<ActionResult> {
   forgetSettings();
   await deleteFiles(unused);
   await audit({ actor: user, action: "settings.logo_removed", entityType: "settings", summary: "Restored the built-in logo" });
-  return { ok: true, message: "The built-in PawMap logo is back." };
+  return { ok: true, message: "The built-in AniMap logo is back." };
 }
 
 /** Data for /admin/settings. */

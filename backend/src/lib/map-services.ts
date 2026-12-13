@@ -2,7 +2,7 @@
  * Free OpenStreetMap-based services behind the map: Photon (address and place
  * search), Nominatim (street address for a point) and OSRM (routes by car, bike
  * or on foot). Every call is cached, paced to the provider's fair-use policy,
- * times out quickly and reports failure, so callers fall back to PawMap's own
+ * times out quickly and reports failure, so callers fall back to AniMap's own
  * data instead of failing. For heavy production use, point these at
  * self-hosted instances (see docs/DEPLOYMENT_GUIDE.md).
  */

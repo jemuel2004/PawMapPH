@@ -15,7 +15,7 @@ export function normalizeLicense(url: unknown): string | null {
 }
 
 /**
- * Licenses that let PawMap show a photo with credit: CC0, public domain, CC BY, BY-SA,
+ * Licenses that let AniMap show a photo with credit: CC0, public domain, CC BY, BY-SA,
  * BY-NC and BY-NC-SA. "No derivatives" (ND) and all-rights-reserved photos are refused.
  */
 export function isReusableLicense(license: unknown): boolean {

@@ -35,7 +35,7 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv) {
 
 /**
  * The restore plan for a dump, minus extensions and PostGIS's spatial_ref_sys
- * data. Both belong to the superuser; every PawMap database already has the
+ * data. Both belong to the superuser; every AniMap database already has the
  * extensions (see src/database/local-db.mjs), so restores run as the app role.
  */
 async function restoreList(file: string, env: NodeJS.ProcessEnv) {

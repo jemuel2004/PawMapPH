@@ -173,7 +173,7 @@ async function setup() {
       path.join(PGDATA, "postgresql.conf"),
       [
         "",
-        "# --- PawMap PH local development settings ---",
+        "# --- AniMap PH local development settings ---",
         `port = ${secrets.port}`,
         "listen_addresses = '127.0.0.1'",
         "max_connections = 60",

@@ -44,7 +44,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
 
   return (
     <div className="animate-fade-in">
-      <PageHeader title="Settings" description="Your account, and how PawMap PH works for everyone." className="mb-5" />
+      <PageHeader title="Settings" description="Your account, and how AniMap PH works for everyone." className="mb-5" />
       <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-7">
         <SettingsNav groups={groups} />
         <div className="min-w-0">{children}</div>

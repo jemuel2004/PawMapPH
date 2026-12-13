@@ -255,7 +255,7 @@ export function SpeciesSearch({
   );
 }
 
-/** Barangays and towns come from PawMap's own data; "place" hits (streets, landmarks) from OpenStreetMap. */
+/** Barangays and towns come from AniMap's own data; "place" hits (streets, landmarks) from OpenStreetMap. */
 export type PlaceHit = { kind: "city" | "barangay" | "place"; code: string; name: string; parent: string; lng: number; lat: number; type?: string };
 
 const PLACE_ICONS = { city: Building2, barangay: House, place: MapPin };

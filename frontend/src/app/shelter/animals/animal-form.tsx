@@ -75,7 +75,7 @@ export function AnimalForm({ animal: a, photos = [], rescueRef }: { animal?: Ani
           <Field label="How they came in" htmlFor="intakeType" required>
             <Select {...field("intakeType")} defaultValue={a?.intake_type ?? (rescueRef ? "rescue" : "stray")}>{options(INTAKE_TYPE_LABELS)}</Select>
           </Field>
-          <Field label="PawMap rescue report" htmlFor="rescueRef" optional hint="Links the animal to its rescue." error={errors.rescueRef}>
+          <Field label="AniMap rescue report" htmlFor="rescueRef" optional hint="Links the animal to its rescue." error={errors.rescueRef}>
             <Input {...field("rescueRef")} defaultValue={a?.rescue_ref ?? rescueRef ?? ""} placeholder="RR-26-00012" />
           </Field>
         </div>

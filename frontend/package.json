@@ -2,7 +2,7 @@
   "name": "@pawmap/frontend",
   "version": "0.2.0",
   "private": true,
-  "description": "PawMap PH web app (Next.js). Talks to the backend API only.",
+  "description": "AniMap PH web app (Next.js). Talks to the backend API only.",
   "scripts": {
     "predev": "node scripts/copy-map-worker.mjs",
     "dev": "next dev",

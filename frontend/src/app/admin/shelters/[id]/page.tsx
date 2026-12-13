@@ -76,7 +76,7 @@ export default async function AdminShelterPage({ params }: { params: Promise<{ i
               { label: "Received from rescues", value: stats.rescued_in },
               { label: "Registered", value: formatDate(s.created_at) },
               { label: "Verified", value: s.verified_at ? formatDateTime(s.verified_at) : "Not yet" },
-              { label: "Source", value: s.source_url ? <a className="text-primary hover:underline" href={s.source_url} target="_blank" rel="noreferrer">{s.source_name}</a> : s.source_name ?? "Registered on PawMap" },
+              { label: "Source", value: s.source_url ? <a className="text-primary hover:underline" href={s.source_url} target="_blank" rel="noreferrer">{s.source_name}</a> : s.source_name ?? "Registered on AniMap" },
             ]} />
           </Panel>
         </div>

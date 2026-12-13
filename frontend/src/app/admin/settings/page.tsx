@@ -15,8 +15,8 @@ export default async function OrganizationSettings() {
       <SettingsHeading icon={Building2} tone="orange" title="Organization" description="Your name, logo and contacts, as everyone sees them." />
       {!canEdit && <ReadOnlyNote />}
       {canEdit && (
-        <Panel title="Logo" description="Cropped to a circle. It replaces the PawMap mark across the site.">
-          <PhotoEditor kind="logo" endpoint="/api/admin/settings/logo" currentUrl={settings["site.logo"] ? `/api/files/${settings["site.logo"]}` : null} name="PawMap PH" />
+        <Panel title="Logo" description="Cropped to a circle. It replaces the AniMap mark across the site.">
+          <PhotoEditor kind="logo" endpoint="/api/admin/settings/logo" currentUrl={settings["site.logo"] ? `/api/files/${settings["site.logo"]}` : null} name="AniMap PH" />
         </Panel>
       )}
       <OrganizationForm settings={settings} canEdit={canEdit} />

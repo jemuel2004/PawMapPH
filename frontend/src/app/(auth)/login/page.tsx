@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <LoginForm next={next} demo={process.env.PAWMAP_DEMO === "1" ? DEMO : null} supportEmail={settings.contactEmail} />
       {settings.registrationOpen && (
         <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
-          New to PawMap PH?{" "}
+          New to AniMap PH?{" "}
           <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="link-grow font-medium text-primary">
             Create an account
           </Link>

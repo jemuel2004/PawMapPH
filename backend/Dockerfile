@@ -1,4 +1,4 @@
-# PawMap PH — REST API and background worker (one image, two commands).
+# AniMap PH — REST API and background worker (one image, two commands).
 #
 # Build from the repository root, because the API uses the shared workspace and the lockfile:
 #   docker build -f backend/Dockerfile -t pawmap-backend .

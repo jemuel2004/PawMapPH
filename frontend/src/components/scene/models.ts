@@ -19,7 +19,7 @@ import {
 } from "three";
 
 /*
- * Low-poly models for the PawMap scene, built from plain shapes so there are no files to download.
+ * Low-poly models for the AniMap scene, built from plain shapes so there are no files to download.
  * Each piece carries its own flat color, and the pieces of a model are merged into one geometry,
  * so a whole island draws with a single material.
  */
@@ -147,7 +147,7 @@ function paw(color: string, at: V3, size: number, out: BufferGeometry[]) {
   for (const [x, y] of [[-0.12, 0.08], [-0.045, 0.15], [0.045, 0.15], [0.12, 0.08]]) out.push(disc(0.042, x, y));
 }
 
-/** The animal shelter: cream walls, PawMap's green roof and a paw sign by the door. */
+/** The animal shelter: cream walls, AniMap's green roof and a paw sign by the door. */
 export function shelter(out: Parts) {
   out.body.push(piece(box(3.3, 0.24, 2.3), "#c9c1b0", [0, 0.02, 0]));
   out.body.push(piece(box(3.0, 1.45, 2.0), "#f3ead8", [0, 0.86, 0]));
@@ -259,15 +259,25 @@ export function cloud(rand: () => number) {
   return merge(parts);
 }
 
-/** A map pin like PawMap's logo, with its point at the origin. */
+/** A map pin like AniMap's logo, with its point at the origin. */
 export function pinGeometry(color: string) {
   const head = new SphereGeometry(0.42, 10, 7).translate(0, 1.09, 0);
   const tip = new ConeGeometry(0.3, 0.8, 10, 1).rotateX(Math.PI).translate(0, 0.4, 0);
   return merge([piece(head, color), piece(tip, color)]);
 }
 
-/** The round face of a pin, where its paw badge goes. */
+/** The round face of a pin, where its badge goes. */
 export const badgeGeometry = () => new CircleGeometry(0.29, 24).translate(0, 1.09, 0.43);
+
+/** The little bird from AniMap's logo, to sit on top of a pin: facing +x, feet at the origin, head up. */
+export function perchedBird() {
+  return merge([
+    piece(new IcosahedronGeometry(0.2, 1), "#ffffff", [0, 0.17, 0], [0, 0, 0.28], [1.3, 0.92, 0.9]),
+    piece(new IcosahedronGeometry(0.125, 1), "#ffffff", [0.2, 0.34, 0]),
+    piece(spike(0.045, 0.13, 4), "#ffffff", [0.31, 0.335, 0], [0, 0, -Math.PI / 2]),
+    piece(box(0.22, 0.035, 0.12), "#ffffff", [-0.31, 0.28, 0], [0, 0, -0.6]),
+  ]);
+}
 
 // Animals -----------------------------------------------------------------------------------------
 

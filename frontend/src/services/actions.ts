@@ -49,8 +49,8 @@ export async function act<T = undefined>(method: "POST" | "PUT" | "PATCH" | "DEL
     return {
       ok: false,
       message: neverArrived(err)
-        ? "We couldn't reach the PawMap server, so nothing was saved. Please try again."
-        : "The PawMap server didn't answer in time. Your change may have been saved, so check before you send it again.",
+        ? "We couldn't reach the AniMap server, so nothing was saved. Please try again."
+        : "The AniMap server didn't answer in time. Your change may have been saved, so check before you send it again.",
     };
   }
   await relayCookies(res);

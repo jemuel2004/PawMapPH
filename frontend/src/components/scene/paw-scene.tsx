@@ -8,7 +8,7 @@ import type { SceneVariant, World } from "./world";
 type Device = Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
 
 /**
- * PawMap's 3D island (world.ts) as a backdrop. A painted sky shows at once; the island fades in
+ * AniMap's 3D island (world.ts) as a backdrop. A painted sky shows at once; the island fades in
  * once three.js has loaded, after the page itself. It pauses off screen and in hidden tabs, holds
  * still for reduced motion, follows light and dark mode as day and night, and stays out on data
  * saver connections or where the browser can't draw 3D (the painted sky remains).

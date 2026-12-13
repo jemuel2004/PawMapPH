@@ -171,8 +171,8 @@ export function DashboardBrand({ area, logoUrl, inBar, onNavigate }: { area: Nav
 export function DashboardSearch({ area, permissions }: { area: NavArea; permissions: readonly Permission[] }) {
   const pages = [
     ...sectionsFor(area, permissions).flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.href, group: group.label ?? SUBTITLE[area] }))),
-    { label: "View public site", href: "/", group: "PawMap PH" },
-    { label: "Animal map", href: "/map", group: "PawMap PH" },
+    { label: "View public site", href: "/", group: "AniMap PH" },
+    { label: "Animal map", href: "/map", group: "AniMap PH" },
     { label: "My profile", href: area === "admin" ? "/admin/settings/profile" : "/account/profile", group: "Account", keywords: "photo name settings" },
     ...(area === "admin" ? [{ label: "Password and sign-in", href: "/admin/settings/password", group: "Account", keywords: "codes devices sessions" }] : []),
   ];

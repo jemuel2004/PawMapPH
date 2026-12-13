@@ -15,7 +15,7 @@ export default async function NewRecordPage() {
       <PageHeader
         breadcrumbs={[{ label: "Animal records", href: "/admin/records" }, { label: "New record" }]}
         title="Add an animal record"
-        description={`Records added here are attributed to PawMap PH community reports${can(user, "records.approve") ? " and marked verified" : ", and wait for someone to verify them"}.`}
+        description={`Records added here are attributed to AniMap PH community reports${can(user, "records.approve") ? " and marked verified" : ", and wait for someone to verify them"}.`}
       />
       <Panel className="max-w-4xl">
         <RecordForm categories={categories} />

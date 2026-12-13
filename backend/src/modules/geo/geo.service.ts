@@ -34,7 +34,7 @@ export async function bounds(level: keyof typeof TABLE, code: string) {
 
 /**
  * Cities and barangays whose names match (best first), then streets, landmarks
- * and establishments from OpenStreetMap. The area matches come from PawMap's own
+ * and establishments from OpenStreetMap. The area matches come from AniMap's own
  * data, so search still works when the place service is unavailable.
  */
 export async function search(q: string) {

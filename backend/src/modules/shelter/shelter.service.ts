@@ -64,7 +64,7 @@ export async function registerShelter(input: Record<string, unknown>): Promise<A
       if (me.shelter_id) throw conflict("Your account already manages a shelter.");
       const duplicate = await duplicateShelterProblem(parsed.data, null, tx);
       if (duplicate) {
-        throw refuse("This shelter is already listed on PawMap. Ask an administrator to link your account to it instead of registering it again.", duplicate.fieldErrors);
+        throw refuse("This shelter is already listed on AniMap. Ask an administrator to link your account to it instead of registering it again.", duplicate.fieldErrors);
       }
       const id = await writeShelter({ ...parsed.data, id: undefined }, user.id, false, tx);
       await tx`UPDATE users SET shelter_id = ${id} WHERE id = ${user.id}`;

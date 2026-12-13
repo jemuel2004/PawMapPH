@@ -46,7 +46,7 @@ export default async function AdminServicePage({ params }: { params: Promise<{ i
         <div className="space-y-6">
           <Panel title="Provenance">
             <DescriptionList columns={1} items={[
-              { label: "Source", value: v.source_url ? <a className="text-primary hover:underline" href={v.source_url} target="_blank" rel="noreferrer">{v.source_name}</a> : v.source_name ?? "Added on PawMap" },
+              { label: "Source", value: v.source_url ? <a className="text-primary hover:underline" href={v.source_url} target="_blank" rel="noreferrer">{v.source_name}</a> : v.source_name ?? "Added on AniMap" },
               { label: "Source ID", value: v.source_record_id },
               { label: "Added", value: formatDate(v.created_at) },
               { label: "Verified", value: v.verified_at ? formatDateTime(v.verified_at) : "Not yet" },

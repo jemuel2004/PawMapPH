@@ -2,7 +2,7 @@
   "name": "@pawmap/backend",
   "version": "0.2.0",
   "private": true,
-  "description": "PawMap PH REST API, background worker and database tooling.",
+  "description": "AniMap PH REST API, background worker and database tooling.",
   "type": "module",
   "scripts": {
     "predev": "node src/database/local-db.mjs ensure",

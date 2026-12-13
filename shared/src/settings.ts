@@ -8,10 +8,10 @@ export type TwoFactorPolicy = keyof typeof TWO_FACTOR_POLICIES;
 
 /** System settings and their defaults (stored overrides live in system_settings). */
 export const DEFAULT_SETTINGS = {
-  "site.name": "PawMap PH",
-  "site.contact_email": "support@pawmap.ph",
+  "site.name": "AniMap PH",
+  "site.contact_email": "support@animap.ph",
   "site.hotline": "",
-  /** Attachment id of an uploaded round logo; empty uses the built-in PawMap mark. */
+  /** Attachment id of an uploaded round logo; empty uses the built-in AniMap mark. */
   "site.logo": "",
   "registration.open": true,
   "rescue.auto_approve": false,

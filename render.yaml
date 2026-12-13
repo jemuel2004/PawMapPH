@@ -1,4 +1,4 @@
-# Render Blueprint for PawMap PH's API, on Render's free plan in Singapore. The website runs on Vercel
+# Render Blueprint for AniMap PH's API, on Render's free plan in Singapore. The website runs on Vercel
 # (pawmapph-frontend) and the database on Neon, both outside Render. Render asks for the database's
 # connection string (DATABASE_URL) when the Blueprint is created.
 #

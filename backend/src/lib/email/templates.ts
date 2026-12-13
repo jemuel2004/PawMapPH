@@ -2,7 +2,7 @@ import { env } from "@/config/environment";
 import type { Message } from "./mailer";
 
 /**
- * The emails PawMap sends, each as HTML and plain text. One plain layout with
+ * The emails AniMap sends, each as HTML and plain text. One plain layout with
  * inline styles and no pictures, so it reads the same in every mail app.
  */
 const SITE_URL = env.APP_URL.replace(/\/$/, "");
@@ -152,7 +152,7 @@ export function notificationEmail(d: { site: string; name: string; title: string
     heading: oneLine(d.title),
     greeting: `Hi ${firstName(d.name)},`,
     paragraphs: d.body ? [d.body] : [],
-    button: { label: "Open in PawMap", url: siteLink(d.link ?? "/notifications") },
+    button: { label: "Open in AniMap", url: siteLink(d.link ?? "/notifications") },
     footer: "You get these because email updates are on in your profile. Turn them off there at any time.",
   });
 }

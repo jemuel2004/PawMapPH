@@ -10,7 +10,7 @@ export default async function ShelterNotifications({ searchParams }: { searchPar
   const page = Math.max(1, Number((await searchParams).page) || 1);
   return (
     <div className="mx-auto max-w-3xl animate-fade-in">
-      <PageHeader title="Notifications" description="New applications, verification updates and messages from the PawMap team." />
+      <PageHeader title="Notifications" description="New applications, verification updates and messages from the AniMap team." />
       <NotificationInbox page={page} basePath="/shelter/notifications" />
     </div>
   );

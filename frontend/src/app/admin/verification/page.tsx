@@ -61,7 +61,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
               <TD><Link href={`/admin/shelters/${s.id}`} className="font-medium hover:underline">{s.name}</Link><span className="block text-xs text-muted-foreground">{labelOf(ORG_TYPE_LABELS, s.org_type)}{s.phone ? ` · ${s.phone}` : ""}</span></TD>
               <TD className="text-muted-foreground">{s.place || "—"}</TD>
               <TD label="Managers" className="text-muted-foreground">{s.managers ?? "—"}</TD>
-              <TD className="text-muted-foreground">{s.source ?? "Registered on PawMap"}</TD>
+              <TD className="text-muted-foreground">{s.source ?? "Registered on AniMap"}</TD>
               <TD label="Registered" className="whitespace-nowrap text-muted-foreground">{formatRelative(s.created_at)}</TD>
               <TD className="text-right"><ShelterVerifyButtons id={s.id} name={s.name} /></TD>
             </TR>

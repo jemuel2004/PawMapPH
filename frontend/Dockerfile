@@ -1,4 +1,4 @@
-# PawMap PH — web app (Next.js standalone server). It holds no database credentials:
+# AniMap PH — web app (Next.js standalone server). It holds no database credentials:
 # every page and the browser's /api calls go to the backend at BACKEND_URL.
 #
 # Build from the repository root, because the app uses the shared workspace and the lockfile:

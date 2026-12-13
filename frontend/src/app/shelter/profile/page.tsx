@@ -46,7 +46,7 @@ export default async function ShelterProfile() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-subtle-foreground">To add a team member, ask a PawMap administrator to link their account to your shelter.</p>
+          <p className="mt-3 text-xs text-subtle-foreground">To add a team member, ask an AniMap administrator to link their account to your shelter.</p>
         </Panel>
       </div>
     </div>

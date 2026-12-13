@@ -85,7 +85,7 @@ export async function SiteFooter() {
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:gap-8 sm:px-6">
           <p className="text-xs leading-relaxed text-subtle-foreground">
-            © {new Date().getFullYear()} PawMap PH. Wildlife records from{" "}
+            © {new Date().getFullYear()} AniMap PH. Wildlife records from{" "}
             <a className="underline-offset-2 hover:underline" href="https://www.gbif.org" target="_blank" rel="noreferrer">GBIF.org</a>, clinic and
             shelter locations ©{" "}
             <a className="underline-offset-2 hover:underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>,

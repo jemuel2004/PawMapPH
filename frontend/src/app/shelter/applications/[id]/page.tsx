@@ -102,7 +102,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         <div className="space-y-6">
           <Panel title="Applicant">
             <p className="font-medium">{a.applicant}</p>
-            <p className="text-xs text-subtle-foreground">PawMap member since {formatDate(a.member_since)}</p>
+            <p className="text-xs text-subtle-foreground">AniMap member since {formatDate(a.member_since)}</p>
             <div className="mt-3 space-y-1.5 text-sm">
               <a href={telHref(a.phone)} className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" aria-hidden /> {a.phone}</a>
               <a href={`mailto:${a.email}`} className="flex items-center gap-2 text-primary hover:underline"><Mail className="size-4" aria-hidden /> {a.email}</a>

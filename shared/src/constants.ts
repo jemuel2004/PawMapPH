@@ -332,7 +332,7 @@ export const SOURCE_TYPE_LABELS = {
   openstreetmap: "OpenStreetMap",
   government: "Government agency",
   partner: "Partner organization",
-  internal: "PawMap PH",
+  internal: "AniMap PH",
   other: "Other",
 } as const;
 export type SourceType = keyof typeof SOURCE_TYPE_LABELS;

@@ -120,7 +120,7 @@ export function LostFoundForm({ defaultKind, defaultPhone }: { defaultKind: "los
         <Field label="Mobile number" htmlFor="contactPhone" required error={errors.contactPhone} className="sm:max-w-xs">
           <Input {...field("contactPhone")} type="tel" inputMode="tel" defaultValue={defaultPhone} />
         </Field>
-        <Checkbox name="showPhone" label="Show my number to signed-in users" description="If unchecked, people send you a message through PawMap instead." />
+        <Checkbox name="showPhone" label="Show my number to signed-in users" description="If unchecked, people send you a message through AniMap instead." />
       </FieldGroup>
 
       <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-end">

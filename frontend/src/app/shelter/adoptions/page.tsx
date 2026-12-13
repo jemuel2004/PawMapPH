@@ -36,7 +36,7 @@ export default async function AdoptionsPage({ searchParams }: { searchParams: Pr
     <div className="animate-fade-in">
       <PageHeader title="Adoption history" description="Every animal that went home from your shelter, and how they're doing." actions={can(user, "shelter_adoptions.export") && <ExportMenu dataset="adoptions" />} />
       <StatStrip columns={4} className="mb-6">
-        <Stat label="Adoptions" value={formatNumber(s.all)} hint={`${formatNumber(s.online)} through PawMap applications`} />
+        <Stat label="Adoptions" value={formatNumber(s.all)} hint={`${formatNumber(s.online)} through AniMap applications`} />
         <Stat label="This year" value={formatNumber(s.year)} />
         <Stat label="Follow-ups recorded" value={formatNumber(s.followups)} />
         <Stat label="Returned" value={formatNumber(s.returned)} hint={s.all ? `${Math.round((s.returned / s.all) * 100)}% of adoptions` : undefined} />

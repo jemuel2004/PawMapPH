@@ -107,7 +107,7 @@ export default async function ShelterPage({ params }: { params: Promise<{ slug: 
             </ul>
           </Panel>
           <p className="text-xs text-subtle-foreground">
-            {s.verification_status === "verified" && s.verified_at ? `Verified by PawMap PH on ${formatDate(s.verified_at)}. ` : "Not yet verified by PawMap PH. "}
+            {s.verification_status === "verified" && s.verified_at ? `Verified by AniMap PH on ${formatDate(s.verified_at)}. ` : "Not yet verified by AniMap PH. "}
             {s.source_name && <>Source: {s.source_url ? <a className="underline" href={s.source_url} target="_blank" rel="noreferrer">{s.source_name}</a> : s.source_name}{s.source_license ? ` (${s.source_license})` : ""}.</>}
           </p>
         </div>

@@ -78,7 +78,7 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* Hero over PawMap's 3D island (components/scene): the text on the left with the island beside it,
+      {/* Hero over AniMap's 3D island (components/scene): the text on the left with the island beside it,
           or the island under the text on phones, in the space marked data-scene-stage. A tint behind the text
           keeps it clear (globals.css .hero-tint). */}
       <section className="relative isolate overflow-hidden border-b border-border/60">
@@ -90,7 +90,7 @@ export default async function HomePage() {
               Help animals in need, <span className="text-primary">anywhere in the Philippines.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Spot an animal in trouble? Pin it on the map and PawMap PH connects you with rescuers, shelters and vets nearby.
+              Spot an animal in trouble? Pin it on the map and AniMap PH connects you with rescuers, shelters and vets nearby.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               {canReport && (
@@ -215,7 +215,7 @@ export default async function HomePage() {
           <div className={cn("grid gap-10", activity.length > 0 && "lg:grid-cols-[1.1fr_1fr] lg:gap-14")}>
             <div>
               <h2 className="font-display text-2xl font-semibold sm:text-[1.75rem]">Across the Philippines</h2>
-              <p className="mt-1.5 max-w-md text-muted-foreground">Live totals from PawMap PH records.</p>
+              <p className="mt-1.5 max-w-md text-muted-foreground">Live totals from AniMap PH records.</p>
               <dl className={cn("mt-8 grid grid-cols-2 gap-x-6 gap-y-8", activity.length === 0 && "lg:grid-cols-4")}>
                 {numbers.map((n) => (
                   // Reversed so the figure reads first on screen while the label stays first for screen readers.
@@ -256,7 +256,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Shelters and rescuers get their accounts from the PawMap team. */}
+      {/* Shelters and rescuers get their accounts from the AniMap team. */}
       {settings.contactEmail && (
         <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:pt-16">
           <div className="flex flex-col items-start justify-between gap-5 rounded-3xl border border-border bg-surface p-6 shadow-xs sm:flex-row sm:items-center sm:p-8">
@@ -271,7 +271,7 @@ export default async function HomePage() {
                 </p>
               </div>
             </div>
-            <a href={`mailto:${settings.contactEmail}?subject=${encodeURIComponent("Joining PawMap PH")}`} className={buttonClass("primary", "md", "group shrink-0")}>
+            <a href={`mailto:${settings.contactEmail}?subject=${encodeURIComponent("Joining AniMap PH")}`} className={buttonClass("primary", "md", "group shrink-0")}>
               Get in touch <ArrowRight className="nudge" />
             </a>
           </div>

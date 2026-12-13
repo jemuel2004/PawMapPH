@@ -65,7 +65,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             <strong className="font-semibold">Animal records are not rescues.</strong> They are sightings, specimens and survey records from open
-            datasets showing where species occur. Rescue figures count only reports handled through PawMap, and a rescue counts as confirmed
+            datasets showing where species occur. Rescue figures count only reports handled through AniMap, and a rescue counts as confirmed
             only when the rescuer closed the case with a recorded outcome.
           </p>
         </div>

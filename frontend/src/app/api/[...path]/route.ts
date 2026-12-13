@@ -46,9 +46,9 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
     } as RequestInit);
   } catch {
     if (late.signal.aborted) {
-      return Response.json({ error: "PawMap is taking too long to answer. Please try again in a moment.", code: "timeout" }, { status: 504 });
+      return Response.json({ error: "AniMap is taking too long to answer. Please try again in a moment.", code: "timeout" }, { status: 504 });
     }
-    return Response.json({ error: "The PawMap server can't be reached right now. Please try again in a moment.", code: "unreachable" }, { status: 502 });
+    return Response.json({ error: "The AniMap server can't be reached right now. Please try again in a moment.", code: "unreachable" }, { status: 502 });
   } finally {
     clearTimeout(timer);
   }

@@ -21,7 +21,7 @@ export default async function ProfilePage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
-        <Panel title="Profile photo" description="Shown in a circle next to your name across PawMap.">
+        <Panel title="Profile photo" description="Shown in a circle next to your name across AniMap.">
           <PhotoEditor kind="avatar" endpoint="/api/account/photo" currentUrl={user.avatarUrl} name={user.fullName} />
         </Panel>
         <Panel title="Your details" description={`${user.roleName} · member since ${formatDate(details.created_at)}`}>

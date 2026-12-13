@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * PawMap PH design tokens: "Forest & Sand".
+ * AniMap PH design tokens: "Forest & Sand".
  * Warm sand pages, ivory cards, deep forest navigation with mint highlights and
  * terracotta accents. Components use semantic tokens (bg-surface,
  * text-muted-foreground, ...) so light and dark themes swap in one place. The
@@ -490,7 +490,7 @@
 }
 
 /*
- * PawMap's 3D island backdrop (components/scene). .scene-sky is the sky it is drawn over, shown
+ * AniMap's 3D island backdrop (components/scene). .scene-sky is the sky it is drawn over, shown
  * until it loads and wherever it can't. The tints keep text clear over it: behind the sign-in
  * headline (top left) and the home headline (left from lg up, the top on phones).
  */

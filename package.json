@@ -2,7 +2,7 @@
   "name": "pawmap-ph",
   "version": "0.2.0",
   "private": true,
-  "description": "PawMap PH: animal rescue and geographic information system for the Philippines.",
+  "description": "AniMap PH: animal rescue and geographic information system for the Philippines.",
   "workspaces": [
     "shared",
     "backend",

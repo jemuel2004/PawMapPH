@@ -1,6 +1,6 @@
-# Deploying PawMap PH
+# Deploying AniMap PH
 
-PawMap PH is three deployable pieces plus a database. Each can be deployed, scaled and rolled back on
+AniMap PH is three deployable pieces plus a database. Each can be deployed, scaled and rolled back on
 its own; the only link between the web app and the API is the `BACKEND_URL` setting.
 
 ```
@@ -47,7 +47,7 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `SMTP_PORT` | no | `587` | `465` with `SMTP_SECURE=true` encrypts from the start; other ports switch to TLS after connecting. |
 | `SMTP_SECURE` | no | `true` | See `SMTP_PORT`. |
 | `SMTP_USER` / `SMTP_PASS` | with `SMTP_HOST` | | The mail account. Gmail needs an app password. |
-| `MAIL_FROM` | no | `PawMap PH <no-reply@example.ph>` | Sender of the messages. Use an address the mail server may send as. |
+| `MAIL_FROM` | no | `AniMap PH <no-reply@example.ph>` | Sender of the messages. Use an address the mail server may send as. |
 | `MAIL_RELAY` | no | `auto` | Whether the website (`APP_URL`) connects to the mail server for the API. `auto` does so on Render, whose free plan blocks ports 25, 465 and 587; `on` and `off` decide outright. The website needs `BACKEND_URL` to collect each message. |
 | `LOCATION_HEADERS` | no | `cloudflare` or `vercel` | Behind Cloudflare or Vercel, sign-in alerts name the approximate city from their visitor-location headers. Leave empty elsewhere: those headers could be faked. |
 
@@ -77,7 +77,7 @@ each asks for fair use, so check them before a large public launch:
 
 The backend caches results, spaces requests to each service within its limit, and identifies itself
 as the services ask: its user agent names the site's public `https://` address and, if you set it,
-the `MAP_CONTACT` address. The contact email from **Settings → Organization** is never sent to them. When a service is busy or down, PawMap falls back to its own data (PSGC areas for search,
+the `MAP_CONTACT` address. The contact email from **Settings → Organization** is never sent to them. When a service is busy or down, AniMap falls back to its own data (PSGC areas for search,
 PostGIS for barangay and city), and directions explain the problem and offer the Google Maps link. For heavy traffic, host Photon,
 Nominatim and OSRM yourself with Philippine OpenStreetMap data and set the three URLs above.
 

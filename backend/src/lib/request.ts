@@ -91,7 +91,7 @@ const LOCATION_HEADER_NAMES = {
 
 /**
  * Roughly where the visitor is ("Makati City, Philippines"), from the proxy named in
- * LOCATION_HEADERS. Null without one: PawMap doesn't send visitors' addresses to a lookup service.
+ * LOCATION_HEADERS. Null without one: AniMap doesn't send visitors' addresses to a lookup service.
  */
 export function requestLocation(): string | null {
   const req = storage.getStore()?.req;

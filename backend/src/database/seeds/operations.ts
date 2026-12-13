@@ -271,7 +271,7 @@ export async function seedShelterAnimals(rand: Random, people: People) {
           ${rand.pick(["Brown", "Black and white", "Orange tabby", "Cream", "Black", "Brindle", "Gray tabby", "White with brown patches", "Calico"])},
           ${type === "dog" ? rand.int(4, 22) : type === "cat" ? rand.int(2, 6) : 1.5},
           ${isoDate(intake)}, ${rand.weighted({ stray: 40, rescue: 30, owner_surrender: 15, transfer: 8, born_in_care: 4, returned: 3 })},
-          ${rand.pick(["Found near the public market.", "Brought in by a rescuer after a PawMap report.", "Surrendered by the owner who is moving.", null])},
+          ${rand.pick(["Found near the public market.", "Brought in by a rescuer after an AniMap report.", "Surrendered by the owner who is moving.", null])},
           ${condition},
           ${condition === "healthy" ? "Routine checks normal." : rand.pick(["On antibiotics for a skin infection.", "Recovering from a leg fracture; restricted activity.", "Treated for tick fever, bloodwork improving.", "Mild anemia, on supplements."])},
           ${ready || rand.chance(0.5)}, ${ready && rand.chance(0.85)}, ${true},

@@ -1,4 +1,4 @@
-# PawMap PH REST API
+# AniMap PH REST API
 
 The backend (`backend/`) is an Express 5 REST API in front of PostgreSQL + PostGIS. The web app
 (`frontend/`) has no database access: its server components and server actions call this API, and the
@@ -491,7 +491,7 @@ Source: `backend/src/modules/settings/`
 | POST | `/api/admin/settings/mail/test` | Admin | Sends a test message to your own address. |
 | POST | `/api/mail-relay/claim` | Public | The website's half of the mail relay: `{ ticket }`, a one-time ticket the API posted to `APP_URL/mail-relay`, answered with the job (mail server and message) once, within two minutes. 404 for an unknown, used or expired ticket. |
 | POST | `/api/admin/settings/logo` | `settings.manage` | Replace the site logo (multipart field "file": a square image cropped in the browser). |
-| DELETE | `/api/admin/settings/logo` | `settings.manage` | Goes back to the built-in PawMap logo. |
+| DELETE | `/api/admin/settings/logo` | `settings.manage` | Goes back to the built-in AniMap logo. |
 | POST | `/api/admin/categories` | `settings.manage` | Create or update an animal category. |
 | DELETE | `/api/admin/categories/:id` | `settings.manage` | Delete an unused category. |
 | POST | `/api/admin/geography/reassign` | `settings.manage` | Queue re-assignment of records to administrative areas. |

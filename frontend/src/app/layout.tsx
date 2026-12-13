@@ -29,12 +29,12 @@ const description =
 export const metadata: Metadata = {
   // The public address, so shared links carry absolute preview images. Set APP_URL in production.
   metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
-  title: { default: "PawMap PH", template: "%s · PawMap PH" },
+  title: { default: "AniMap PH", template: "%s · AniMap PH" },
   description,
-  applicationName: "PawMap PH",
-  openGraph: { type: "website", siteName: "PawMap PH", locale: "en_PH", title: "PawMap PH", description },
+  applicationName: "AniMap PH",
+  openGraph: { type: "website", siteName: "AniMap PH", locale: "en_PH", title: "AniMap PH", description },
   twitter: { card: "summary_large_image" },
-  appleWebApp: { capable: true, title: "PawMap PH", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "AniMap PH", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
 

@@ -2,7 +2,7 @@
   "name": "@pawmap/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "Constants, validation, formatting and types shared by the PawMap PH frontend and backend.",
+  "description": "Constants, validation, formatting and types shared by the AniMap PH frontend and backend.",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

@@ -12,7 +12,7 @@ export default async function ShelterSetup() {
   const user = await requireRole("shelter_manager");
   if (user.shelterId) redirect("/shelter");
   if (!can(user, "shelter.edit")) {
-    return <PageHeader title="Your account has no shelter yet" description="Ask a PawMap administrator to link your account to your shelter. Its animals, listings and applications appear here after that." />;
+    return <PageHeader title="Your account has no shelter yet" description="Ask an AniMap administrator to link your account to your shelter. Its animals, listings and applications appear here after that." />;
   }
   return (
     <div className="mx-auto max-w-4xl animate-fade-in">

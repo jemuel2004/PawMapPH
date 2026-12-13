@@ -78,7 +78,7 @@ export default async function AdminShelters({ searchParams }: { searchParams: Pr
                         ) : <span className="text-xs text-muted-foreground">Capacity not reported</span>}
                       </TD>
                       <TD label="Managers" className="tabular text-muted-foreground">{s.managers}</TD>
-                      <TD className="max-w-40 truncate text-muted-foreground" data-empty>{s.source ?? "PawMap"}</TD>
+                      <TD className="max-w-40 truncate text-muted-foreground" data-empty>{s.source ?? "AniMap"}</TD>
                       <TD><VerificationBadge value={s.verification_status} /></TD>
                     </TR>
                   );

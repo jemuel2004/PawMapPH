@@ -41,7 +41,7 @@ export function ProfileForm({ fullName, email, phone, notifyEmail, canChangeEmai
         name="notifyEmail"
         defaultChecked={notifyEmail}
         label="Also send my notifications by email"
-        description={emailsWork ? "You always get them here in PawMap." : "This site can't send email yet, so this starts once it can."}
+        description={emailsWork ? "You always get them here in AniMap." : "This site can't send email yet, so this starts once it can."}
       />
       <div className="flex justify-end">
         <Button type="submit" loading={pending}>Save changes</Button>

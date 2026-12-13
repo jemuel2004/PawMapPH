@@ -51,6 +51,7 @@ import {
   lamp,
   merge,
   palm,
+  perchedBird,
   pier,
   pinGeometry,
   rock,
@@ -61,7 +62,7 @@ import {
 } from "./models";
 
 /*
- * PawMap's island: a small Philippine barangay with an animal shelter, a vet clinic and nipa huts,
+ * AniMap's island: a small Philippine barangay with an animal shelter, a vet clinic and nipa huts,
  * aspins and puspins about, and map pins over the animals in need, in the same colors as the real
  * map's markers. Day in light mode; in dark mode a moonlit night with lit windows and fireflies.
  * Built with three.js from plain shapes (models.ts); nothing is downloaded.
@@ -258,16 +259,14 @@ function texture(draw: (g: CanvasRenderingContext2D, size: number) => void, size
   return t;
 }
 
-/** A paw print (PawMap's mark), on a round badge when `disc` is given. */
-function pawTexture(paw: string, disc?: string) {
+/** A paw print on a round white badge, for the pins over the animals and places on the island. */
+function pawBadge(paw: string) {
   return texture((g, s) => {
     const k = s / 128;
-    if (disc) {
-      g.fillStyle = disc;
-      g.beginPath();
-      g.arc(64 * k, 64 * k, 63 * k, 0, Math.PI * 2);
-      g.fill();
-    }
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(64 * k, 64 * k, 63 * k, 0, Math.PI * 2);
+    g.fill();
     g.fillStyle = paw;
     const blob = (x: number, y: number, rx: number, ry: number, turn: number) => {
       g.beginPath();
@@ -281,6 +280,17 @@ function pawTexture(paw: string, disc?: string) {
     blob(94, 57, 9.5, 12.5, 0.35);
   });
 }
+
+/** The heart from AniMap's logo (components/shared/brand.tsx), for the face of the big pin. */
+const heartTexture = (color: string) =>
+  texture((g, s) => {
+    const k = s / 128;
+    g.fillStyle = color;
+    g.translate(64 * k, 67 * k);
+    g.scale(7.6 * k, 7.6 * k);
+    g.translate(-16, -12.9);
+    g.fill(new Path2D("M16 18.3c-.28 0-.55-.1-.76-.29C11.7 14.9 9.8 13.1 9.8 10.8c0-1.85 1.45-3.3 3.25-3.3 1.2 0 2.26.62 2.95 1.62.69-1 1.75-1.62 2.95-1.62 1.8 0 3.25 1.45 3.25 3.3 0 2.3-1.9 4.1-5.44 7.21-.21.19-.48.29-.76.29Z"));
+  });
 
 /** A soft round glow, for the sun, the moon and lamps. */
 const glowTexture = () =>
@@ -747,15 +757,21 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions): W
     scene.add(ring);
     pins.push({ group, ring, ringMaterial, body, base: groundY + hover, ground: groundY, i: pins.length });
   };
-  const badge = (color: string) => keep(pawTexture(color, "#ffffff"));
+  const badge = (color: string) => keep(pawBadge(color));
   pin(PIN.rescue, beachDog.root.position.x, beachDog.root.position.y, beachDog.root.position.z, 2.6, 1.25, badge(PIN.rescue));
   pin(PIN.shelter, SITES.shelter.x, heightAt(SITES.shelter.x, SITES.shelter.z), SITES.shelter.z, 4.3, 1.3, badge(PIN.shelter));
   pin(PIN.lost, pierEnd.x, pierEnd.y, pierEnd.z, 2.3, 1.2, badge(PIN.lost));
   pin(PIN.vet, SITES.clinic.x, heightAt(SITES.clinic.x, SITES.clinic.z), SITES.clinic.z, 3.2, 1.2, badge(PIN.vet));
   const hillTop = new Vector3(2.2, 0, -5.8);
   hillTop.y = heightAt(hillTop.x, hillTop.z);
-  pin(DAY.brand, hillTop.x, hillTop.y, hillTop.z, 3.6, 2.3, keep(pawTexture("#fffcf6")));
+  pin(DAY.brand, hillTop.x, hillTop.y, hillTop.z, 3.6, 2.3, keep(heartTexture("#fffcf6")));
   const brand = pins[pins.length - 1];
+  // The big pin is the logo: a heart on its face and the little bird sitting on top, in the pin's color.
+  const perch = new Mesh(keep(perchedBird()), brand.body);
+  perch.position.set(-0.05, 1.53, 0);
+  perch.scale.setScalar(0.62);
+  perch.castShadow = true;
+  brand.group.add(perch);
 
   // A few clouds drifting across the sky, above the horizon and below the top of the screen.
   const cloudMaterial = keep(new MeshLambertMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.45, flatShading: true, transparent: true, fog: false }));

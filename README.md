@@ -1,4 +1,4 @@
-# PawMap PH
+# AniMap PH
 
 A web-based animal rescue and geographic information system for the Philippines. People report animals in need and find lost pets, adoptable animals, shelters and vets on a map. Rescuers work their assigned cases from report to recorded outcome. Shelters manage intake, adoption listings and applications. Administrators run it all on top of more than 120,000 open wildlife records.
 
@@ -191,7 +191,7 @@ Every imported record keeps its source, original ID, link, license, dataset and 
 ## Signing in and email
 
 - **Wrong passwords**: after 5 wrong passwords in a row, signing in to that account from that network pauses for 15 minutes, and the sign-in page says how long is left. The server counts the tries, so reloading the page, clearing cookies or switching browsers doesn't reset the count. Guessing spread over many networks or many accounts is slowed down as well, but never on a network the owner signed in from before, so a stranger can't lock someone out. A correct password resets the count, the pause ends by itself, and nothing locks for good. Both numbers can be changed under **Settings → Security** (3 to 10 tries, 5 to 15 minutes).
-- **Sign-in codes (two-step sign-in)**: after the password, PawMap emails a 6-digit code. A code works once, for 10 minutes, and 5 wrong tries end it. A new code can be requested after 60 seconds, and it replaces the old one. Codes are stored only as hashes. Anyone can turn codes on under **Profile and password** (on the dashboard: **Settings → Password & sign-in**). Administrators can require them for the team or for everyone under **Settings → Security**, but only once email works and their own address can receive mail (a `@pawmap.test` address can't).
+- **Sign-in codes (two-step sign-in)**: after the password, AniMap emails a 6-digit code. A code works once, for 10 minutes, and 5 wrong tries end it. A new code can be requested after 60 seconds, and it replaces the old one. Codes are stored only as hashes. Anyone can turn codes on under **Profile and password** (on the dashboard: **Settings → Password & sign-in**). Administrators can require them for the team or for everyone under **Settings → Security**, but only once email works and their own address can receive mail (a `@pawmap.test` address can't).
 - **Sign-in alerts**: after each sign-in, the account's owner gets one email with the time, the device and browser, the IP address and the approximate place, and what to do if it wasn't them. It never contains a password or a code. The place is filled in only behind a proxy that adds the visitor's location (`LOCATION_HEADERS=cloudflare` or `vercel`). Otherwise it is left out.
 - **Where you're signed in**: the profile page lists the account's sessions, marks the current device, and can sign out all the others.
 
@@ -206,7 +206,7 @@ SMTP_HOST=smtp.example.ph
 SMTP_PORT=587                                  # for port 465, also set SMTP_SECURE=true
 SMTP_USER=no-reply@example.ph
 SMTP_PASS=the-password-or-app-password
-MAIL_FROM="PawMap PH <no-reply@example.ph>"
+MAIL_FROM="AniMap PH <no-reply@example.ph>"
 ```
 
 Any provider with SMTP works. Without a mail server, development saves each message as an `.html` file in `backend/storage/outbox` (open it to read a code), and production sends nothing, so don't require codes there.

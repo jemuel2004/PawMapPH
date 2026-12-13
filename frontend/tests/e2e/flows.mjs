@@ -53,7 +53,7 @@ try {
 if (!only.size || only.has("visitor")) {
   console.log("Visitor");
   const { page, close } = await signedIn(browser, env, null, {}, { cookieChoice: null });
-  const notice = page.getByRole("region", { name: "Cookies on PawMap" });
+  const notice = page.getByRole("region", { name: "Cookies on AniMap" });
   const choice = async () => (await page.context().cookies()).find((c) => c.name === "pawmap_cookies");
   await step("the cookie notice asks once", async () => {
     await page.goto(`${base}/`);

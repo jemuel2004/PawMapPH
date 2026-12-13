@@ -6,7 +6,7 @@ import { IconTile, type TileTone } from "@/components/ui/icon-tile";
 
 export const metadata: Metadata = {
   title: "Cookies",
-  description: "The cookies PawMap PH uses, how long they last, and your choice.",
+  description: "The cookies AniMap PH uses, how long they last, and your choice.",
 };
 
 /** Every cookie and browser-storage entry the site sets (see utils/cookie-consent.ts). */
@@ -38,7 +38,7 @@ const GROUPS: { title: string; note: string; icon: LucideIcon; tone: TileTone; i
 export default function CookiesPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <PageIntro title="Cookies" description="What PawMap keeps in your browser, and why." />
+      <PageIntro title="Cookies" description="What AniMap keeps in your browser, and why." />
 
       <div className="space-y-5">
         <section className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6" aria-labelledby="choice-title">
@@ -71,7 +71,7 @@ export default function CookiesPage() {
         <section className="flex items-center gap-3.5 rounded-2xl border border-border bg-surface px-5 py-4 shadow-xs sm:px-6">
           <IconTile icon={ShieldCheck} tone="violet" />
           <p className="text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">No ads or tracking.</span> PawMap uses no advertising or analytics cookies, and nothing that follows you to other sites.
+            <span className="font-semibold text-foreground">No ads or tracking.</span> AniMap uses no advertising or analytics cookies, and nothing that follows you to other sites.
           </p>
         </section>
       </div>

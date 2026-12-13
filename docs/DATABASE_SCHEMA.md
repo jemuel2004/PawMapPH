@@ -1,4 +1,4 @@
-# PawMap PH database schema
+# AniMap PH database schema
 
 PostgreSQL 16+ with the **PostGIS**, **pg_trgm**, **citext** and **unaccent** extensions. Only the
 backend connects to the database (`backend/src/config/database.ts`, using `postgres.js`); the web app

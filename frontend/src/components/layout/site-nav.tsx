@@ -136,7 +136,7 @@ export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boole
           }
         >
           <D.Title className="sr-only">Menu</D.Title>
-          <D.Description className="sr-only">All sections of PawMap PH</D.Description>
+          <D.Description className="sr-only">All sections of AniMap PH</D.Description>
           <ul className="space-y-1">
             {SITE_NAV.map((item) => {
               const active = isActive(pathname, item.href);

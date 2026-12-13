@@ -28,7 +28,7 @@ const cooldown = (seconds: number) =>
 const inactive = (status: string) =>
   fail(
     status === "suspended"
-      ? "This account is suspended. Contact the PawMap PH team if you think this is a mistake."
+      ? "This account is suspended. Contact the AniMap PH team if you think this is a mistake."
       : "This account has been deactivated.",
   );
 
@@ -178,7 +178,7 @@ export async function register(input: Record<string, unknown>): Promise<ActionRe
         : { ok: true, message: "Your account is ready, but we couldn't send your code. Please sign in to try again.", redirect: "/login" };
     }
     await createSession(user.id);
-    return { ok: true, message: `Welcome to PawMap PH, ${data.fullName.split(" ")[0]}!`, redirect: next ?? "/account" };
+    return { ok: true, message: `Welcome to AniMap PH, ${data.fullName.split(" ")[0]}!`, redirect: next ?? "/account" };
   } catch (err) {
     return unexpected(err, "register");
   }
