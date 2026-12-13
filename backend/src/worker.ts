@@ -47,6 +47,10 @@ async function maintenance() {
     await sql`DELETE FROM attachments WHERE id = ${o.id}`;
   }
   if (orphans.length) console.log(`[worker] removed ${orphans.length} abandoned upload(s)`);
+  // Images whose record was never saved (the API stopped half way): they'd only take up database space.
+  await sql`
+    DELETE FROM stored_files f
+     WHERE f.created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.storage_key = f.key)`;
 
   const settings = await getSettings();
   if (settings["backups.daily"]) {

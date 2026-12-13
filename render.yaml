@@ -4,8 +4,8 @@
 #
 # The free plan, in short:
 # - The API sleeps after 15 minutes without requests, and the next request waits about a minute.
-# - Files uploaded to the API (photos, import files, backups) are erased whenever it restarts or sleeps.
-#   Keeping them needs a paid plan with a disk.
+# - The API's disk is erased whenever it restarts or sleeps. Photos are kept in the database, so they stay;
+#   import files and backups on that disk are lost. Keeping those needs a paid plan with a disk.
 # - Email can't go out on ports 25, 465 or 587, which Gmail needs. The website (Vercel) connects to Gmail for
 #   the API instead (MAIL_RELAY, automatic on Render); nothing needs setting for it.
 #

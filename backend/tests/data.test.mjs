@@ -2,7 +2,9 @@
 // downloads that hold what their list shows, protected species that can't be traced through a
 // filter, and files that never outlive the record they belong to.
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import sharp from "sharp";
 import { start, waitFor } from "./support/harness.mjs";
@@ -182,39 +184,63 @@ describe("photos", () => {
     f.set("file", new Blob([data], { type }), "photo.png");
     return f;
   };
-  /** How many photos are stored as files, and how many the database knows about. */
-  const stored = () => (fs.existsSync(t.storage) ? fs.readdirSync(t.storage, { recursive: true }).filter((f) => f.endsWith(".webp")).length : 0);
+  /** How many photos are stored, how many records point at one, and how many are files on the disk. */
+  const stored = async () => (await t.sql`SELECT count(*)::int AS n FROM stored_files`)[0].n;
   const known = async () => (await t.sql`SELECT count(*)::int AS n FROM attachments`)[0].n;
+  const onDisk = () => (fs.existsSync(t.storage) ? fs.readdirSync(t.storage, { recursive: true }).filter((f) => f.endsWith(".webp")).length : 0);
 
   it("of a profile replace each other without leaving files behind", async () => {
     const client = await t.signedIn("client");
-    const before = stored();
+    const before = await stored();
     const first = await client.post("/account/photo", form(await picture("red")));
     assert.equal(first.status, 200, JSON.stringify(first.data));
     const second = await client.post("/account/photo", form(await picture("blue")));
     assert.notEqual(second.data.data.url, first.data.data.url);
     assert.equal((await visitor.get(first.data.data.url.replace("/api", ""))).status, 404);
     assert.equal((await visitor.get(second.data.data.url.replace("/api", ""))).status, 200);
-    assert.equal(stored(), before + 1);
+    assert.equal(await stored(), before + 1);
 
     const both = await Promise.all(["green", "white"].map(async (c) => client.post("/account/photo", form(await picture(c)))));
     assert.deepEqual(both.map((r) => r.status), [200, 200]);
-    assert.equal(stored(), before + 1, "two at once leave one");
-    assert.equal(stored(), await known());
+    assert.equal(await stored(), before + 1, "two at once leave one");
+    assert.equal(await stored(), await known());
 
     assert.equal((await client.delete("/account/photo")).data.ok, true);
-    assert.equal(stored(), before);
+    assert.equal(await stored(), before);
     assert.match((await client.delete("/account/photo")).data.message, /no profile photo/);
   });
 
   it("that aren't images are refused and not kept", async () => {
     const client = await t.signedIn("client");
-    const before = stored();
+    const before = await stored();
     assert.equal((await client.post("/account/photo", form(Buffer.from("<script>alert(1)</script>")))).status, 422);
     assert.equal((await client.post("/uploads", form(Buffer.from("not a photo"), { entity: "lost_found" }))).status, 422);
     assert.equal((await client.post("/uploads", form(await picture("red"), { entity: "lost_found" }, "text/html"))).status, 415);
     assert.equal((await client.post("/uploads", form(await picture("red"), { entity: "user_avatar" }))).status, 400);
-    assert.equal(stored(), before);
+    assert.equal(await stored(), before);
+  });
+
+  it("are kept in the database, so they last on a host that erases its disk, and older ones on disk still show", async () => {
+    const client = await t.signedIn("client");
+    const { data } = await client.post("/account/photo", form(await picture("red")));
+    assert.equal(onDisk(), 0);
+    const served = await visitor.get(data.data.url.replace("/api", ""));
+    assert.deepEqual([served.status, served.res.headers.get("content-type")], [200, "image/webp"]);
+
+    // Saved on disk before images moved to the database.
+    const id = randomUUID();
+    const key = `uploads/2026/01/${id}.webp`;
+    const bytes = await sharp(await picture("green")).webp().toBuffer();
+    fs.mkdirSync(path.join(t.storage, "uploads/2026/01"), { recursive: true });
+    fs.writeFileSync(path.join(t.storage, key), bytes);
+    await t.sql`
+      INSERT INTO attachments (id, entity_type, entity_id, storage_key, content_type, byte_size)
+      VALUES (${id}, 'shelter_animal', '1', ${key}, 'image/webp', ${bytes.length})`;
+    const old = await visitor.get(`/files/${id}`);
+    assert.equal(old.status, 200);
+    assert.deepEqual(Buffer.from(await old.res.arrayBuffer()), bytes);
+    await t.sql`DELETE FROM attachments WHERE id = ${id}`;
+    fs.rmSync(path.join(t.storage, key));
   });
 
   it("attach to the report they were added to, and nonsense in the list is ignored", async () => {

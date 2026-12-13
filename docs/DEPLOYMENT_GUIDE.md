@@ -35,7 +35,7 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `PORT` / `HOST` | no | `4000` / `0.0.0.0` | |
 | `TRUST_PROXY` | no | `loopback, linklocal, uniquelocal` | Which hops may set `X-Forwarded-For`. The default trusts private networks (the web app container). If the web app reaches the API over the internet, set its address here. |
 | `CORS_ORIGINS` | no | `https://admin.example.ph` | Only for browsers calling the API directly. Not needed when the browser goes through the web app (the default). |
-| `STORAGE_DIR` | no | `/app/backend/storage` | Uploaded photos and import files. Must be shared by the API and worker. |
+| `STORAGE_DIR` | no | `/app/backend/storage` | Import files and email previews. Must be shared by the API and worker. Photos are kept in the database. |
 | `BACKUP_DIR` | no | `/app/backend/backups` | Database backups. Copy them off this disk regularly. |
 | `PG_BIN_DIR` | no | `/usr/lib/postgresql/18/bin` | Set in the image. `pg_dump` must be the server's major version or newer. |
 | `DATABASE_POOL_MAX` | no | `10` | Connections per process. |
@@ -180,9 +180,10 @@ AWS ECS/App Runner, Kubernetes, or plain VMs).
    backend's internal address (e.g. `http://pawmap-api.internal:4000`).
 6. Point your domain at the frontend only. The browser never needs the API's address.
 
-If your platform has no shared disk for several API instances, run a single API instance or replace
-the local storage driver in `backend/src/lib/storage.ts` with S3-compatible storage (its interface is
-small and callers don't change).
+Photos are kept in the database, so every API instance can serve them. Import files go to `storage/`,
+which the API and worker must share: if your platform has no shared disk, run a single API instance with
+the worker beside it (as on Render, below) or move the disk part of `backend/src/lib/storage.ts` to
+S3-compatible storage (its interface is small and callers don't change).
 
 ### Render (API) and Vercel (website)
 
@@ -197,8 +198,10 @@ The website runs on Vercel. Import the repository with **Root Directory** `front
 `https://pawmapph-api.onrender.com`) and `APP_URL` (the website's own address), and set **Functions →
 Function Region** to Singapore, next to the API and the database. Redeploy after changing these.
 
-- On Render's free plan, uploaded photos and files are erased whenever the API restarts or sleeps (after
-  15 minutes without requests). A paid plan with a disk keeps them.
+- On Render's free plan, the API's disk is erased whenever it restarts or sleeps (after 15 minutes without
+  requests). Photos are kept in the database, so they stay; import files and backups on that disk are
+  lost, and a paid plan with a disk keeps them. Neon's free plan holds 0.5 GB, room for a few thousand
+  photos beside the data.
 - Vercel refuses uploads over 4.5 MB, such as large data imports.
 - The new database is empty. Load the areas once from your computer with `DATABASE_URL` set to the same
   connection string: `npm run data:geo -w backend`.
@@ -277,7 +280,7 @@ npm run auth:recover -w backend -- codes-off                   # make codes each
 ## 6. Backups and recovery
 
 - The worker writes a compressed `pg_dump` daily (configurable under **Settings → Backups**,
-  default: keep 14) into `BACKUP_DIR`. Administrators can back up on demand, download backups and run a
+  default: keep 14) into `BACKUP_DIR`. Photos are in the database, so each backup holds them too. Administrators can back up on demand, download backups and run a
   **test restore**, which restores into a scratch database and compares row counts.
 - Copy the backups volume off the server (object storage, another region) on a schedule.
 - Restore, with the API and worker stopped:

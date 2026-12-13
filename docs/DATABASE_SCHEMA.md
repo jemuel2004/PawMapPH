@@ -177,6 +177,7 @@ comments in the migration files. Row counts are from the seeded development data
 | [`adoptions`](#adoptions) | Shelter animals and adoption | 18 |
 | [`adoption_followups`](#adoption_followups) | Shelter animals and adoption | 16 |
 | [`attachments`](#attachments) | Files (object storage metadata) | 0 |
+| [`stored_files`](#stored_files) | Files (object storage metadata) | 0 |
 | [`notification_events`](#notification_events) | Notifications and announcements | 13 |
 | [`notifications`](#notifications) | Notifications and announcements | 330 |
 | [`announcements`](#announcements) | Notifications and announcements | 2 |
@@ -1217,6 +1218,18 @@ account really has: its own, or the default of its kind. Administrators are not 
 - **Index** `attachments_entity_idx`: (entity_type, entity_id, sort_order)
 - **Index** `attachments_orphan_idx`: (created_at) WHERE (entity_id IS NULL)
 - **Index** `attachments_uploader_idx`: (uploaded_by, created_at DESC)
+
+### stored_files
+
+The images themselves (photos, profile photos and the site logo), so they last on hosts that erase their disk whenever they restart, such as Render's free plan, and backups hold them. Images saved on disk before this table existed are still read from `STORAGE_DIR`. Import files and email previews stay on disk. The worker removes rows no attachment points at after a day.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `key` | text | no |  | The image's `attachments.storage_key` |
+| `data` | bytea | no |  | The WebP file, stored uncompressed by PostgreSQL (`STORAGE EXTERNAL`) because WebP is already compressed |
+| `created_at` | timestamp with time zone | no | now() |  |
+
+- **Primary key:** (key)
 
 ## Notifications and announcements
 
