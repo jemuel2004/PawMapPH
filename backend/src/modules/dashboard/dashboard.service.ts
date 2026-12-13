@@ -66,7 +66,7 @@ export async function navCounts(area: "admin" | "rescuer" | "shelter", user: Ses
 export async function adminDashboard(user: SessionUser) {
   const rescues = can(user, "rescues.view");
   const records = can(user, "records.view");
-  const [[q], [s], weekly, categories, activity] = await Promise.all([
+  const [[q], [s], weekly, categories] = await Promise.all([
     sql<Record<string, number | null>[]>`
       SELECT
         ${countIf(rescues, waiting.rescues())} AS pending_reports,
@@ -104,13 +104,8 @@ export async function adminDashboard(user: SessionUser) {
             FROM observations o LEFT JOIN animal_categories c ON c.id = o.category_id
            WHERE o.status = 'active' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`
       : null,
-    can(user, "audit.view")
-      ? sql<{ id: number; actor_label: string | null; summary: string; created_at: Date }[]>`
-          SELECT id, actor_label, summary, created_at FROM audit_logs
-           WHERE action NOT IN ('auth.login', 'auth.logout') ORDER BY created_at DESC LIMIT 8`
-      : null,
   ]);
-  return { q, s, weekly, categories, activity };
+  return { q, s, weekly, categories };
 }
 
 type Queue = keyof typeof VERIFICATION_QUEUES;

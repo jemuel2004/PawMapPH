@@ -17,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/lost-found`, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE}/services`, changeFrequency: "weekly", priority: 0.8 },
     { url: `${SITE}/animals`, changeFrequency: "weekly", priority: 0.7 },
+    { url: `${SITE}/cookies`, changeFrequency: "yearly", priority: 0.1 },
   ];
   let feed: SitemapFeed;
   try {

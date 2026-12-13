@@ -40,6 +40,8 @@ const context = await browser.newContext({
   isMobile: mobile,
   hasTouch: mobile,
 });
+// Pages without the cookie notice over them.
+await context.addCookies([{ name: "pawmap_cookies", value: "necessary", url: base }]);
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));

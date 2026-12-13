@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Public_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
+import { CookieBanner } from "@/components/layout/cookie-banner";
 import { MotionProvider } from "@/components/layout/motion-provider";
 import { NavProgress } from "@/components/layout/nav-progress";
 import { TooltipProvider } from "@/components/ui/menu";
 import { Toaster } from "@/components/ui/toaster";
+import { COOKIE_CHOICE } from "@/utils/cookie-consent";
 import "@/styles/globals.css";
 
 const publicSans = Public_Sans({
@@ -48,8 +50,11 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const jar = await cookies();
   // The theme cookie is read on the server so the first paint is already correct.
-  const theme = (await cookies()).get("pawmap_theme")?.value;
+  const theme = jar.get("pawmap_theme")?.value;
+  // The cookie notice is sent only until the visitor chooses (utils/cookie-consent.ts).
+  const askAboutCookies = !jar.has(COOKIE_CHOICE);
   return (
     <html
       lang="en"
@@ -69,6 +74,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <MotionProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </MotionProvider>
+        {askAboutCookies && <CookieBanner />}
         <Toaster />
       </body>
     </html>

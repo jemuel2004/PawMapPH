@@ -5,6 +5,7 @@ import { DropdownMenu as M } from "radix-ui";
 import { useSyncExternalStore } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/utils";
+import { setPreferenceCookie } from "@/utils/cookie-consent";
 
 export type ThemeChoice = "light" | "dark" | "system";
 
@@ -14,7 +15,7 @@ function readChoice(): ThemeChoice {
 }
 
 export function applyTheme(choice: ThemeChoice) {
-  document.cookie = `pawmap_theme=${choice}; path=/; max-age=31536000; samesite=lax`;
+  setPreferenceCookie("pawmap_theme", choice);
   if (choice === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", choice);
   window.dispatchEvent(new Event("pawmap-theme"));

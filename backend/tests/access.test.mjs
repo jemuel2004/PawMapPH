@@ -497,7 +497,7 @@ describe("only their own work", () => {
     const closed = (await staff.get("/admin/dashboard")).data;
     assert.equal(closed.q.pending_reports, null);
     assert.equal(closed.weekly, null);
-    assert.equal(closed.activity, null);
+    assert.equal(closed.categories, null);
     assert.equal(closed.q.open_feedback, 0);
     assert.deepEqual((await staff.get("/search?q=Searchable")).data.groups, []);
     assert.deepEqual((await staff.get("/export")).data, []);

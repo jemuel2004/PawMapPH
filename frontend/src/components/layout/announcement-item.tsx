@@ -4,6 +4,7 @@ import { Info, Siren, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dismissAnnouncement } from "@/actions/notifications";
 import { cn } from "@/utils";
+import { preferenceStorage } from "@/utils/cookie-consent";
 
 const STYLES = {
   info: { icon: Info, cls: "bg-info-soft text-info-foreground" },
@@ -34,12 +35,12 @@ export function AnnouncementItem({ id, title, body, level, signedIn, variant }: 
     return () => watch.disconnect();
   }, [whole]);
   const key = `pawmap-dismissed-${id}`;
-  // Visitors who aren't signed in dismiss announcements in this browser only.
+  // Visitors who aren't signed in dismiss announcements in this browser only (across visits with cookie consent).
   const dismissedHere = useSyncExternalStore(
     noSubscription,
     () => {
       try {
-        return !signedIn && Boolean(localStorage.getItem(key));
+        return !signedIn && Boolean(preferenceStorage().getItem(key));
       } catch {
         return false; // storage unavailable: just show it
       }
@@ -56,7 +57,7 @@ export function AnnouncementItem({ id, title, body, level, signedIn, variant }: 
       dismissAnnouncement(id).catch(() => setHidden(false));
     } else {
       try {
-        localStorage.setItem(key, "1");
+        preferenceStorage().setItem(key, "1");
       } catch {
         // ignore
       }

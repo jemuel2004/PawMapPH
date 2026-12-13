@@ -1,6 +1,6 @@
 // End-to-end checks of the main workflows, in a world of their own (see environment.mjs).
 //   npm run build -w frontend      once, and again after changing the website
-//   npm run test:flows -w frontend -- [shelter|rescuer|admin ...]
+//   npm run test:flows -w frontend -- [visitor|shelter|rescuer|admin ...]
 import { chromium } from "playwright";
 import { environment, LAUNCH, session as signedIn } from "./environment.mjs";
 
@@ -49,6 +49,34 @@ async function step(name, fn) {
 }
 
 try {
+// --- Visitor: the cookie notice asks once, and the choice can be changed on /cookies
+if (!only.size || only.has("visitor")) {
+  console.log("Visitor");
+  const { page, close } = await signedIn(browser, env, null, {}, { cookieChoice: null });
+  const notice = page.getByRole("region", { name: "Cookies on PawMap" });
+  const choice = async () => (await page.context().cookies()).find((c) => c.name === "pawmap_cookies");
+  await step("the cookie notice asks once", async () => {
+    await page.goto(`${base}/`);
+    await notice.waitFor({ timeout: 30000 });
+    await notice.getByRole("button", { name: "Accept all" }).click();
+    await notice.waitFor({ state: "detached", timeout: 10000 });
+    await page.reload({ waitUntil: "load" });
+    if (await notice.count()) throw new Error("the notice came back after a reload");
+    const cookie = await choice();
+    return `"${cookie?.value}" kept for ${Math.round((cookie.expires - Date.now() / 1000) / 86400)} days`;
+  });
+  await step("change the choice on the cookie page", async () => {
+    await page.goto(`${base}/cookies`);
+    const necessary = page.getByRole("group", { name: "Cookie choice" }).getByRole("button", { name: /Necessary only/ });
+    await necessary.click();
+    await toast(page, /saved/i);
+    if ((await necessary.getAttribute("aria-pressed")) !== "true") throw new Error("the new choice isn't shown as selected");
+    return `now "${(await choice())?.value}"`;
+  });
+  if (page.errors.length) { failures++; console.log("  page errors:", page.errors.slice(0, 3)); }
+  await close();
+}
+
 // --- Shelter manager: intake → listing → application review → adoption → follow-up
 if (!only.size || only.has("shelter")) {
   console.log("Shelter manager");

@@ -104,9 +104,12 @@ export const environment = () => (process.env.BASE_URL ? given() : own());
 /**
  * A browser window, signed in as the test account for `role` when one is given. A failed
  * sign-in ends the run: trying again would only count more wrong tries against the account.
+ * The cookie choice is made beforehand, so the cookie notice doesn't cover buttons; pass
+ * `cookieChoice: null` to see the notice.
  */
-export async function session(browser, env, role, contextOptions = {}) {
+export async function session(browser, env, role, contextOptions = {}, { cookieChoice = "necessary" } = {}) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, ...contextOptions });
+  if (cookieChoice) await context.addCookies([{ name: "pawmap_cookies", value: cookieChoice, url: env.base }]);
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));

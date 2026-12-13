@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, Map as MapLibre, SourceSpecification, StyleSpecification } from "maplibre-gl";
+import { preferenceStorage } from "@/utils/cookie-consent";
 
 /**
  * Map types. All are free and need no API key: OpenFreeMap vector styles, Esri
@@ -219,10 +220,10 @@ export function addRelief(map: MapLibre, id: "terrain" | "3d") {
 
 const KEY = "pawmap.basemap";
 
-/** The viewer's last map type (a per-browser convenience; falls back to the default). */
+/** The viewer's last map type (a per-browser convenience; falls back to the default). Kept across visits only with cookie consent. */
 export function readSavedBasemap(): BasemapId {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = preferenceStorage().getItem(KEY);
     return BASEMAPS.some((b) => b.id === v) ? (v as BasemapId) : "default";
   } catch {
     return "default";
@@ -231,7 +232,7 @@ export function readSavedBasemap(): BasemapId {
 
 export function saveBasemap(id: BasemapId) {
   try {
-    localStorage.setItem(KEY, id);
+    preferenceStorage().setItem(KEY, id);
   } catch {
     // Private mode or blocked storage: the choice just isn't remembered.
   }
