@@ -1,3 +1,5 @@
+import { ANSWER_TIMEOUT_MS } from "@/services/api-client";
+
 /**
  * Forwards the browser's /api requests (map tiles, uploads, files, exports,
  * live notifications) to the backend, streaming both ways. Keeps the API on
@@ -5,9 +7,6 @@
  * A reverse proxy that routes /api straight to the backend makes this unused.
  */
 const BACKEND_URL = (process.env.BACKEND_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
-
-/** How long the API may take to start answering. Streams and downloads then last as long as they need. */
-const ANSWER_TIMEOUT_MS = 60_000;
 
 // Hop-by-hop and host headers aren't forwarded.
 const SKIP_REQUEST = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "content-length"]);
@@ -27,6 +26,7 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
   headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
   if (client) headers.set("x-forwarded-for", client);
 
+  // How long the API may take to start answering. Streams and downloads then last as long as they need.
   // Uploads are left out: their answer only starts once the whole file has arrived.
   const late = new AbortController();
   const timer = request.body ? undefined : setTimeout(() => late.abort(), ANSWER_TIMEOUT_MS);

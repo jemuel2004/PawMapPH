@@ -441,6 +441,123 @@
   }
 }
 
+/*
+ * The screen shown while AniMap opens (components/shared/loading-screen.tsx): the pin on a pulsing spot,
+ * and animals that pop up around it one after another, then take turns hopping.
+ */
+.opening {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--primary-soft) 85%, transparent), transparent min(24rem, 75%));
+  animation: fade-in 200ms var(--ease-soft);
+}
+.opening-spot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14rem;
+  height: 14rem;
+}
+.opening-pin {
+  position: relative;
+  width: 5.5rem;
+  height: 5.5rem;
+  animation: opening-pin 1.8s ease-in-out infinite;
+}
+.opening-ping {
+  position: absolute;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  opacity: 0;
+  animation: opening-ping 3.6s ease-out infinite;
+}
+.opening-ping + .opening-ping {
+  animation-delay: 1.8s;
+}
+/* Puts each animal on a circle around the pin, upright. */
+.opening-place {
+  position: absolute;
+  transform: rotate(var(--turn)) translateY(-5.75rem) rotate(calc(-1 * var(--turn)));
+}
+.opening-animal {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--background), var(--shadow-md);
+  animation:
+    pop 320ms calc(var(--i) * 90ms) cubic-bezier(0.34, 1.5, 0.64, 1) backwards,
+    opening-hop 2.4s calc(900ms + var(--i) * 400ms) ease-in-out infinite;
+}
+.opening-animal > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+/* The waiting screen takes over from the loading screen, so it doesn't come in a second time. */
+.opening[data-waking] {
+  animation: none;
+}
+.opening[data-waking] .opening-animal {
+  animation-name: none, opening-hop;
+}
+.opening-bar {
+  display: block;
+  width: 11rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+}
+.opening-bar > span {
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  animation: opening-bar 1.5s ease-in-out infinite;
+}
+/* On a phone held sideways everything is a bit smaller, so the note still fits. */
+@media (max-height: 30rem) {
+  .opening {
+    padding-block: 1rem;
+  }
+  .opening-spot {
+    zoom: 0.65;
+  }
+}
+/* Standing still, the bar would look stuck, so it's left out for people who turned motion off. */
+@media (prefers-reduced-motion: reduce) {
+  .opening-bar {
+    display: none;
+  }
+}
+/* Says why it takes long, only once it does. */
+.opening-note {
+  animation: fade-up 400ms 5s var(--ease-soft) backwards;
+}
+/* The cookie notice waits until there is a page to see. */
+body:has([data-waking]) [aria-labelledby="cookie-banner-title"] {
+  display: none;
+}
+@keyframes opening-pin {
+  0%, 100% { transform: none; }
+  45% { transform: translateY(-0.625rem) scale(1.02, 0.99); }
+}
+@keyframes opening-ping {
+  from { opacity: 1; transform: scale(0.35); }
+  70%, to { opacity: 0; transform: scale(2); }
+}
+@keyframes opening-hop {
+  0%, 30%, 100% { translate: none; scale: none; }
+  15% { translate: 0 -0.4rem; scale: 1.12; }
+}
+@keyframes opening-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(225%); }
+}
+
 /* The thin bar at the top of the window while a page is loading (nav-progress.tsx). */
 .nav-progress {
   position: fixed;

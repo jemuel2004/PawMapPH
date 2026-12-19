@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { CookieBanner } from "@/components/layout/cookie-banner";
 import { MotionProvider } from "@/components/layout/motion-provider";
 import { NavProgress } from "@/components/layout/nav-progress";
+import { OpeningWatch } from "@/components/layout/opening-watch";
+import { LoadingScreen } from "@/components/shared/loading-screen";
 import { TooltipProvider } from "@/components/ui/menu";
 import { Toaster } from "@/components/ui/toaster";
 import { COOKIE_CHOICE } from "@/utils/cookie-consent";
@@ -71,10 +73,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
+        <OpeningWatch />
         <MotionProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <TooltipProvider>
+            {/* The loading screen goes out at once, before anything is asked of the API, so opening AniMap never
+                shows a blank page, even while a sleeping API wakes up. It shows only when the site is opened:
+                moving between pages keeps the current page on screen until the next one is ready. */}
+            <Suspense fallback={<LoadingScreen />}>
+              {children}
+              {askAboutCookies && <CookieBanner />}
+            </Suspense>
+          </TooltipProvider>
         </MotionProvider>
-        {askAboutCookies && <CookieBanner />}
         <Toaster />
       </body>
     </html>

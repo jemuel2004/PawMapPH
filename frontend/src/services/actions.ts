@@ -59,7 +59,8 @@ export async function act<T = undefined>(method: "POST" | "PUT" | "PATCH" | "DEL
   try {
     data = JSON.parse(text, reviveDates);
   } catch {
-    // not JSON
+    // Not JSON, so not from the API: its host answered for it while it wakes up or restarts.
+    return { ok: false, message: "The AniMap server is still starting, so nothing was saved. Please try again in a minute." };
   }
   if (data && typeof data === "object" && "ok" in data) {
     const result = data as ActionResult<T>;

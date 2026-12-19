@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { forbidden, notFound, redirect } from "next/navigation";
+import { NO_ANSWER } from "@/utils/no-answer";
 
 /**
  * Server-side client for the AniMap API. Pages and server actions call the
@@ -38,9 +39,12 @@ export async function forwardedHeaders(extra?: Record<string, string>) {
   return h;
 }
 
-/** How long to wait for an answer. The API itself gives up on a slow database query after 30 seconds. */
-const READ_TIMEOUT_MS = 40_000;
-const WRITE_TIMEOUT_MS = 60_000;
+/**
+ * How long to wait for an answer. On Render's free plan the API sleeps after 15 quiet minutes, and its host
+ * holds the next request until it's awake again, about a minute later; this leaves room for that.
+ * (The API itself gives up on a slow database query after 30 seconds.)
+ */
+export const ANSWER_TIMEOUT_MS = 100_000;
 
 /** The API took too long, so nobody knows how far it got. */
 export const timedOut = (err: unknown) => err instanceof Error && err.name === "TimeoutError";
@@ -55,8 +59,13 @@ export async function apiFetch(path: string, init: { method?: string; body?: unk
     headers: await forwardedHeaders(hasBody ? { "content-type": "application/json" } : undefined),
     body: hasBody ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
+    signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
   });
+}
+
+/** The API is asleep, restarting or offline. The error screen waits for it and then loads the page again (error-view.tsx). */
+class NoAnswerError extends ApiError {
+  digest = NO_ANSWER;
 }
 
 /**
@@ -72,17 +81,20 @@ export async function api<T>(path: string): Promise<T> {
     text = await res.text();
   } catch (err) {
     throw timedOut(err)
-      ? new ApiError(504, "AniMap is taking too long to answer. Please try again in a moment.", "timeout")
-      : new ApiError(503, "The AniMap server can't be reached right now. Please try again in a moment.", "unreachable");
+      ? new NoAnswerError(504, "AniMap is taking too long to answer. Please try again in a moment.", "timeout")
+      : new NoAnswerError(503, "The AniMap server can't be reached right now. Please try again in a moment.", "unreachable");
   }
-  if (res.ok) return JSON.parse(text, reviveDates) as T;
 
-  let body: { error?: string; code?: string } = {};
+  let body: { error?: string; code?: string };
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(text, reviveDates);
   } catch {
-    // not JSON
+    // Not JSON, so not from the API: its host answered for it, with a "waking up" page or an error of its own.
+    throw new NoAnswerError(503, `The API's host answered instead of the API (${res.status}).`, "unreachable");
   }
+  if (res.ok) return body as T;
+  // The API is up, but its database is still starting.
+  if (body.code === "unavailable") throw new NoAnswerError(res.status, body.error ?? "", body.code);
   if (res.status === 401) {
     const here = (await headers()).get("x-pathname") ?? "/";
     redirect(`/login?next=${encodeURIComponent(here)}`);

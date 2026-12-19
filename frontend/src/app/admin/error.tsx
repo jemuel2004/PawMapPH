@@ -1,7 +1,7 @@
 "use client";
 
-import { ErrorView } from "@/components/shared/error-view";
+import { ErrorView, type ErrorProps } from "@/components/shared/error-view";
 
-export default function DashboardError(props: { error: Error & { digest?: string }; reset: () => void }) {
+export default function DashboardError(props: ErrorProps) {
   return <ErrorView {...props} compact home="/admin" />;
 }

@@ -202,6 +202,11 @@ Function Region** to Singapore, next to the API and the database. Redeploy after
   requests). Photos are kept in the database, so they stay; import files and backups on that disk are
   lost, and a paid plan with a disk keeps them. Neon's free plan holds 0.5 GB, room for a few thousand
   photos beside the data.
+- A sleeping API takes 20 seconds to a minute to wake, sometimes longer. The website shows its loading
+  screen meanwhile and opens by itself once the API answers. Before a demo, open the site a few minutes
+  early. Don't keep the API awake with a ping service: its worker asks the database for jobs every few
+  seconds, so Neon's free 100 CU-hours would run out in about 17 days and the database would stop until
+  the next month.
 - Vercel refuses uploads over 4.5 MB, such as large data imports.
 - The new database is empty. Load the areas once from your computer with `DATABASE_URL` set to the same
   connection string: `npm run data:geo -w backend`.

@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/layout-bits";
+import { WakingNote } from "./loading-screen";
 
 /**
  * Placeholder shown while a dashboard page loads: the same header, stat strip
@@ -37,6 +38,7 @@ export function PageSkeleton({ stats = true, rows = 6 }: { stats?: boolean; rows
           ))}
         </ul>
       </div>
+      <WakingNote />
       <span className="sr-only">Loading…</span>
     </div>
   );
@@ -67,6 +69,7 @@ export function CardGridSkeleton({ cards = 8 }: { cards?: number }) {
           </div>
         ))}
       </div>
+      <WakingNote />
       <span className="sr-only">Loading…</span>
     </div>
   );
