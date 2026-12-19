@@ -195,8 +195,9 @@ so the host has no `-pooler`). The API's container runs the migrations, then the
 
 The website runs on Vercel. Import the repository with **Root Directory** `frontend`. Then, under
 **Settings**, add the environment variables `BACKEND_URL` (the API's address, such as
-`https://pawmapph-api.onrender.com`) and `APP_URL` (the website's own address), and set **Functions →
-Function Region** to Singapore, next to the API and the database. Redeploy after changing these.
+`https://pawmapph-api.onrender.com`) and `APP_URL` (the website's own address). Redeploy after changing
+these. [`frontend/vercel.json`](../frontend/vercel.json) runs the website in Singapore (`sin1`), next to the
+API and the database.
 
 - On Render's free plan, the API's disk is erased whenever it restarts or sleeps (after 15 minutes without
   requests). Photos are kept in the database, so they stay; import files and backups on that disk are
