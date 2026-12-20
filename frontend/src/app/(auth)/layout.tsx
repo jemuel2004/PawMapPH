@@ -27,7 +27,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
       <PawScene variant="auth" className="fixed inset-0 -z-20" />
       <div aria-hidden className="auth-tint pointer-events-none fixed inset-0 -z-10" />
 
-      <header className="flex items-center justify-between gap-3 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-8 sm:pt-[calc(1.25rem+env(safe-area-inset-top))]">
+      <header className="flex items-center justify-between gap-2 px-3 min-[22rem]:gap-3 min-[22rem]:px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-8 sm:pt-[calc(1.25rem+env(safe-area-inset-top))]">
         <Logo src={logoUrl} subtitle="Animal rescue map" className={`rounded-2xl py-1.5 pl-2 pr-3.5 ${glass}`} />
         <div className="flex items-center gap-2">
           <ThemeToggle className={`rounded-full ${glass}`} />
@@ -36,7 +36,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
             className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-surface ${glass}`}
           >
             <ArrowLeft className="size-4" />
-            <span className="sm:hidden">Home</span>
+            <span className="max-[22rem]:sr-only sm:hidden">Home</span>
             <span className="max-sm:hidden">Back to site</span>
           </Link>
         </div>

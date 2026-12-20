@@ -60,7 +60,7 @@ export function SubNav({ items, className }: { items: Item[]; className?: string
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex shrink-0 items-center gap-2 px-3.5 pb-3.5 pt-3 text-sm font-medium transition-colors duration-150",
+              "relative flex shrink-0 items-center gap-2 px-3 pb-3.5 pt-3 md:px-2.5 lg:px-3.5 text-sm font-medium transition-colors duration-150",
               active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

@@ -94,7 +94,7 @@ export default async function GeographyPage({ searchParams }: { searchParams: Pr
                 ))}
               </nav>
               <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
-                <Table>
+                <Table fits="md">
                   <THead>
                     <tr>
                       <TH>{LEVEL_LABEL[level]} <span className="font-normal text-subtle-foreground">({formatNumber(rows.length)})</span></TH>

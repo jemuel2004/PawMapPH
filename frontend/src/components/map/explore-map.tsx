@@ -2,40 +2,27 @@
 
 import type { GeoJSONSource, Map as MapLibre, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { Dialog as D } from "radix-ui";
-import { Layers, LoaderCircle, MapPinned, X } from "lucide-react";
+import { LoaderCircle, MapPinned, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import type { AreaValue } from "@/components/forms/area-select";
 import { PlaceSearch, type PlaceHit } from "@/components/forms/combobox";
+import { useIsDark } from "@/components/layout/theme";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { locationProblem, useMyLocation } from "@/hooks/use-my-location";
 import { cn } from "@/utils";
+import { chooseAnimal, keepAnimals } from "./animals";
 import { keepDrawn } from "./basemaps";
 import { Directions, type RouteTarget } from "./directions";
-import {
-  addExploreLayers,
-  isShown,
-  LAYER_KEYS,
-  LAYER_LABELS,
-  markersAt,
-  PLACE_LAYERS,
-  placeId,
-  revealLayer,
-  SHOW_ALL,
-  showLayers,
-  showMe,
-  showPlaces,
-  showRecords,
-  showSelected,
-  type LayerKey,
-  type PlaceLayer,
-  type Show,
-} from "./explore-layers";
+import { addExploreLayers, inkNames, markersAt, PLACE_ICONS, setRecordTiles, showMe, showPlaces, showRecords, showSelected } from "./explore-layers";
 import { FeatureDetails, type RecordActions, type Selection } from "./feature-details";
-import { LayerPanel, NO_FILTERS, type LiveState, type RecordFilters } from "./layer-panel";
+import { HoverLabel } from "./hover-label";
+import { LayerIcon, LayerPanel, NO_FILTERS, type LiveState, type RecordFilters } from "./layer-panel";
+import { isShown, LAYER_KEYS, LAYER_LABELS, LAYER_SHORT, PLACE_LAYERS, placeId, SHOW_ALL, type LayerKey, type PlaceLayer, type Show } from "./layers";
 import { MapCanvas } from "./map-canvas";
 import { coveredEdges } from "./map-panel";
 import { NearPanel } from "./near-panel";
+import { corners, tiltAt, viewOf } from "./view-3d";
 
 const NO_AREA: AreaValue = { region: "", province: "", city: "", barangay: "" };
 const ALL_LAYERS = Object.fromEntries(LAYER_KEYS.map((k) => [k, true])) as Record<LayerKey, boolean>;
@@ -51,6 +38,10 @@ function recordQuery(f: RecordFilters, area: AreaValue, precise: boolean, versio
   return params.toString();
 }
 const recordTiles = (query: string) => `${window.location.origin}/api/tiles/observations/{z}/{x}/{y}${query ? `?${query}` : ""}`;
+
+/** Moves closer to a place. A map seen at an angle leans further over it on the way, as befits the distance. */
+const moveCloser = (map: MapLibre, center: Point, zoom: number) =>
+  map.flyTo({ center, zoom, pitch: map.getPitch() > 20 ? Math.max(map.getPitch(), tiltAt(zoom)) : map.getPitch(), duration: 1100 });
 
 /**
  * The main map: wildlife records, rescue cases, lost and found pets, shelters and clinics, with
@@ -80,7 +71,10 @@ export function ExploreMap({
   const rootRef = useRef<HTMLDivElement>(null);
   // On phones the map already covers the screen, so there is no full-screen button.
   const wide = useMediaQuery("(min-width: 40rem)");
+  const dark = useIsDark();
   const [map, setMap] = useState<MapLibre | null>(null);
+  /** The map has come to rest where it opens. What is on it appears then, not during the flight. */
+  const [landed, setLanded] = useState(false);
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({ ...ALL_LAYERS, ...initialLayers });
   const [filters, setFilters] = useState<RecordFilters>({ ...NO_FILTERS, species: initialSpecies ?? null });
   const [area, setArea] = useState(NO_AREA);
@@ -107,9 +101,9 @@ export function ExploreMap({
   const [noLocation, setNoLocation] = useState<string | null>(null);
 
   // Map handlers are registered once; they read current values from here.
-  const latest = useRef({ query, show, province: "", routing: false, near, placeOpen: false });
+  const latest = useRef({ query, show, layers, province: "", routing: false, near, placeOpen: false });
   useEffect(() => {
-    latest.current = { query, show, province: area.province, routing: Boolean(routeTo), near, placeOpen: Boolean(routeTo || selected) };
+    latest.current = { query, show, layers, province: area.province, routing: Boolean(routeTo), near, placeOpen: Boolean(routeTo || selected) };
   });
   /** The zoom to move to when the next card opens. Without one, the map moves only if the card would cover the place. */
   const zoomTo = useRef<number | null>(null);
@@ -125,13 +119,16 @@ export function ExploreMap({
   const places = useRef<Partial<Record<PlaceLayer, GeoJSON.Feature[]>>>({});
   const turns = useRef<Partial<Record<PlaceLayer, number>>>({});
 
-  const drawPlaces = useCallback((layer: PlaceLayer) => {
-    if (!map || !places.current[layer]) return;
-    const features = places.current[layer].filter((f) => isShown(layer, f.properties ?? {}, latest.current.show));
-    showPlaces(map, layer, features);
-    revealLayer(map, layer);
-    setCounts((c) => ({ ...c, [layer]: features.length }));
-  }, [map]);
+  const drawPlaces = useCallback(() => {
+    if (!map) return;
+    const { show, layers } = latest.current;
+    const shown = PLACE_LAYERS.flatMap((layer) => {
+      const features = places.current[layer]?.filter((f) => isShown(layer, f.properties ?? {}, show));
+      if (features) setCounts((c) => (c[layer] === features.length ? c : { ...c, [layer]: features.length }));
+      return (layers[layer] && features) || [];
+    });
+    if (landed) showPlaces(map, shown);
+  }, [map, landed]);
 
   /** `quietly`: the layer is already on the map and only catches up with a change. */
   const loadPlaces = useCallback(async (layer: PlaceLayer, quietly = false) => {
@@ -146,8 +143,8 @@ export function ExploreMap({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { features } = (await res.json()) as GeoJSON.FeatureCollection;
       if (!isLatest()) return;
-      places.current[layer] = features;
-      drawPlaces(layer);
+      places.current[layer] = features.map((f) => ({ ...f, properties: { ...f.properties, layer } }));
+      drawPlaces();
       setLoads((l) => ({ ...l, [layer]: "ready" }));
       if (quietly) setJustUpdated(true);
       // An open card follows changes to its place, such as a new status.
@@ -160,22 +157,25 @@ export function ExploreMap({
       if (isLatest() && !quietly) setLoads((l) => ({ ...l, [layer]: "failed" }));
     }
   }, [precise, drawPlaces]);
+  const loadNow = useRef(loadPlaces);
+  useEffect(() => {
+    loadNow.current = loadPlaces;
+  });
 
   useEffect(() => {
     if (!map) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the layers as loading while they are fetched
-    for (const layer of PLACE_LAYERS) void loadPlaces(layer);
+    for (const layer of PLACE_LAYERS) void loadNow.current(layer);
     const requests = turns.current;
     // Answers that arrive after the area changed or the map closed are ignored.
     return () => {
       for (const layer of PLACE_LAYERS) requests[layer] = (requests[layer] ?? 0) + 1;
     };
-  }, [map, area.province, loadPlaces]);
+  }, [map, area.province]);
 
-  // The status filters apply to what is already loaded.
+  // The layers and status filters apply to what is already loaded.
   useEffect(() => {
-    if (map) return keepDrawn(map, () => PLACE_LAYERS.forEach(drawPlaces));
-  }, [map, show, drawPlaces]);
+    if (map) return keepDrawn(map, drawPlaces);
+  }, [map, show, layers, drawPlaces]);
 
   // The server names each layer that changed; a burst of changes reloads it once.
   const reloads = useRef<Partial<Record<PlaceLayer, number>>>({});
@@ -204,11 +204,21 @@ export function ExploreMap({
     return () => window.clearTimeout(t);
   }, [justUpdated]);
 
+  useEffect(() => {
+    if (map && landed) return keepAnimals(map);
+  }, [map, landed]);
+  useEffect(() => {
+    if (map) return keepDrawn(map, () => inkNames(map, dark));
+  }, [map, dark]);
+
   // --- Wildlife records ---------------------------------------------------------------
 
   useEffect(() => {
-    if (map) return keepDrawn(map, () => showRecords(map, recordTiles(query)));
+    if (map) return keepDrawn(map, () => setRecordTiles(map, recordTiles(query)));
   }, [map, query]);
+  useEffect(() => {
+    if (map) return keepDrawn(map, () => showRecords(map, layers.observations && landed));
+  }, [map, layers.observations, landed]);
 
   const [countAttempt, setCountAttempt] = useState(0);
   useEffect(() => {
@@ -231,35 +241,31 @@ export function ExploreMap({
 
   // --- The map --------------------------------------------------------------------------
 
-  const onReady = useCallback((map: MapLibre) => {
+  const onReady = useCallback((map: MapLibre, arrival: Promise<void>) => {
     addExploreLayers(map, recordTiles(latest.current.query));
-    // Wildlife clusters fade in once their first tiles have loaded.
-    const onTiles = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
-      if (e.sourceId !== "pm-observations" || !e.isSourceLoaded) return;
-      map.off("sourcedata", onTiles);
-      revealLayer(map, "observations");
-    };
-    map.on("sourcedata", onTiles);
+    let open = true;
+    void arrival.then(() => open && setLanded(true));
 
     const reach = window.matchMedia("(pointer: coarse)").matches ? 18 : 6;
-    const open = async (point: { x: number; y: number }) => {
+    const choose = async (point: { x: number; y: number }) => {
       const [marker, ...others] = markersAt(map, point, reach);
       const zoom = map.getZoom();
       if (!marker) {
         // A click on the bare map closes the card. Directions stay until they are closed.
         if (!latest.current.routing) select(null);
-      } else if (others.length) {
-        select({ kind: "several", coords: marker.coords, places: [marker, ...others].map((m) => ({ kind: m.layer as PlaceLayer, props: m.props, coords: m.coords })) });
-      } else if (marker.layer === "observations") {
-        // Records that can't be told apart by zooming in (many at one birding spot, say) are listed.
-        if (!marker.cluster) select({ kind: "observation", id: String(marker.props.id), coords: marker.coords });
-        else if (zoom < 14.5) map.easeTo({ center: marker.coords, zoom: Math.min(zoom + 2.5, 16) });
-        else select({ kind: "cell", coords: marker.coords, z: Math.min(16, Math.floor(zoom)), count: Number(marker.props.count), query: latest.current.query });
-      } else if (marker.cluster) {
-        const source = map.getSource(`pm-${marker.layer}`) as GeoJSONSource;
-        map.easeTo({ center: marker.coords, zoom: (await source.getClusterExpansionZoom(Number(marker.props.cluster_id))) + 0.5 });
+      } else if (marker.kind === "place") {
+        const spots = [marker, ...others].flatMap((m) => (m.kind === "place" ? [{ kind: m.layer, props: m.props, coords: m.coords }] : []));
+        select(spots.length > 1 ? { kind: "several", coords: marker.coords, places: spots } : spots[0]);
+      } else if (marker.kind === "places") {
+        const source = map.getSource("pm-places") as GeoJSONSource;
+        moveCloser(map, marker.coords, (await source.getClusterExpansionZoom(marker.id)) + 0.5);
+      } else if (marker.kind === "record") {
+        select({ kind: "observation", id: marker.id, coords: marker.coords });
+      } else if (zoom < 14.5) {
+        moveCloser(map, marker.coords, Math.min(zoom + 2.5, 16));
       } else {
-        select({ kind: marker.layer, props: marker.props, coords: marker.coords });
+        // Records that can't be told apart by zooming in (many at one birding spot, say) are listed.
+        select({ kind: "cell", coords: marker.coords, z: Math.min(16, marker.z ?? Math.floor(zoom)), count: marker.count, query: latest.current.query });
       }
     };
 
@@ -290,19 +296,17 @@ export function ExploreMap({
     map.on("touchcancel", cancelHold);
     map.on("click", (e) => {
       // Lifting the finger that dropped a pin isn't a tap.
-      if (Date.now() - heldAt > 800) void open(e.point);
+      if (Date.now() - heldAt > 800) void choose(e.point);
     });
 
     setMap(map);
     return () => {
+      open = false;
       cancelHold();
+      setLanded(false);
       setMap(null);
     };
   }, [select]);
-
-  useEffect(() => {
-    if (map) return keepDrawn(map, () => showLayers(map, layers));
-  }, [map, layers]);
 
   useEffect(() => {
     if (map) return keepDrawn(map, () => showMe(map, me?.dot ? me.at : null));
@@ -310,10 +314,15 @@ export function ExploreMap({
 
   // The chosen place is ringed, and kept clear of its card (which covers half the map on a phone).
   const spot = selected?.coords;
-  const bare = selected?.kind === "here";
+  const chosen = selected?.kind === "several" ? selected.places[0] : selected;
+  const place = chosen && "props" in chosen ? chosen : null;
+  const pin = place ? PLACE_ICONS[place.kind] : chosen?.kind === "here" ? "pm-icon-spot" : undefined;
   useEffect(() => {
-    if (map) return keepDrawn(map, () => showSelected(map, spot ?? null, bare));
-  }, [map, spot, bare]);
+    if (map) return keepDrawn(map, () => showSelected(map, spot ?? null, pin));
+  }, [map, spot, pin]);
+  useEffect(() => {
+    if (map) chooseAnimal(map, place && { layer: place.kind, props: place.props, coords: place.coords });
+  }, [map, place]);
   useEffect(() => {
     const card = rootRef.current?.querySelector("[data-map-panel]");
     if (!map || !spot || !card) return;
@@ -352,9 +361,7 @@ export function ExploreMap({
     if (!map) return;
     fetch(`/api/geo?op=bounds&level=${level}&code=${code}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(({ bbox: [west, south, east, north] }: { bbox: number[] }) =>
-        map.fitBounds([[west, south], [east, north]], { padding: coveredEdges(map), maxZoom: 16, duration: 900 }),
-      )
+      .then(({ bbox }: { bbox: number[] }) => map.flyTo({ ...viewOf(map, corners(bbox), { edges: coveredEdges(map) }), duration: 1400 }))
       .catch(() => otherwise?.());
   }, [map]);
   useEffect(() => {
@@ -366,6 +373,10 @@ export function ExploreMap({
     if (p.kind === "place") return select({ kind: "here", coords: [p.lng, p.lat], name: p.name, area: p.parent }, 17);
     select(null);
     fitArea(p.kind, p.code, () => map?.flyTo({ center: [p.lng, p.lat], zoom: p.kind === "barangay" ? 15 : 12 }));
+  };
+  const flyTo = (box: number[]) => {
+    setFiltersOpen(false);
+    map?.flyTo({ ...viewOf(map, corners(box), { edges: coveredEdges(map) }), duration: 1800 });
   };
 
   // --- The viewer's position ------------------------------------------------------------
@@ -385,7 +396,7 @@ export function ExploreMap({
   }, [locate]);
 
   const openNear = () => {
-    const goTo = (at: Point) => map?.flyTo({ center: at, zoom: Math.max(map.getZoom(), 13), duration: 800 });
+    const goTo = (at: Point) => map && moveCloser(map, at, Math.max(map.getZoom(), 13));
     select(null);
     setNear({ from: me?.at ?? null, ofMap: false });
     if (me) return goTo(me.at);
@@ -432,47 +443,59 @@ export function ExploreMap({
       onReset={filtersSet ? resetFilters : undefined}
       live={live}
       precise={precise}
+      onFly={flyTo}
     />
   );
   const layersLabel = (
     <>
-      <Layers className="size-4.5" aria-hidden />
-      <span className="max-sm:sr-only">Layers</span>
-      {filtersSet && <span className="size-2 rounded-full bg-accent" role="img" aria-label="(filters are on)" />}
+      <SlidersHorizontal className="size-4.5" aria-hidden />
+      <span className="max-sm:sr-only low-map:sr-only">Filters</span>
+      {filtersSet && <span className="size-2 rounded-full bg-accent max-sm:absolute max-sm:right-1.5 max-sm:top-1.5 low-map:absolute low-map:right-1.5 low-map:top-1.5" role="img" aria-label="(filters are on)" />}
     </>
+  );
+  const nearMe = (className: string) => (
+    <ToolButton className={className} aria-expanded={Boolean(near)} onClick={() => (near && !selected && !routeTo ? setNear(null) : openNear())}>
+      {locating ? <LoaderCircle className="size-4.5 animate-spin" aria-hidden /> : <MapPinned className="size-4.5 text-accent" aria-hidden />} <span className="low-map:sr-only">Near me</span>
+    </ToolButton>
   );
 
   return (
-    <div ref={rootRef} data-explore-map onKeyDown={onKeyDown} className={cn("relative flex h-full overflow-hidden bg-background", className)}>
+    <div ref={rootRef} data-explore-map onKeyDown={onKeyDown} className={cn("relative flex h-full bg-background lg:overflow-hidden", className)}>
       {sidebar && (
-        <aside className="hidden w-[340px] shrink-0 overflow-y-auto border-r border-border bg-surface p-4 lg:block" aria-label="Map layers and filters">
+        <aside className="hidden w-80 shrink-0 overflow-y-auto border-r border-border bg-surface p-4 lg:block xl:w-[340px]" aria-label="Map layers and filters">
           {panel}
         </aside>
       )}
-      <div className="relative min-w-0 flex-1">
+      <div data-map-area className="relative min-w-0 flex-1">
         <MapCanvas
-          className="absolute inset-0"
+          className="absolute inset-x-0 bottom-[calc(var(--map-foot,0px)*-1)] top-0"
           onReady={onReady}
           center={initialView?.center}
           zoom={initialView?.zoom}
           basemaps
           rotate
           fullscreen={wide ? rootRef : undefined}
+          edges={coveredEdges}
           onLocate={(p) => setMe({ at: rounded(p.lng, p.lat), dot: false })}
           ariaLabel="Map of animals and services in the Philippines"
         />
+        <HoverLabel map={map} chosen={spot} />
 
-        {/* On phones the search box and layers fill the first row, so there is room to type. */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col gap-2 sm:flex-row sm:items-start sm:pr-12">
-          <div className="flex gap-2 sm:contents">
-            <ToolButton className="order-2 lg:hidden sm:order-none" aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>{layersLabel}</ToolButton>
+        {/* The search row, and under it a switch for each layer wherever the sidebar doesn't have them. */}
+        <div data-map-toolbar className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 pt-2.5 low-map:flex-row low-map:flex-wrap">
+          <div className="flex items-start gap-2 px-2.5 sm:pr-16 low-map:pr-0">
+            <ToolButton className="relative sm:order-none order-2 max-sm:w-11 max-sm:justify-center max-sm:px-0 lg:hidden" aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>{layersLabel}</ToolButton>
             <ToolButton className="hidden lg:inline-flex" aria-expanded={sidebar} onClick={() => setSidebar((v) => !v)}>{layersLabel}</ToolButton>
-            <PlaceSearch className="pointer-events-auto min-w-0 flex-1 sm:max-w-xs" inputClassName="h-11 border-border shadow-md sm:h-10" placeholder="Search a place or barangay" keepPicked onSelect={goToPlace} />
+            <PlaceSearch className="pointer-events-auto min-w-0 flex-1 sm:max-w-sm low-map:w-56" inputClassName="h-11 rounded-xl border-border shadow-md sm:h-10" placeholder="Search a place" keepPicked onSelect={goToPlace} />
+            {nearMe("max-sm:hidden")}
           </div>
-          <div className={cn("flex items-start gap-2", cardOpen && "max-sm:hidden")}>
-            <ToolButton aria-expanded={Boolean(near)} onClick={() => (near && !selected && !routeTo ? setNear(null) : openNear())}>
-              {locating ? <LoaderCircle className="size-4.5 animate-spin" aria-hidden /> : <MapPinned className="size-4.5" aria-hidden />} Near me
-            </ToolButton>
+          <div className={cn("edge-fade pointer-events-auto [scrollbar-width:none] flex gap-2 overflow-x-auto px-2.5 pb-2 sm:mr-14 low-map:mr-14 low-map:min-w-0 low-map:flex-1 low-map:pl-0", cardOpen && "max-sm:hidden", sidebar && "lg:hidden")} role="group" aria-label="Layers">
+            {nearMe("rounded-full! sm:hidden")}
+            {LAYER_KEYS.map((key) => (
+              <LayerChip key={key} layer={key} on={layers[key]} count={counts[key]} onToggle={() => setLayers({ ...layers, [key]: !layers[key] })} />
+            ))}
+          </div>
+          <div className={cn("px-2.5 low-map:w-full", cardOpen && "max-sm:hidden low-map:hidden")}>
             <MapNotice
               layers={layers}
               loads={loads}
@@ -545,7 +568,7 @@ function ToolButton({ className, ...props }: ComponentProps<"button">) {
     <button
       type="button"
       className={cn(
-        "pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm shadow-md hover:bg-surface-muted aria-expanded:border-border-strong sm:h-10",
+        "pointer-events-auto inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm font-medium shadow-md transition-colors hover:bg-surface-muted aria-expanded:border-border-strong sm:h-10",
         className,
       )}
       {...props}
@@ -553,7 +576,28 @@ function ToolButton({ className, ...props }: ComponentProps<"button">) {
   );
 }
 
-/** A line beside the toolbar when there is something to say: what failed, why the map is empty, or that it is loading. */
+const inShort = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Shows or hides a layer, and tells what its marks look like and how many there are. */
+function LayerChip({ layer, on, count, onToggle }: { layer: LayerKey; on: boolean; count?: number; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={cn(
+        "flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-border pl-2 pr-3.5 text-sm font-medium shadow-md transition-[background-color,color,opacity] sm:h-10",
+        on ? "bg-surface text-foreground" : "bg-surface-muted text-subtle-foreground [&_img]:opacity-40 [&_img]:grayscale",
+      )}
+    >
+      <LayerIcon layer={layer} className={cn(!on && "opacity-40 grayscale")} />
+      <span className={cn(!on && "line-through")}>{LAYER_SHORT[layer]}</span>
+      {on && count !== undefined && <span className="tabular text-xs font-normal text-muted-foreground">{inShort.format(count)}</span>}
+    </button>
+  );
+}
+
+/** A line under the toolbar when there is something to say: what failed, why the map is empty, or that it is loading. */
 function MapNotice({
   layers,
   loads,
@@ -594,7 +638,7 @@ function MapNotice({
         <p
           // Most loads finish before "Loading…" fades in.
           className={cn(
-            "pointer-events-auto flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs shadow-md animate-fade-in sm:min-h-10",
+            "pointer-events-auto flex w-fit items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-xs shadow-md animate-fade-in",
             slow && "[animation-delay:700ms] [animation-fill-mode:backwards]",
           )}
         >

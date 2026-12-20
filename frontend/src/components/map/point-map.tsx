@@ -24,7 +24,7 @@ export function PointMap({
   approximateMeters,
   zoom = 15,
   className = "h-56",
-  color = "#b8492a",
+  color,
 }: {
   lat: number;
   lng: number;
@@ -40,8 +40,8 @@ export function PointMap({
           type: "geojson",
           data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circle(lng, lat, approximateMeters)] } },
         });
-        map.addLayer({ id: "pm-area-fill", type: "fill", source: "pm-area", paint: { "fill-color": color, "fill-opacity": 0.12 } });
-        map.addLayer({ id: "pm-area-line", type: "line", source: "pm-area", paint: { "line-color": color, "line-width": 2, "line-opacity": 0.7 } });
+        map.addLayer({ id: "pm-area-fill", type: "fill", source: "pm-area", paint: { "fill-color": color ?? "#b8492a", "fill-opacity": 0.16 } });
+        map.addLayer({ id: "pm-area-line", type: "line", source: "pm-area", paint: { "line-color": color ?? "#b8492a", "line-width": 2, "line-opacity": 0.8 } });
       } else {
         new Marker({ element: pinElement(color), anchor: "bottom" }).setLngLat([lng, lat]).addTo(map);
       }
@@ -56,6 +56,7 @@ export function PointMap({
       zoom={approximateMeters ? Math.min(zoom, 14) : zoom}
       geolocate={false}
       embedded
+      tilted
       onReady={onReady}
       ariaLabel={approximateMeters ? "Approximate location" : "Location"}
     />

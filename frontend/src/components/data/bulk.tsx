@@ -44,7 +44,7 @@ export function BulkSelectAll({ formId }: { formId: string }) {
         className="size-[18px] accent-[var(--primary)]"
         onChange={(e) => tick(formId, e.target.checked)}
       />
-      <span className="sm:hidden">Select all</span>
+      <span className="hidden as-cards:inline">Select all</span>
     </label>
   );
 }

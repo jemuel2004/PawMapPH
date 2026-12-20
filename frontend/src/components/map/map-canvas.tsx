@@ -9,37 +9,38 @@ import {
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
-  type LngLatBoundsLike,
   type StyleSpecification,
 } from "maplibre-gl";
-import { Box, RotateCcw } from "lucide-react";
+import { LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { useIsDark } from "@/components/layout/theme";
+import { isDarkNow, useIsDark } from "@/components/layout/theme";
 import { Button } from "@/components/ui/button";
 import { locationError } from "@/hooks/use-my-location";
 import { toast } from "@/utils/toast";
 import { cn } from "@/utils";
-import { BasemapSwitcher } from "./basemap-switcher";
-import { addRelief, keepOwnLayers, readSavedBasemap, repairStyle, saveBasemap, styleFor, styleKey, STYLE_DARK, STYLE_LIGHT, tidyNames, type BasemapId } from "./basemaps";
+import { keepOwnLayers, prepared, readSavedLook, saveLook, styleFor, styleKey, type Look } from "./basemaps";
 import { addMarkerIcons } from "./icons";
+import { controlSlot, MapControls, type Slots } from "./map-controls";
+import { STREETS } from "./style-3d";
+import { cameraLimits, CLOSEST, flyIn, goodFor3d, mayFlyIn, PHILIPPINES, scaleLand, settled, tiltAt, TURN, viewOf, type Edges, type View } from "./view-3d";
 
-export { STYLE_DARK, STYLE_LIGHT };
-export const PH_VIEW: LngLatBoundsLike = [[116.6, 4.6], [127.0, 21.0]];
 const STYLE_TIMEOUT_MS = 20_000;
+const EVEN: Edges = { top: 16, right: 16, bottom: 16, left: 16 };
 
 let workerConfigured = false;
 
-/** Every basemap passes through here on its way to the map. */
-const adjusted = (prev: StyleSpecification | undefined, next: StyleSpecification) => keepOwnLayers(prev, tidyNames(repairStyle(next)));
+/** Sharp enough: the finest screens would have the 3D map draw more than twice the pixels for a difference nobody sees. */
+const sharpness = ({ depth }: Look) => (depth === "flat" ? window.devicePixelRatio : Math.min(window.devicePixelRatio, 2));
+/** From where a map looks at its land. */
+const angle = ({ depth }: Look, zoom: number) => (depth === "flat" ? { pitch: 0, bearing: 0 } : { pitch: tiltAt(zoom), bearing: TURN });
 
 /** Why there is no map: the basemap couldn't be reached, or this browser can't draw maps at all. */
 type Problem = "connection" | "browser";
 
 export function MapCanvas({
   className,
-  bounds = PH_VIEW,
   center,
-  zoom,
+  zoom = 12,
   onReady,
   geolocate = true,
   scale = true,
@@ -47,14 +48,17 @@ export function MapCanvas({
   ariaLabel = "Map",
   basemaps = false,
   rotate = false,
+  tilted = false,
+  edges,
   fullscreen,
   onLocate,
 }: {
   className?: string;
-  bounds?: LngLatBoundsLike;
+  /** Where the map opens; without it, the whole country. */
   center?: [number, number];
   zoom?: number;
-  onReady?: (map: MapLibre) => void | Promise<void> | (() => void);
+  /** Called once the map can be drawn on. `landed` resolves when the camera has arrived where the map opens. */
+  onReady?: (map: MapLibre, landed: Promise<void>) => void | Promise<void> | (() => void);
   geolocate?: boolean;
   /** Show the distance scale (small previews leave it out). */
   scale?: boolean;
@@ -65,10 +69,14 @@ export function MapCanvas({
   embedded?: boolean;
   /** Names the map for screen readers. */
   ariaLabel?: string;
-  /** Show the map-type picker (street, satellite, hybrid, terrain and, with `rotate`, 3D). */
+  /** Show the map-type picker (map, satellite, hybrid, streets, terrain). */
   basemaps?: boolean;
-  /** Allow rotating and tilting, with a compass that resets north. */
+  /** Allow turning and tilting, with the 3D view. The map opens in 3D where the device is up to it. */
   rotate?: boolean;
+  /** For a small map: seen at an angle, with the land in relief and buildings, where the device is up to it. */
+  tilted?: boolean;
+  /** What covers the map at its sides, in pixels, so the whole country can be shown clear of it. */
+  edges?: (map: MapLibre) => Edges;
   /** Element shown full screen by the full-screen button (adds the button). */
   fullscreen?: RefObject<HTMLElement | null>;
   /** The viewer's position each time the locate button finds it ([lng, lat], accuracy in metres). */
@@ -76,28 +84,22 @@ export function MapCanvas({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
-  const readyRef = useRef(onReady);
-  const locateCb = useRef(onLocate);
+  const latest = useRef({ onReady, onLocate, edges });
   const dark = useIsDark();
-  const darkRef = useRef(dark);
-  // Keep the latest callbacks (and theme) without re-creating the map when they change.
+  // Keep the latest callbacks without re-creating the map when they change.
   useLayoutEffect(() => {
-    readyRef.current = onReady;
-    locateCb.current = onLocate;
-    darkRef.current = dark;
+    latest.current = { onReady, onLocate, edges };
   });
-  const [basemap, setBasemap] = useState<BasemapId>(() => {
-    const saved = basemaps ? readSavedBasemap() : "default";
-    return saved === "3d" && !rotate ? "default" : saved;
-  });
-  const basemapRef = useRef(basemap);
-  /** The flat map type to go back to from 3D. */
-  const flatRef = useRef<BasemapId>(basemap === "3d" ? "default" : basemap);
+  const [look, setLook] = useState<Look>(() => (basemaps ? readSavedLook(rotate) : { type: "default", depth: tilted && goodFor3d() ? "tilted" : "flat" }));
+  const lookRef = useRef(look);
   const styleRef = useRef<string | null>(null);
-  /** The style being shown: its address, or for imagery the style itself. */
+  /** The style being shown: its address, or the style itself where it is ours. */
   const styleShown = useRef<StyleSpecification | string>("");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loaded, setLoaded] = useState(false);
+  /** There is something to see. Until then the globe stays out of sight rather than appear in pieces. */
+  const [drawn, setDrawn] = useState(false);
+  const [controls, setControls] = useState<{ map: MapLibre; slots: Slots; whole: () => void } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -106,27 +108,32 @@ export function MapCanvas({
       setWorkerUrl("/vendor/maplibre-gl-worker.mjs");
       workerConfigured = true;
     }
-    const initialDark = document.documentElement.getAttribute("data-theme")
-      ? document.documentElement.getAttribute("data-theme") === "dark"
-      : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    styleRef.current = styleKey(basemapRef.current, initialDark);
-    styleShown.current = styleFor(basemapRef.current, initialDark);
+    const [opening, night] = [lookRef.current, isDarkNow()];
+    styleRef.current = styleKey(opening, night);
+    styleShown.current = styleFor(opening, night);
+    const { limits, constrain } = cameraLimits();
 
     let map: MapLibre;
     try {
       map = new MapLibre({
         container: container.current,
         style: styleShown.current,
-        transformStyle: adjusted,
-        ...(center ? { center, zoom: zoom ?? 12 } : { bounds, fitBoundsOptions: { padding: 16 } }),
+        transformStyle: prepared(opening, night),
+        center: center ?? [122, 12],
+        zoom: center ? zoom : 5,
+        ...angle(opening, center ? zoom : 5),
         attributionControl: false,
         dragRotate: rotate,
         pitchWithRotate: rotate,
-        maxPitch: 70,
+        touchPitch: rotate,
+        maxPitch: 75,
+        maxZoom: CLOSEST,
+        transformConstrain: constrain,
+        pixelRatio: sharpness(opening),
+        // Smooth edges for buildings and columns, where the screen isn't fine enough to hide the steps.
+        canvasContextAttributes: { antialias: (rotate || tilted) && window.devicePixelRatio < 1.5 },
         cooperativeGestures: embedded,
         locale: { "Map.Title": ariaLabel },
-        maxBounds: [[108, -4], [136, 28]],
-        minZoom: 3.5,
       });
     } catch {
       // MapLibre throws synchronously when the browser can't create a WebGL context.
@@ -136,9 +143,15 @@ export function MapCanvas({
     }
     mapRef.current = map;
     if (!rotate) map.touchZoomRotate.disableRotation();
-    // Credits are written out where they fit, and folded behind an (i) button on small maps.
-    map.addControl(new AttributionControl({ compact: embedded || undefined }), "bottom-right");
-    // Unfolded they cover the map-type picker, so they start folded.
+    /** Where the camera last stood to show the whole country. */
+    let overview: View | null = null;
+    const whole = () => (overview = viewOf(map, PHILIPPINES, { edges: latest.current.edges?.(map) ?? EVEN, ...angle(lookRef.current, 5) }));
+    if (!center) map.jumpTo(whole());
+
+    // Credits fold behind an (i) button: at once where they would cover much of the map, else after a while.
+    map.addControl(new AttributionControl({ compact: embedded || rotate || undefined }), "bottom-right");
+    const { clientWidth, clientHeight } = map.getContainer();
+    const roomy = !embedded && clientWidth > 640 && clientHeight > 420;
     const foldCredits = () => {
       const credits = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact");
       if (!credits) return;
@@ -146,16 +159,19 @@ export function MapCanvas({
       credits.removeAttribute("open");
       map.off("sourcedata", foldCredits);
     };
-    map.on("sourcedata", foldCredits);
-    map.once("load", () => map.off("sourcedata", foldCredits));
-    map.addControl(new NavigationControl({ showCompass: rotate, visualizePitch: rotate }), "top-right");
-    if (rotate) {
-      // On phones the compass appears once there is something to turn back (globals.css).
-      const markTurned = () => map.getContainer().toggleAttribute("data-turned", Math.abs(map.getBearing()) > 0.5 || map.getPitch() > 0.5);
-      map.on("rotate", markTurned);
-      map.on("pitch", markTurned);
+    const folding = roomy ? window.setTimeout(foldCredits, 9000) : undefined;
+    if (!roomy) {
+      map.on("sourcedata", foldCredits);
+      map.once("load", () => map.off("sourcedata", foldCredits));
     }
-    if (fullscreen?.current) map.addControl(new FullscreenControl({ container: fullscreen.current }), "top-right");
+
+    // One column at the right, our own buttons among MapLibre's.
+    const [view, depth, type] = [controlSlot(), controlSlot(), controlSlot()];
+    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    if (rotate) {
+      map.addControl(view, "top-right");
+      map.addControl(depth, "top-right");
+    }
     if (geolocate) {
       const control = new GeolocateControl({
         positionOptions: { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
@@ -165,21 +181,20 @@ export function MapCanvas({
       });
       map.addControl(control, "top-right");
       control.on("geolocate", (e) =>
-        locateCb.current?.({ lng: e.coords.longitude, lat: e.coords.latitude, accuracy: e.coords.accuracy }),
+        latest.current.onLocate?.({ lng: e.coords.longitude, lat: e.coords.latitude, accuracy: e.coords.accuracy }),
       );
       control.on("error", locationError);
       control.on("outofmaxbounds", () => toast.info("You seem to be outside the area this map covers."));
     }
+    if (fullscreen?.current) map.addControl(new FullscreenControl({ container: fullscreen.current }), "top-right");
+    if (basemaps) {
+      map.addControl(type, "top-right");
+      setControls({ map, slots: { view: view.el, depth: depth.el, type: type.el }, whole: () => map.flyTo({ ...whole(), duration: 1600 }) });
+    }
     if (scale) map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     addMarkerIcons(map);
-
-    // Relief and the 3D camera are added after each style finishes loading.
-    let reliefFailures = 0;
-    map.on("style.load", () => {
-      const id = basemapRef.current;
-      if (id === "terrain" || id === "3d") addRelief(map, id, darkRef.current);
-      if (id === "3d" && map.getPitch() < 30) map.easeTo({ pitch: 60, bearing: map.getBearing() || -20, duration: 1400 });
-    });
+    map.on("zoom", () => scaleLand(map));
+    map.on("style.load", () => scaleLand(map));
 
     // Our own layers go on as soon as the style is there, without waiting for its tiles.
     let cleanup: (() => void) | undefined;
@@ -188,10 +203,12 @@ export function MapCanvas({
       window.clearTimeout(late);
       setProblem(null);
       setLoaded(true);
-      const result = readyRef.current?.(map);
+      void settled(map, 2500).then(() => mapRef.current === map && setDrawn(true));
+      const flies = !center && opening.depth === "globe" && mayFlyIn();
+      const result = latest.current.onReady?.(map, flies ? flyIn(map, limits, whole()) : Promise.resolve());
       if (typeof result === "function") cleanup = result;
     });
-    let refused = false;
+    let [refused, reliefFailures] = [false, 0];
     map.on("error", (e) => {
       const err = e.error as { url?: string } | undefined;
       if (!err?.url) {
@@ -203,85 +220,91 @@ export function MapCanvas({
           map.setStyle(styleShown.current, { transformStyle: keepOwnLayers, diff: false });
         }
       }
-      // A missing tile leaves a gap; without the style there is no map.
-      if (err?.url && err.url === styleShown.current) {
+      // A missing tile leaves a gap; without the style, or the streets our own style is made of, there is no map.
+      if (err?.url && (err.url === styleShown.current || err.url === STREETS)) {
         window.clearTimeout(late);
         setProblem("connection");
       }
-      // Satellite or terrain tiles failing repeatedly: fall back to the standard map.
-      if (basemapRef.current !== "default" && /arcgisonline|elevation-tiles/.test(err?.url ?? "") && ++reliefFailures === 6) {
+      // Satellite or elevation tiles failing repeatedly: fall back to the standard map.
+      const { type, depth } = lookRef.current;
+      if ((type !== "default" || depth !== "flat") && /arcgisonline|elevation-tiles/.test(err?.url ?? "") && ++reliefFailures === 6) {
         toast.warning("That map type isn't available right now", { description: "Switched back to the standard map." });
-        setBasemap("default");
+        setLook({ type: "default", depth: "flat" });
       }
     });
 
-    const ro = new ResizeObserver(() => map.resize());
+    // While it shows the whole country, it still does when the map changes its size (a phone turned, say).
+    const ro = new ResizeObserver(() => {
+      const at = map.getCenter();
+      const resting = overview && !map.isMoving() && Math.abs(map.getZoom() - overview.zoom) < 0.05 && Math.hypot(at.lng - overview.center.lng, at.lat - overview.center.lat) < 0.2;
+      map.resize();
+      if (resting) map.jumpTo(whole());
+    });
     ro.observe(container.current);
     return () => {
       ro.disconnect();
       window.clearTimeout(late);
+      window.clearTimeout(folding);
       cleanup?.();
-      map.remove();
       mapRef.current = null;
+      map.remove();
+      setControls(null);
     };
     // The map is created once (and again when someone retries); view props only apply initially.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  // Swap the basemap with the theme or the chosen map type, keeping our data layers.
+  // Swap the style with the theme or the chosen look, keeping our data layers.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
-    const key = styleKey(basemap, dark);
+    const key = styleKey(look, dark);
     if (styleRef.current === key) return;
-    const leaving3d = styleRef.current?.startsWith("3d:") && basemap !== "3d";
+    const before = lookRef.current.depth;
     styleRef.current = key;
-    basemapRef.current = basemap;
-    if (map.getTerrain()) map.setTerrain(null);
-    styleShown.current = styleFor(basemap, dark);
-    map.setStyle(styleShown.current, { transformStyle: adjusted, diff: false });
-    if (leaving3d) map.easeTo({ pitch: 0, bearing: rotate ? map.getBearing() : 0, duration: 800 });
-  }, [dark, loaded, basemap, rotate]);
+    lookRef.current = look;
+    styleShown.current = styleFor(look, dark);
+    map.setPixelRatio(sharpness(look));
+    map.setStyle(styleShown.current, { transformStyle: prepared(look, dark), diff: false });
+    if (before === look.depth) return;
+    const lean = () => map.easeTo({ ...angle(look, map.getZoom()), duration: look.depth === "flat" ? 800 : 1400 });
+    if (look.depth === "flat") lean();
+    else map.once("style.load", lean); // Into 3D once there is something to rise.
+  }, [dark, loaded, look]);
 
   const retry = () => {
     setProblem(null);
     setLoaded(false);
+    setDrawn(false);
     setAttempt((n) => n + 1);
   };
-  const chooseBasemap = (id: BasemapId) => {
-    if (id !== "3d") flatRef.current = id;
-    setBasemap(id);
-    saveBasemap(id);
-  };
-  const toggle3d = () => chooseBasemap(basemap === "3d" ? flatRef.current : "3d");
+  const raised = look.depth === "globe";
 
   return (
-    <div className={cn("relative overflow-hidden bg-surface-sunken", className)}>
-      {/* Sized with height, not inset: MapLibre's unlayered CSS sets position: relative on
-          this element, which beats Tailwind's layered utilities. */}
-      <div ref={container} className="h-full w-full" />
-      {basemaps && loaded && !problem && (
-        <BasemapSwitcher value={basemap} onChange={chooseBasemap} allow3d={rotate} className="absolute bottom-9 right-2.5 z-10" />
+    <div className={cn("relative overflow-hidden bg-surface-sunken", className)} data-sky={raised ? (dark ? "night" : "day") : undefined}>
+      <div className={cn("h-full w-full transition-opacity duration-700", raised && !drawn && "opacity-0")}>
+        {/* Sized with height, not inset: MapLibre's unlayered CSS sets position: relative on
+            this element, which beats Tailwind's layered utilities. Its classes never change here,
+            as React would then take away the ones MapLibre adds. */}
+        <div ref={container} className="h-full w-full" />
+      </div>
+      {controls && loaded && !problem && (
+        <MapControls
+          {...controls}
+          look={look}
+          onLook={(next) => {
+            setLook(next);
+            saveLook(next, rotate);
+          }}
+          rotate={rotate}
+          onWhole={controls.whole}
+        />
       )}
-      {/* One tap to tilt the map into 3D (terrain and buildings) and back, above the map-type picker. */}
-      {basemaps && rotate && loaded && !problem && (
-        <button
-          type="button"
-          onClick={toggle3d}
-          aria-pressed={basemap === "3d"}
-          aria-label="3D view"
-          title={basemap === "3d" ? "Back to the flat map" : "Tilt the map in 3D, with terrain and buildings"}
-          className={cn(
-            "absolute bottom-[5.5rem] right-2.5 z-10 flex h-11 items-center gap-1 rounded-xl border px-2.5 text-xs font-bold shadow-md transition-[background-color,box-shadow,transform] duration-150 hover:shadow-lg active:scale-[0.97] sm:h-10",
-            basemap === "3d" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground",
-          )}
-        >
-          <Box className="size-4" aria-hidden /> 3D
-        </button>
-      )}
-      {!loaded && !problem && (
+      {!problem && (raised ? !drawn : !loaded) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status">
-          <span className="animate-shimmer rounded-md bg-surface px-3 py-1.5 text-xs text-muted-foreground shadow-sm">Loading map…</span>
+          <span className="flex animate-fade-in items-center gap-2 rounded-full bg-surface px-4 py-2 text-xs font-medium text-muted-foreground shadow-md">
+            <LoaderCircle className="size-4 animate-spin text-primary" aria-hidden /> Loading map…
+          </span>
         </div>
       )}
       {problem && (

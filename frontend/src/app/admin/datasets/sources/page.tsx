@@ -60,7 +60,7 @@ export default async function SourcesPage() {
               </p>
             )}
             {s.citation && <p className="mt-2 text-xs text-muted-foreground">Cite as: {s.citation}</p>}
-            {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">Visit source <ExternalLink className="size-3.5" /></a>}
+            {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="tap mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">Visit source <ExternalLink className="size-3.5" /></a>}
           </li>
         ))}
       </ul>

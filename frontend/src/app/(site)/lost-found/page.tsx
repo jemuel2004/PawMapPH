@@ -86,10 +86,10 @@ export default async function LostFoundPage({ searchParams }: { searchParams: Pr
                           {labelOf(LF_KIND_LABELS, r.kind)}
                         </Badge>
                       </div>
-                      <div className="p-3.5 sm:p-4">
-                        <h2 className="truncate text-base font-semibold">{title}</h2>
-                        <p className="mt-0.5 truncate text-sm text-muted-foreground">{[r.breed, r.color].filter(Boolean).join(" · ")}</p>
-                        <p className="mt-2.5 truncate text-xs text-subtle-foreground">{[formatDate(r.event_date), r.place].filter(Boolean).join(" · ")}</p>
+                      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
+                        <h2 className="line-clamp-2 text-base font-semibold">{title}</h2>
+                        <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{[r.breed, r.color].filter(Boolean).join(" · ")}</p>
+                        <p className="mt-auto line-clamp-2 pt-2.5 text-xs text-subtle-foreground">{[formatDate(r.event_date), r.place].filter(Boolean).join(" · ")}</p>
                       </div>
                     </Link>
                   </li>

@@ -34,7 +34,7 @@ export function Logo({ href = "/", className, markClassName, subtitle, src, onCl
     <Link href={href} onClick={onClick} className={cn("flex items-center gap-2.5 rounded-md", className)}>
       <BrandMark src={src} className={cn("size-8", markClassName)} />
       <span className="flex flex-col leading-none">
-        <span className="font-display text-xl font-bold leading-none text-foreground">
+        <span className="whitespace-nowrap font-display text-xl font-bold leading-none text-foreground">
           AniMap<span className="text-xs font-semibold text-primary"> PH</span>
         </span>
         {subtitle && <span className="mt-1 whitespace-nowrap text-2xs font-medium text-muted-foreground">{subtitle}</span>}

@@ -7,8 +7,8 @@ import { cn } from "@/utils";
 
 /**
  * The card for a chosen place, directions or places nearby. It floats beside the map on wide
- * screens and sits along its bottom edge on phones, low enough to leave the map in view; a
- * longer one can be raised.
+ * screens and sits along its bottom edge on phones (behind the tab bar, for which it leaves room),
+ * low enough to leave the map in view; a longer one can be raised.
  */
 export function MapPanel({
   label,
@@ -65,9 +65,10 @@ export function MapPanel({
       onFocus={() => (focused.current = true)}
       onBlur={(e) => (focused.current = e.currentTarget.contains(e.relatedTarget))}
       className={cn(
-        "absolute inset-x-0 bottom-0 z-10 flex animate-fade-up flex-col overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-lg outline-none",
-        tall ? "max-h-[calc(100%-4.5rem)]" : "max-h-[50%]",
-        "sm:inset-x-auto sm:bottom-8 sm:left-3 sm:max-h-[calc(100%-6.5rem)] sm:w-[360px] sm:rounded-xl sm:border",
+        "absolute inset-x-0 bottom-[calc(var(--map-foot,0px)*-1)] z-10 flex animate-fade-up flex-col overflow-hidden rounded-t-2xl border-t border-border bg-surface pb-[calc(var(--map-foot,0px)+0.5rem)] shadow-lg outline-none",
+        tall ? "max-h-[calc(100%-4.5rem+var(--map-foot,0px))]" : "max-h-[calc(50%+var(--map-foot,0px)+0.5rem)]",
+        "sm:inset-x-auto sm:bottom-8 sm:left-3 sm:max-h-[calc(100%-6.5rem)] sm:w-[360px] sm:rounded-xl sm:border sm:pb-0",
+        "low-map:inset-x-auto low-map:bottom-2 low-map:left-2.5 low-map:max-h-[calc(100%-4.25rem)] low-map:w-[340px] low-map:rounded-xl low-map:border low-map:pb-0",
       )}
     >
       <header className="flex shrink-0 items-start gap-0.5 border-b border-border py-1.5 pl-4 pr-1.5">
@@ -101,13 +102,16 @@ function PanelButton({ label, className, ...props }: ComponentProps<"button"> & 
   );
 }
 
-/** The map's edges that the search bar and an open card cover, as padding for camera moves. */
+/** The map's edges that the toolbar, the controls and an open card cover, as room to keep free in camera moves. */
 export function coveredEdges(map: MapLibre) {
   const container = map.getContainer();
   const box = container.getBoundingClientRect();
-  const card = container.closest("[data-explore-map]")?.querySelector("[data-map-panel]")?.getBoundingClientRect();
-  const padding = { top: 88, right: 64, bottom: 48, left: 32 };
-  if (card && card.width > box.width * 0.75) padding.bottom += box.bottom - card.top;
+  const inMap = (part: string) => container.closest("[data-explore-map]")?.querySelector(part)?.getBoundingClientRect();
+  const [area, toolbar, card] = [inMap("[data-map-area]") ?? box, inMap("[data-map-toolbar]"), inMap("[data-map-panel]")];
+  // A pin stands above its place, so the top needs the most room. On a small map it can't all be spared.
+  // Below the area the map goes on behind the tab bar.
+  const padding = { top: Math.min((toolbar ? toolbar.bottom - box.top : 0) + 44, box.height * 0.3), right: 60, bottom: 40 + box.bottom - area.bottom, left: 28 };
+  if (card && card.width > box.width * 0.75) padding.bottom = 40 + box.bottom - card.top;
   else if (card) padding.left += card.right - box.left;
   return padding;
 }

@@ -58,13 +58,13 @@ export default async function AnimalsPage({ searchParams }: { searchParams: Prom
                   <li key={s.id}>
                     <Link href={`/animals/${s.slug}`} className={photoCard}>
                       <AnimalPhoto src={s.image_url} alt={name} className="aspect-[4/3] w-full" />
-                      <div className="p-3.5 sm:p-4">
-                        <h2 className="truncate text-base font-semibold leading-snug">{name}</h2>
+                      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
+                        <h2 className="line-clamp-2 text-balance text-base font-semibold leading-snug">{name}</h2>
                         <p className="mt-0.5 truncate text-sm italic text-muted-foreground">
                           {s.rank !== "SPECIES" && s.rank !== "SUBSPECIES" ? <span className="not-italic">{s.rank.charAt(0) + s.rank.slice(1).toLowerCase()} </span> : null}
                           {s.scientific_name}
                         </p>
-                        <div className="mt-3 flex items-center justify-between gap-2">
+                        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-3">
                           {s.iucn_status ? <IucnBadge value={s.iucn_status} short /> : <span className="text-xs text-subtle-foreground">{s.category}</span>}
                           <span className="tabular text-xs text-muted-foreground">{formatNumber(s.observation_count)} records</span>
                         </div>

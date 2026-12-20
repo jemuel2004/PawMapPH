@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
+import { cn } from "@/utils";
 import { ROLE_HOME, type Role } from "@pawmap/shared/constants";
 import { SignOutMenuItem } from "./sign-out";
 import { ThemeMenuItems } from "./theme";
@@ -30,11 +31,15 @@ export function UserMenu({ user, compact, inDashboard }: { user: MenuUser; compa
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex items-center gap-2 rounded-full p-0.5 pr-1 transition-[background-color,scale] duration-150 hover:bg-surface-muted active:scale-[0.97] data-[state=open]:bg-surface-muted lg:pr-3"
+        className={cn(
+          "flex items-center gap-2 rounded-full p-0.5 pr-1 transition-[background-color,scale] duration-150 hover:bg-surface-muted active:scale-[0.97] data-[state=open]:bg-surface-muted",
+          !compact && (inDashboard ? "xl:pr-3" : "lg:pr-3"),
+        )}
       >
         <Avatar name={user.fullName} src={user.avatarUrl} />
         {!compact && (
-          <span className="hidden max-w-36 truncate text-sm font-medium lg:block">{user.fullName.split(" ")[0]}</span>
+          // A dashboard's bar has its menus in it as well, so there the name waits for a wider screen.
+          <span className={cn("hidden max-w-36 truncate text-sm font-medium", inDashboard ? "xl:block" : "lg:block")}>{user.fullName.split(" ")[0]}</span>
         )}
         <span className="sr-only"> account menu</span>
       </DropdownMenuTrigger>

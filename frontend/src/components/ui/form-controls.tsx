@@ -10,7 +10,7 @@ const control =
   "aria-invalid:animate-shake aria-invalid:border-danger aria-invalid:focus:ring-[color-mix(in_srgb,var(--danger)_20%,transparent)]";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(control, "h-10 px-3.5", className)} {...props} />;
+  return <input className={cn(control, "h-10 text-ellipsis px-3.5", className)} {...props} />;
 }
 
 export function Textarea({ className, rows = 4, ...props }: ComponentProps<"textarea">) {
@@ -87,10 +87,10 @@ export function Field({
   const Label = htmlFor ? "label" : "p";
   return (
     <div className={cn("space-y-2", className)} {...(!htmlFor && { role: "group", "aria-labelledby": id })}>
-      <Label {...(htmlFor ? { htmlFor } : { id })} className="flex items-baseline gap-1.5 text-sm font-medium text-foreground">
+      <Label {...(htmlFor ? { htmlFor } : { id })} className="block text-sm font-medium text-foreground">
         {label}
-        {required && <><span className="text-danger" aria-hidden>*</span><span className="sr-only">(required)</span></>}
-        {optional && <span className="text-xs font-normal text-subtle-foreground">Optional</span>}
+        {required && <>{" "}<span className="ml-0.5 text-danger" aria-hidden>*</span><span className="sr-only">(required)</span></>}
+        {optional && <>{" "}<span className="ml-0.5 whitespace-nowrap text-xs font-normal text-subtle-foreground">Optional</span></>}
       </Label>
       {children}
       {error ? (

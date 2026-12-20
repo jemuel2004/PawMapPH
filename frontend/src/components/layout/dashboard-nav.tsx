@@ -144,7 +144,7 @@ function Count({ value }: { value?: number | null }) {
 // Top bar links and menu buttons: pills that tint on hover. The current one is
 // marked by a mint highlight that slides from the previous section to it.
 const pill =
-  "group relative inline-flex h-9 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium text-muted-foreground outline-none xl:h-10 xl:px-4 " +
+  "group relative inline-flex h-9 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium text-muted-foreground outline-none xl:h-10 xl:px-4 " +
   "transition-[background-color,color] duration-150 hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus " +
   "data-[state=open]:bg-surface-muted data-[state=open]:text-foreground";
 const pillCurrent = "text-primary hover:bg-transparent hover:text-primary data-[state=open]:bg-transparent data-[state=open]:text-primary";
@@ -188,7 +188,7 @@ export function TopNav({ area, permissions, counts }: { area: NavArea; permissio
   const menus = sections.filter((g) => g.label);
   return (
     <N.Root aria-label={SUBTITLE[area]} delayDuration={60} className="hidden h-full lg:block [&>div]:h-full">
-      <N.List className="flex h-full items-center gap-1 xl:gap-2">
+      <N.List className="flex h-full items-center gap-0.5 xl:gap-2">
         {sections.flatMap((group) =>
           group.label
             ? [
@@ -293,7 +293,7 @@ export function MobileNav({ area, permissions, counts, logoUrl }: { area: NavAre
   return (
     <D.Root open={open} onOpenChange={setOpen}>
       <D.Trigger
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-foreground transition-colors duration-150 hover:bg-surface-muted lg:hidden"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-foreground transition-colors duration-150 hover:bg-surface-muted lg:hidden"
         aria-label="Open navigation"
       >
         <Menu className="size-5" />
@@ -301,7 +301,7 @@ export function MobileNav({ area, permissions, counts, logoUrl }: { area: NavAre
       <SheetContent side="left" title="Navigation" className="on-nav w-72 border-border bg-nav">
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <DashboardBrand area={area} logoUrl={logoUrl} onNavigate={close} />
-          <D.Close className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground" aria-label="Close navigation">
+          <D.Close className="rounded-md p-2.5 text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground" aria-label="Close navigation">
             <X className="size-5" />
           </D.Close>
         </div>
@@ -319,7 +319,7 @@ export function MobileNav({ area, permissions, counts, logoUrl }: { area: NavAre
                         onClick={close}
                         aria-current={on ? "page" : undefined}
                         className={cn(
-                          "flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors duration-150",
+                          "flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors duration-150 pointer-coarse:h-11",
                           on ? "bg-primary-soft font-medium text-primary" : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
                         )}
                       >

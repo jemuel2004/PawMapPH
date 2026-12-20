@@ -62,7 +62,7 @@ export default async function BackupsPage() {
           {backups.length === 0 ? (
             <EmptyState icon={<DatabaseBackup />} title="No backups yet" description={canCreate ? "Make the first one now. Daily backups start once the worker is running." : "Daily backups start once the worker is running."} />
           ) : (
-            <Table>
+            <Table fits="md">
               <THead>
                 <tr>
                   <TH>Backup</TH>
@@ -91,7 +91,7 @@ export default async function BackupsPage() {
                       <TD>
                         {v ? (
                           <details className="text-sm">
-                            <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                            <summary className="tap flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
                               {v.ok ? <CircleCheck className="size-4 text-success" aria-hidden /> : <CircleX className="size-4 text-danger" aria-hidden />}
                               <span>{v.ok ? `Restored in ${v.seconds} s` : "Restore failed"}</span>
                               <span className="text-xs text-subtle-foreground">· {formatRelative(b.verified_at!)}</span>

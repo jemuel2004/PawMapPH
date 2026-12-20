@@ -77,7 +77,7 @@ export default async function AdoptionsPage({ searchParams }: { searchParams: Pr
                     </TD>
                     <TD>
                       {r.adopter_name}
-                      <span className="block text-xs text-subtle-foreground">{r.reference_code ? `Application ${r.reference_code}` : "In-person adoption"}</span>
+                      <span className="block text-xs text-subtle-foreground">{r.reference_code ? <>Application <span className="whitespace-nowrap">{r.reference_code}</span></> : "In-person adoption"}</span>
                     </TD>
                     <TD label="Adopted" className="whitespace-nowrap text-muted-foreground">{formatDate(r.adopted_on)}</TD>
                     <TD label="Fee" className="tabular whitespace-nowrap text-muted-foreground">{r.fee_paid ? formatPeso(Number(r.fee_paid)) : "—"}</TD>

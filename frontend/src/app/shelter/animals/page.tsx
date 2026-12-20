@@ -79,7 +79,7 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
               action={canCreate && <Link href="/shelter/animals/new" className={buttonClass("secondary", "sm")}><Plus /> Record an intake</Link>}
             />
           ) : (
-            <Table>
+            <Table fits="md">
               <THead>
                 <tr>
                   <SortHeader field="name" defaultDir="asc">Animal</SortHeader>
@@ -96,7 +96,7 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
                       <Link href={`/shelter/animals/${a.id}`} className="group flex items-center gap-3">
                         <AnimalPhoto photoId={a.photo} type={a.animal_type} alt={a.name} className="size-10 shrink-0 rounded-md" sizes="sm" />
                         <span className="min-w-0">
-                          <span className="block font-medium group-hover:underline">{a.name}{a.code && <span className="ml-1.5 font-mono text-xs font-normal text-subtle-foreground">{a.code}</span>}</span>
+                          <span className="block font-medium group-hover:underline">{a.name}{a.code && <span className="ml-1.5 whitespace-nowrap font-mono text-xs font-normal text-subtle-foreground">{a.code}</span>}</span>
                           <span className="block text-xs text-muted-foreground">
                             {labelOf(SHELTER_ANIMAL_TYPES, a.animal_type)}{a.breed ? `, ${a.breed}` : ""} · {labelOf(SEX_LABELS, a.sex)} · {labelOf(AGE_GROUP_LABELS, a.age_group)}
                           </span>
@@ -107,9 +107,9 @@ export default async function ShelterAnimals({ searchParams }: { searchParams: P
                     <TD><ConditionBadge value={a.condition} /></TD>
                     <TD>
                       {a.listing_status ? (
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <ListingStatusBadge value={a.listing_status} />
-                          {a.applications > 0 && can(user, "shelter_applications.view") && <Link href={`/shelter/applications?animal=${a.id}`} className="text-xs text-primary hover:underline">{a.applications} open</Link>}
+                          {a.applications > 0 && can(user, "shelter_applications.view") && <Link href={`/shelter/applications?animal=${a.id}`} className="whitespace-nowrap text-xs text-primary hover:underline">{a.applications} open</Link>}
                         </span>
                       ) : a.status === "in_care" && can(user, "shelter_listings.create") ? (
                         <Link href={`/shelter/listings/new?animal=${a.id}`} className="text-sm text-primary hover:underline">Create listing</Link>

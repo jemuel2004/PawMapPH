@@ -8,7 +8,7 @@ export function Switch({ className, ...props }: ComponentProps<typeof S.Root>) {
   return (
     <S.Root
       className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-border-strong transition-colors",
+        "tap relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-border-strong transition-colors",
         "data-[state=checked]:bg-primary disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}

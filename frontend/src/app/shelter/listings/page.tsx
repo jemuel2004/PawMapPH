@@ -78,7 +78,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <Link href={`/shelter/listings/${l.id}`} className="font-medium hover:underline">{l.name}</Link>
-                        <p className="truncate text-sm text-muted-foreground">{l.headline}</p>
+                        <p className="line-clamp-2 text-sm text-muted-foreground">{l.headline}</p>
                       </div>
                       {canEdit && <ListingMenu id={l.id} name={l.name} status={l.status} publicVisible={verified} inList />}
                     </div>

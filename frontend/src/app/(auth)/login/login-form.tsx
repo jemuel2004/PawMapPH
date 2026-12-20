@@ -67,7 +67,7 @@ export function LoginForm({ next, demo, supportEmail }: { next?: string; demo: D
         </Field>
         <div className="flex justify-end">
           <Popover>
-            <PopoverTrigger className="link-grow text-sm text-primary">Forgot your password?</PopoverTrigger>
+            <PopoverTrigger className="tap link-grow text-sm text-primary">Forgot your password?</PopoverTrigger>
             <PopoverContent align="end" className="w-72 text-sm">
               <p className="font-medium">Resetting your password</p>
               <p className="mt-1 text-muted-foreground">

@@ -1,7 +1,7 @@
 "use client";
 
 import { ChartColumn, ChartNoAxesColumn, Table2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import {
   Bar,
   BarChart as RBarChart,
@@ -74,7 +74,8 @@ export function ChartFrame({
   series: Series[];
   children: ReactNode;
   className?: string;
-  height?: number;
+  /** "auto": as tall as what is in it. */
+  height?: number | "auto";
   empty?: string;
 }) {
   const [table, setTable] = useState(false);
@@ -100,7 +101,7 @@ export function ChartFrame({
       </div>
       <div className="px-2 pb-3 pt-2 sm:px-3">
         {!hasData ? (
-          <div className="flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground" style={{ height }}>
+          <div className="flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground" style={{ height: height === "auto" ? 160 : height }}>
             <ChartNoAxesColumn className="size-7 stroke-[1.5] text-subtle-foreground" aria-hidden />
             {empty ?? "No data for this period yet"}
           </div>
@@ -167,34 +168,35 @@ export function ColumnChart({
   );
 }
 
-/** Ranked horizontal bars (provinces, species). Category labels sit on the axis. */
+/**
+ * Ranked horizontal bars (provinces, species): a name stands beside its bar, or above it where the
+ * card is narrow, so long names never run into each other. Each bar says its own value.
+ */
 export function BarList({
-  title, description, data, valueLabel, height, className, labelWidth = 130, empty,
+  title, description, data, valueLabel, className, labelWidth = 130, empty,
 }: {
-  title: string; description?: ReactNode; data: { label: string; value: number }[]; valueLabel: string; height?: number;
+  title: string; description?: ReactNode; data: { label: string; value: number }[]; valueLabel: string;
   className?: string; labelWidth?: number; empty?: string;
 }) {
   const rows: Datum[] = data.map((d) => ({ label: d.label, value: d.value }));
-  const h = height ?? Math.max(160, data.length * 32 + 20);
+  const most = Math.max(1, ...data.map((d) => d.value));
   return (
-    <ChartFrame title={title} description={description} data={rows} series={[{ key: "value", label: valueLabel }]} height={h} className={className} empty={empty}>
-      <ResponsiveContainer width="100%" height="100%">
-        <RBarChart data={rows} layout="vertical" margin={{ top: 0, right: 40, bottom: 0, left: 0 }} barCategoryGap="22%">
-          <CartesianGrid horizontal={false} stroke="var(--chart-grid)" />
-          <XAxis type="number" tick={tick} tickLine={false} axisLine={false} tickFormatter={(v: number) => compact.format(v)} allowDecimals={false} />
-          <YAxis type="category" dataKey="label" tick={{ ...tick, fill: "var(--muted-foreground)", fontSize: 13 }} tickLine={false} axisLine={{ stroke: "var(--chart-axis)" }} width={labelWidth} interval={0} />
-          <Tooltip cursor={{ fill: "var(--surface-muted)" }} content={(p) => <TooltipBox {...(p as TooltipContentProps<number, string>)} />} />
-          <Bar
-            dataKey="value"
-            name={valueLabel}
-            fill={SERIES[0]}
-            maxBarSize={20}
-            radius={[0, 4, 4, 0]}
-            isAnimationActive={false}
-            label={{ position: "right", fill: "var(--muted-foreground)", fontSize: 12, formatter: (v: unknown) => compact.format(Number(v)) }}
-          />
-        </RBarChart>
-      </ResponsiveContainer>
+    <ChartFrame title={title} description={description} data={rows} series={[{ key: "value", label: valueLabel }]} height="auto" className={className} empty={empty}>
+      <ol className="@container pb-1.5 pt-1" style={{ "--names": `${labelWidth}px` } as CSSProperties}>
+        {data.map((d) => (
+          <li
+            key={d.label}
+            title={`${d.label}: ${formatNumber(d.value)} ${valueLabel.toLowerCase()}`}
+            className="grid items-center gap-x-3 rounded-md px-2 transition-colors duration-150 hover:bg-surface-muted max-@sm:py-1.5 @sm:grid-cols-[var(--names)_1fr]"
+          >
+            <span className="min-w-0 text-[0.8125rem] leading-snug text-muted-foreground @sm:py-1.5 @sm:text-right">{d.label}</span>
+            <span className="flex items-center gap-2 max-@sm:mt-1 @sm:min-h-8 @sm:self-stretch @sm:border-l @sm:border-[var(--chart-axis)]">
+              <span className="h-5 rounded-r-[4px] [print-color-adjust:exact]" style={{ width: `calc((100% - 3rem) * ${d.value / most})`, background: SERIES[0] }} aria-hidden />
+              <span className="tabular text-xs text-muted-foreground">{compact.format(d.value)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
     </ChartFrame>
   );
 }

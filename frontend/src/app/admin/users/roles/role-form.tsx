@@ -105,7 +105,7 @@ export function RoleForm({ role, start, standard }: {
                   {actionsOf(m).length > 1 && (
                     <button
                       type="button"
-                      className="rounded text-xs text-primary hover:underline lg:mt-1"
+                      className="tap rounded text-xs text-primary hover:underline lg:mt-1"
                       aria-label={`${all ? "Clear all" : "Choose all"}: ${m.label}`}
                       onClick={() => change((next) => actionsOf(m).forEach((a) => (all ? next.delete(keyOf(m, a)) : next.add(keyOf(m, a)))))}
                     >

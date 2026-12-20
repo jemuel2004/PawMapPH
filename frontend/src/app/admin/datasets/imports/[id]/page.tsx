@@ -111,8 +111,8 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                 </tbody>
               </Table>
               <div className="flex justify-between px-5 py-3 text-sm">
-                {page > 1 ? <Link className="text-primary hover:underline" href={`?${new URLSearchParams({ ...(code ? { code } : {}), page: String(page - 1) })}`}>← Previous</Link> : <span />}
-                {errors.length === 50 ? <Link className="text-primary hover:underline" href={`?${new URLSearchParams({ ...(code ? { code } : {}), page: String(page + 1) })}`}>Next →</Link> : <span />}
+                {page > 1 ? <Link className="tap text-primary hover:underline" href={`?${new URLSearchParams({ ...(code ? { code } : {}), page: String(page - 1) })}`}>← Previous</Link> : <span />}
+                {errors.length === 50 ? <Link className="tap text-primary hover:underline" href={`?${new URLSearchParams({ ...(code ? { code } : {}), page: String(page + 1) })}`}>Next →</Link> : <span />}
               </div>
             </>
           )}

@@ -18,6 +18,7 @@ function authorLabel(e: TimelineEntry, viewerId: string, viewer: "reporter" | "s
 }
 
 export function RescueTimeline({ entries, viewerId, viewer }: { entries: TimelineEntry[]; viewerId: string; viewer: "reporter" | "staff" }) {
+  if (!entries.length) return <p className="text-sm text-muted-foreground">No updates yet.</p>;
   return (
     <ol className="relative space-y-5 border-l border-border pl-5">
       {entries.map((e) => (

@@ -14,13 +14,14 @@ const variants = {
   link: "text-primary underline-offset-4 hover:underline px-0 h-auto active:scale-100",
 } as const;
 
+/** The small ones are larger on touch screens, where a finger has to hit them. */
 const sizes = {
-  xs: "h-7 px-2 text-xs gap-1 rounded-md",
-  sm: "h-9 px-3 text-sm gap-1.5 rounded-lg",
+  xs: "h-7 px-2 text-xs gap-1 rounded-md pointer-coarse:h-9 pointer-coarse:px-3",
+  sm: "h-9 px-3 text-sm gap-1.5 rounded-lg pointer-coarse:h-10",
   md: "h-10 px-4 text-sm gap-2 rounded-lg",
   lg: "h-12 px-6 text-base gap-2 rounded-xl",
   icon: "size-10 rounded-lg",
-  "icon-sm": "size-9 rounded-lg",
+  "icon-sm": "size-9 rounded-lg pointer-coarse:size-10",
 } as const;
 
 export type ButtonProps = ComponentProps<"button"> & {

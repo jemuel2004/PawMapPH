@@ -63,7 +63,7 @@ export default async function AdminRecords({ searchParams }: { searchParams: Pro
           {rows.length === 0 ? (
             <EmptyState title="No records match" description="Clear a filter or search by a different name." />
           ) : (
-            <Table>
+            <Table fits="xl">
               <THead>
                 <tr>
                   {canVerify && <TH className="w-10"><BulkSelectAll formId="bulk-records" /></TH>}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck, HeartHandshake, MapPin, MapPinned, Maximize2, PawPrint, Search, Siren, Stethoscope, Truck } from "lucide-react";
-import { LAYER_LABELS, type LayerKey } from "@/components/map/explore-layers";
+import { LAYER_LABELS, type LayerKey } from "@/components/map/layers";
 import { LazyPreviewMap } from "@/components/map/lazy";
 import { PawScene } from "@/components/scene/paw-scene";
 import { ListingCard } from "@/components/shared/listing-card";

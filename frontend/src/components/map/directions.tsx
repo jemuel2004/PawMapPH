@@ -1,6 +1,6 @@
 "use client";
 
-import { LngLat, LngLatBounds, type GeoJSONSource, type Map as MapLibre, type MapLayerMouseEvent } from "maplibre-gl";
+import { LngLat, type GeoJSONSource, type Map as MapLibre, type MapLayerMouseEvent } from "maplibre-gl";
 import { Bike, Car, Eye, Footprints, Navigation, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -8,8 +8,9 @@ import { Skeleton } from "@/components/ui/layout-bits";
 import { useFetched } from "@/hooks/use-fetched";
 import { formatDistance } from "@pawmap/shared/format";
 import { cn, directionsUrl, streetViewUrl } from "@/utils";
-import { keepDrawn } from "./basemaps";
+import { firstName, keepDrawn, UNDER_LABELS } from "./basemaps";
 import { coveredEdges, MapPanel } from "./map-panel";
+import { viewOf } from "./view-3d";
 
 type TravelMode = "driving" | "walking" | "cycling";
 type Point = [lng: number, lat: number];
@@ -36,7 +37,7 @@ const SOURCE = "pm-route";
 const LAYERS = ["pm-route-alt", "pm-route-touch", "pm-route-casing", "pm-route-line", "pm-route-ends"];
 const isLine: ["==", ["geometry-type"], "LineString"] = ["==", ["geometry-type"], "LineString"];
 
-/** Draws the routes under the markers: the chosen one in blue, alternatives in grey. */
+/** Draws the routes: the chosen one in blue, alternatives in grey. */
 function drawRoutes(map: MapLibre, routes: Route[], selected: number, origin: Point, target: RouteTarget) {
   const data: GeoJSON.FeatureCollection = {
     type: "FeatureCollection",
@@ -49,10 +50,11 @@ function drawRoutes(map: MapLibre, routes: Route[], selected: number, origin: Po
   const source = map.getSource(SOURCE) as GeoJSONSource | undefined;
   if (source) return source.setData(data);
   map.addSource(SOURCE, { type: "geojson", data });
-  const before = map.getLayer("pm-observations-clusters") ? "pm-observations-clusters" : undefined;
+  // On the ground, under the names.
+  const before = firstName(map);
   const line = (id: string, chosen: boolean, color: string, width: number, opacity = 1) =>
     map.addLayer({
-      id, type: "line", source: SOURCE, filter: ["all", isLine, chosen ? ["get", "selected"] : ["!", ["get", "selected"]]],
+      id, type: "line", source: SOURCE, metadata: UNDER_LABELS, filter: ["all", isLine, chosen ? ["get", "selected"] : ["!", ["get", "selected"]]],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": color, "line-width": width, "line-opacity": opacity },
     }, before);
@@ -141,9 +143,7 @@ export function Directions({
   // Frame the fastest route in the part of the map the card leaves free.
   useEffect(() => {
     if (!map || !routes?.length) return;
-    const bounds = new LngLatBounds();
-    for (const c of routes[0].geometry.coordinates) bounds.extend(c as Point);
-    map.fitBounds(bounds, { padding: coveredEdges(map), maxZoom: 16, duration: 900 });
+    map.flyTo({ ...viewOf(map, routes[0].geometry.coordinates as Point[], { edges: coveredEdges(map) }), duration: 1200 });
   }, [map, routes]);
 
   return (

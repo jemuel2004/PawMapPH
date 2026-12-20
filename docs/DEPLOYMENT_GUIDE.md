@@ -58,7 +58,7 @@ Both images are built from the **repository root** (they need `shared/` and `pac
 | `BACKEND_URL` | yes | `http://backend:4000` | Where the web app server reaches the API. Read at runtime, so one image works in every environment. |
 | `APP_URL` | yes | `https://pawmap.example.ph` | The public address. Shared-link previews, `/sitemap.xml` and `/robots.txt` use it. Read at runtime. |
 | `PAWMAP_DEMO` | no | empty | `1` lists the demo accounts on the sign-in page. Leave empty in production. |
-| `NEXT_PUBLIC_MAP_STYLE_LIGHT` / `_DARK` / `_STREETS` | no | MapLibre style URL | **Build-time** (compiled into the browser bundle): pass as Docker build args. Default: OpenFreeMap Positron, Dark Matter and Liberty (the Streets, Terrain and 3D map types). |
+| `NEXT_PUBLIC_MAP_STYLE_LIGHT` / `_DARK` / `_STREETS` | no | MapLibre style URL | **Build-time** (compiled into the browser bundle): pass as Docker build args. Default: OpenFreeMap Positron and Dark Matter (the flat map) and Liberty (the Streets and Terrain map types). The 3D map's own style is in the code (`frontend/src/components/map/style-3d.ts`). |
 
 ### Map services
 

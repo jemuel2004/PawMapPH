@@ -99,7 +99,7 @@ export function EventRow({ event: e }: { event: NotificationEvent }) {
   const { onSubmit, pending: saving, errors, field } = useActionForm(updateNotificationEvent, { onSuccess: () => setEditing(false) });
   return (
     <li className="px-5 py-4">
-      <div className="flex items-start gap-4">
+      <div className="grid grid-cols-[auto_1fr] items-start gap-x-4 sm:grid-cols-[auto_1fr_auto]">
         <Switch
           checked={enabled}
           disabled={pending}
@@ -114,8 +114,8 @@ export function EventRow({ event: e }: { event: NotificationEvent }) {
           aria-label={`Send "${e.name}"`}
           className="mt-0.5"
         />
-        <div className="min-w-0 flex-1"><EventText event={e} editing={editing} /></div>
-        <div className="flex shrink-0 gap-1">
+        <div className="min-w-0"><EventText event={e} editing={editing} /></div>
+        <div className="flex gap-1 max-sm:col-start-2 max-sm:-ml-2 max-sm:mt-1">
           <Button variant="ghost" size="icon-sm" onClick={() => start(async () => toastResult(await sendTestNotification(e.key)))} disabled={pending} aria-label={`Send a test of ${e.name} to yourself`} title="Send a test to yourself"><Send /></Button>
           <Button variant="ghost" size="icon-sm" onClick={() => setEditing((v) => !v)} aria-label={`Edit ${e.name}`} aria-expanded={editing}><Pencil /></Button>
         </div>

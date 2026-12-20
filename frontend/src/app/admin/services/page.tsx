@@ -65,7 +65,7 @@ export default async function AdminServices({ searchParams }: { searchParams: Pr
         </FilterBar>
         <PendingRegion className="overflow-hidden rounded-xl border border-border bg-surface">
           {rows.length === 0 ? <EmptyState title="No listings match" /> : (
-            <Table>
+            <Table fits="lg">
               <THead><tr>{canVerify && <TH className="w-10"><BulkSelectAll formId="bulk-vets" /></TH>}<TH>Listing</TH><TH>Location</TH><TH>Phone</TH><TH>Last confirmed</TH><TH>Status</TH></tr></THead>
               <tbody>
                 {rows.map((v) => (

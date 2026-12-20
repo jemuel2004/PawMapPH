@@ -1,10 +1,12 @@
 "use client";
 
-import { LngLatBounds, Popup, type GeoJSONSource, type Map as MapLibre } from "maplibre-gl";
+import { Popup, type GeoJSONSource, type Map as MapLibre, type Offset } from "maplibre-gl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keepDrawn } from "./basemaps";
+import { PIN_LAYOUT } from "./explore-layers";
 import { MapCanvas } from "./map-canvas";
+import { viewOf } from "./view-3d";
 
 export type ResultPoint = { id: string; lat: number; lng: number; label: string; kind: "shelter" | "service" | "rescue" | "home"; href?: string };
 
@@ -12,6 +14,13 @@ const collection = (points: ResultPoint[]): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
   features: points.map(({ lat, lng, ...properties }) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties })),
 });
+
+/** Where a place's name goes, around the pin that stands there. */
+const BY_THE_PIN: Offset = {
+  top: [0, 8], "top-left": [0, 8], "top-right": [0, 8],
+  bottom: [0, -50], "bottom-left": [0, -50], "bottom-right": [0, -50],
+  left: [20, -30], right: [-20, -30], center: [0, 0],
+};
 
 /**
  * Map of the current result page. The list item being pointed at is ringed on the map; choosing a
@@ -31,14 +40,14 @@ export function ResultsMap({ points, activeId, className = "h-full", embedded = 
   const onReady = useCallback((map: MapLibre) => {
     map.addSource("pm-results", { type: "geojson", data: collection([]) });
     map.addSource("pm-active", { type: "geojson", data: collection([]) });
+    // On the ground, white around green, so the ring shows on light and dark maps.
+    for (const [id, width, color] of [["pm-active-edge", 7, "#ffffff"], ["pm-active-ring", 3.5, "#1d5c4d"]] as const) {
+      map.addLayer({ id, type: "circle", source: "pm-active", paint: { "circle-radius": 15, "circle-opacity": 0, "circle-stroke-width": width, "circle-stroke-color": color, "circle-pitch-alignment": "map" } });
+    }
     map.addLayer({
       id: "pm-results-points", type: "symbol", source: "pm-results",
-      layout: { "icon-image": ["match", ["get", "kind"], "shelter", "pm-icon-shelter", "rescue", "pm-icon-rescue", "home", "pm-icon-home", "pm-icon-service"], "icon-allow-overlap": true },
+      layout: { ...PIN_LAYOUT, "icon-image": ["match", ["get", "kind"], "shelter", "pm-icon-shelter", "rescue", "pm-icon-rescue", "home", "pm-icon-home", "pm-icon-service"] },
     });
-    // White around green, so the ring shows on light and dark maps.
-    for (const [id, width, color] of [["pm-active-edge", 6, "#ffffff"], ["pm-active-ring", 3, "#1d5c4d"]] as const) {
-      map.addLayer({ id, type: "circle", source: "pm-active", paint: { "circle-radius": 18, "circle-opacity": 0, "circle-stroke-width": width, "circle-stroke-color": color } });
-    }
     map.on("click", "pm-results-points", (e) => {
       const feature = e.features?.[0];
       if (!feature) return;
@@ -55,7 +64,7 @@ export function ResultsMap({ points, activeId, className = "h-full", embedded = 
           router.push(href);
         });
       }
-      popup.current ??= new Popup({ offset: 18, maxWidth: "260px" });
+      popup.current ??= new Popup({ offset: BY_THE_PIN, maxWidth: "260px" });
       popup.current
         .setLngLat((feature.geometry as GeoJSON.Point).coordinates as [number, number])
         .setDOMContent(name)
@@ -77,9 +86,8 @@ export function ResultsMap({ points, activeId, className = "h-full", embedded = 
     popup.current?.remove(); // It may name a place that is no longer shown.
     const shown = JSON.parse(key) as ResultPoint[];
     if (shown.length) {
-      const bounds = new LngLatBounds();
-      for (const p of shown) bounds.extend([p.lng, p.lat]);
-      map.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: 600 });
+      // Room above for the pins, and at the right for the controls.
+      map.easeTo({ ...viewOf(map, shown.map((p) => [p.lng, p.lat]), { edges: { top: 76, right: 64, bottom: 32, left: 32 }, maxZoom: 14 }), duration: 700 });
     }
     return keepDrawn(map, () => (map.getSource("pm-results") as GeoJSONSource).setData(collection(shown)));
   }, [map, key]);
@@ -92,5 +100,5 @@ export function ResultsMap({ points, activeId, className = "h-full", embedded = 
     return keepDrawn(map, () => (map.getSource("pm-active") as GeoJSONSource).setData(collection(p ? [p] : [])));
   }, [map, activeId, key]);
 
-  return <MapCanvas className={className} onReady={onReady} geolocate={false} embedded={embedded} ariaLabel="Map of results" />;
+  return <MapCanvas className={className} onReady={onReady} geolocate={false} embedded={embedded} tilted ariaLabel="Map of results" />;
 }

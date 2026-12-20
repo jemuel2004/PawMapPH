@@ -54,7 +54,7 @@ export default async function AdminLostFound({ searchParams }: { searchParams: P
           {rows.length === 0 ? (
             <EmptyState title="No posts here" />
           ) : (
-            <Table>
+            <Table fits="xl">
               <THead><tr><TH>Post</TH><TH>Pet</TH><TH>Area</TH><TH>Posted by</TH><TH>Date</TH><TH>Status</TH>{canModerate && <TH className="text-right">Actions</TH>}</tr></THead>
               <tbody>
                 {rows.map((l) => (
@@ -68,7 +68,7 @@ export default async function AdminLostFound({ searchParams }: { searchParams: P
                         </div>
                       </div>
                     </TD>
-                    <TD>{l.pet_name ?? labelOf(PET_TYPES, l.animal_type)}<span className="block text-xs text-muted-foreground">{[l.breed, l.color].filter(Boolean).join(" · ")}</span></TD>
+                    <TD className="min-w-44">{l.pet_name ?? labelOf(PET_TYPES, l.animal_type)}<span className="block text-xs text-muted-foreground">{[l.breed, l.color].filter(Boolean).join(" · ")}</span></TD>
                     <TD className="max-w-44 truncate text-muted-foreground">{l.place || "—"}</TD>
                     <TD className="text-muted-foreground">{l.reporter}{l.responses > 0 && <span className="block text-xs">{l.responses} {l.responses === 1 ? "response" : "responses"}</span>}</TD>
                     <TD className="whitespace-nowrap text-muted-foreground">{formatDate(l.event_date)}<span className="block text-xs">posted {formatRelative(l.created_at)}</span></TD>

@@ -1,7 +1,6 @@
 "use client";
 
 import { Popover } from "radix-ui";
-import { Layers2 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/utils";
 import { BASEMAPS, IMAGERY_THUMB, type BasemapId } from "./basemaps";
@@ -22,58 +21,36 @@ function Thumb({ id }: { id: BasemapId }) {
   }
   const looks: Record<string, string> = {
     default:
-      "[background:linear-gradient(115deg,transparent_45%,var(--surface)_45%,var(--surface)_50%,transparent_50%),linear-gradient(25deg,transparent_62%,var(--surface)_62%,var(--surface)_65%,transparent_65%),var(--surface-sunken)]",
+      "[background:radial-gradient(ellipse_38%_52%_at_34%_36%,#dcebbb_0_70%,#a7cf87_99%,transparent_100%),radial-gradient(ellipse_32%_26%_at_68%_76%,#dcebbb_0_60%,#a7cf87_99%,transparent_100%),linear-gradient(#6fcbd6,#2f7fb8)]",
     streets:
       "[background:linear-gradient(115deg,transparent_44%,#f6c95c_44%,#f6c95c_50%,transparent_50%),linear-gradient(25deg,transparent_60%,#fff_60%,#fff_64%,transparent_64%),radial-gradient(circle_at_22%_30%,#bfe3b4_0_18%,transparent_19%),#f3eee4]",
     terrain:
       "[background:radial-gradient(circle_at_30%_35%,#c8b48e_0_14%,transparent_32%),radial-gradient(circle_at_70%_65%,#a99671_0_12%,transparent_30%),linear-gradient(135deg,#dfe8cf,#c5d6ad_45%,#b9c79b)]",
-    "3d": "[background:linear-gradient(to_bottom,#a8cbe8_0_35%,transparent_35%),linear-gradient(160deg,#cfdcb8,#a9b98a)]",
   };
-  return (
-    <span className={cn(base, looks[id])}>
-      {id === "3d" && (
-        <span className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-end gap-0.5" aria-hidden>
-          <span className="h-4 w-2.5 rounded-[2px] bg-white/85 shadow-sm" />
-          <span className="h-6 w-3 rounded-[2px] bg-white shadow-sm" />
-          <span className="h-3 w-2.5 rounded-[2px] bg-white/80 shadow-sm" />
-        </span>
-      )}
-    </span>
-  );
+  return <span className={cn(base, looks[id])} />;
 }
 
-/** Floating map-type picker: Map, Streets, Satellite, Hybrid, Terrain and (where allowed) 3D. */
-export function BasemapSwitcher({ value, onChange, allow3d, className }: { value: BasemapId; onChange: (id: BasemapId) => void; allow3d: boolean; className?: string }) {
+/** The map-type picker: a small picture of the type shown, which opens all of them. */
+export function BasemapSwitcher({ value, onChange }: { value: BasemapId; onChange: (id: BasemapId) => void }) {
   const [open, setOpen] = useState(false);
-  const options = BASEMAPS.filter((b) => allow3d || b.id !== "3d");
   const current = BASEMAPS.find((b) => b.id === value) ?? BASEMAPS[0];
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        className={cn(
-          "group flex items-center gap-2 rounded-xl border border-border bg-surface p-1 text-xs font-medium shadow-md transition-[box-shadow,transform] hover:shadow-lg active:scale-[0.98] sm:pr-2.5",
-          className,
-        )}
-        aria-label={`Map type: ${current.label}. Change map type`}
-      >
-        <span className="block size-9 shrink-0 sm:size-8">
-          <Thumb id={value} />
-        </span>
-        <span className="flex items-center gap-1 max-sm:hidden">
-          <Layers2 className="size-3.5 text-muted-foreground" aria-hidden />
-          {current.label}
-        </span>
+      <Popover.Trigger aria-label={`Map type: ${current.label}. Change map type`} title="Map type" data-map-type className="p-1!">
+        <Thumb id={value} />
       </Popover.Trigger>
-      <Popover.Portal>
+      {/* Full screen shows only what is inside the element that fills it. */}
+      <Popover.Portal container={open ? (document.fullscreenElement as HTMLElement | null) : undefined}>
         <Popover.Content
-          side="top"
+          side="left"
           align="end"
-          sideOffset={8}
-          className="z-50 w-[288px] rounded-xl border border-border bg-surface p-3 shadow-lg data-[state=open]:animate-scale-in"
+          sideOffset={10}
+          collisionPadding={12}
+          className="z-50 w-[min(288px,calc(100vw-24px))] rounded-2xl border border-border bg-surface p-3 shadow-lg data-[state=open]:animate-scale-in"
         >
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle-foreground">Map type</p>
+          <p className="mb-2 text-sm font-semibold">Map type</p>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Map type">
-            {options.map((b) => (
+            {BASEMAPS.map((b) => (
               <button
                 key={b.id}
                 type="button"

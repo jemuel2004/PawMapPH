@@ -34,7 +34,7 @@ export default async function CategoriesPage() {
       />
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
-        <Table>
+        <Table fits="md">
           <THead>
             <tr>
               <TH>Category</TH>

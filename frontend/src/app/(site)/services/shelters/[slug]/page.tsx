@@ -50,7 +50,7 @@ export default async function ShelterPage({ params }: { params: Promise<{ slug: 
             {!s.accepts_intake && <Badge tone="warning">Not accepting new animals</Badge>}
           </div>
         </div>
-        <CorrectionLink target="shelter" id={s.id} label={s.name} />
+        <CorrectionLink target="shelter" id={s.id} label={s.name} className="max-sm:-ml-3 max-sm:self-start" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -97,7 +97,7 @@ export default async function ShelterPage({ params }: { params: Promise<{ slug: 
             </Panel>
           )}
           <Panel title="Contact">
-            <ul className="space-y-2.5 text-sm">
+            <ul className="tap-list space-y-2.5 text-sm pointer-coarse:space-y-4">
               {s.operating_hours && <li><span className="text-muted-foreground">Hours: </span>{s.operating_hours}</li>}
               {s.phone && <li><a href={telHref(s.phone)} className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" /> {s.phone}</a></li>}
               {s.email && <li><a href={`mailto:${s.email}`} className="flex items-center gap-2 text-primary hover:underline"><Mail className="size-4" /> {s.email}</a></li>}

@@ -38,7 +38,7 @@ export default async function AdminAdoptions({ searchParams }: { searchParams: P
   if (tab === "listings") {
     const rows = listings;
     body = rows.length === 0 ? <EmptyState title="No listings match" /> : (
-      <Table>
+      <Table fits="md">
         <THead><tr><TH>Animal</TH><TH>Shelter</TH><TH>Fee</TH><TH>Applications</TH><TH>Published</TH><TH>Status</TH>{canModerate && <TH className="text-right">Actions</TH>}</tr></THead>
         <tbody>
           {rows.map((l) => (
@@ -58,14 +58,14 @@ export default async function AdminAdoptions({ searchParams }: { searchParams: P
   } else {
     const rows = applications;
     body = rows.length === 0 ? <EmptyState title="No applications match" /> : (
-      <Table>
+      <Table fits="md">
         <THead><tr><TH>Application</TH><TH>Applicant</TH><TH>Animal</TH><TH>Shelter</TH><TH>Submitted</TH><TH>Status</TH></tr></THead>
         <tbody>
           {rows.map((a) => {
             const stale = a.stale;
             return (
               <TR key={a.id}>
-                <TD className="font-mono text-xs">{a.reference_code}</TD>
+                <TD className="whitespace-nowrap font-mono text-xs">{a.reference_code}</TD>
                 <TD>{a.applicant}</TD>
                 <TD label="Animal">{a.animal}</TD>
                 <TD className="text-muted-foreground">{a.shelter}</TD>

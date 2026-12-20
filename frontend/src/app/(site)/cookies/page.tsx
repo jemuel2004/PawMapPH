@@ -29,7 +29,7 @@ const GROUPS: { title: string; note: string; icon: LucideIcon; tone: TileTone; i
     tone: "blue",
     items: [
       { name: "pawmap_theme", purpose: "Light or dark mode", lasts: "1 year" },
-      { name: "pawmap.basemap", purpose: "The map type you picked last (browser storage)", lasts: "Until you clear it" },
+      { name: "pawmap.map-view", purpose: "The map type you picked last (browser storage)", lasts: "Until you clear it" },
       { name: "pawmap-dismissed-…", purpose: "Announcements you closed while signed out (browser storage)", lasts: "Until you clear it" },
     ],
   },

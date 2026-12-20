@@ -77,7 +77,7 @@ export default async function RescueHistory({ searchParams }: { searchParams: Pr
           ) : rows.length === 0 ? (
             <EmptyState icon={<RotateCcwClock />} title={p.q || outcome ? "No cases match" : "No closed cases yet"} description={p.q || outcome ? "Clear the filters to see all your cases." : "Cases you resolve appear here."} />
           ) : (
-            <Table>
+            <Table fits="md">
               <THead>
                 <tr>
                   <TH>Case</TH>

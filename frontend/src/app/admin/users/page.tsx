@@ -70,7 +70,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
         </FilterBar>
         <PendingRegion className="overflow-hidden rounded-xl border border-border bg-surface">
           {rows.length === 0 ? <EmptyState title="No accounts match" /> : (
-            <Table>
+            <Table fits="md">
               <THead><tr><SortHeader field="name">Name</SortHeader><TH>Role</TH><TH>Status</TH><SortHeader field="login">Last sign-in</SortHeader><SortHeader field="joined">Joined</SortHeader></tr></THead>
               <tbody>
                 {rows.map((u) => (

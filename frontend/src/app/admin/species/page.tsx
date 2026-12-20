@@ -51,7 +51,7 @@ export default async function AdminSpecies({ searchParams }: { searchParams: Pro
           {rows.length === 0 ? (
             <EmptyState title="No species match" />
           ) : (
-            <Table>
+            <Table fits="md">
               <THead>
                 <tr>
                   <SortHeader field="name">Species</SortHeader>

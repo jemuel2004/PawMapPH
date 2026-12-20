@@ -60,7 +60,7 @@ export default async function AdminShelters({ searchParams }: { searchParams: Pr
         </FilterBar>
         <PendingRegion className="overflow-hidden rounded-xl border border-border bg-surface">
           {rows.length === 0 ? <EmptyState title="No shelters match" /> : (
-            <Table>
+            <Table fits="lg">
               <THead><tr><TH>Shelter</TH><TH>Location</TH><TH>Capacity</TH><TH>Managers</TH><TH>Source</TH><TH>Status</TH></tr></THead>
               <tbody>
                 {rows.map((s) => {

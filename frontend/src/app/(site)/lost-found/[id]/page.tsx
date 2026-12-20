@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/services/auth";
 import { can } from "@pawmap/shared/permissions";
 import { LF_AGE_LABELS, LF_KIND_LABELS, LF_LOCATION_LABELS, PET_TYPES, SEX_LABELS, SIZE_LABELS } from "@pawmap/shared/constants";
 import { formatDate, formatDistance, formatRelative } from "@pawmap/shared/format";
-import { labelOf, telHref } from "@/utils";
+import { cn, labelOf, telHref } from "@/utils";
 import { ContactForm, OwnerActions } from "./actions-client";
 import { api } from "@/services/api-client";
 import { cache } from "react";
@@ -79,7 +79,7 @@ export default async function LostFoundDetail({ params }: { params: Promise<{ id
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           <div className="grid gap-2">
-            <AnimalPhoto photoId={r.photos[0]} type={r.animal_type} alt={title} sizes="lg" className="aspect-[4/3] w-full rounded-2xl border border-border shadow-xs" />
+            <AnimalPhoto photoId={r.photos[0]} type={r.animal_type} alt={title} sizes="lg" className={cn("w-full rounded-2xl border border-border shadow-xs", r.photos.length ? "aspect-[4/3]" : "aspect-[5/2]")} />
             {r.photos.length > 1 && (
               <div className="grid grid-cols-4 gap-2">
                 {r.photos.slice(1).map((p) => (

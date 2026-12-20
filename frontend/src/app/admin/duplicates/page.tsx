@@ -31,7 +31,7 @@ function RecordSide({ s, label }: { s: Side; label: string }) {
   return (
     <div className="min-w-0 rounded-md border border-border p-3 text-sm">
       <p className="mb-1 text-xs font-medium text-muted-foreground">{label}</p>
-      <Link href={`/admin/records/${s.id}`} className="font-medium hover:underline">#{s.id} · {s.name}</Link>
+      <Link href={`/admin/records/${s.id}`} className="tap font-medium hover:underline">#{s.id} · {s.name}</Link>
       <p className="truncate text-xs italic text-muted-foreground">{s.sci}</p>
       <dl className="mt-2 grid grid-cols-[88px_1fr] gap-x-2 gap-y-0.5 text-xs">
         <dt className="text-muted-foreground">Observed</dt><dd>{s.date ? formatDate(s.date) : "—"}</dd>
@@ -123,7 +123,7 @@ export default async function DuplicatesPage({ searchParams }: { searchParams: P
                     {[{ id: d.a_id, ref: d.a_ref, st: d.a_status, at: d.a_created, desc: d.a_desc }, { id: d.b_id, ref: d.b_ref, st: d.b_status, at: d.b_created, desc: d.b_desc }].map((x) => (
                       <div key={x.id} className="rounded-md border border-border p-3 text-sm">
                         <div className="flex items-center gap-2">
-                          <Link href={`/admin/rescues/${x.id}`} className="font-medium hover:underline">{x.ref}</Link>
+                          <Link href={`/admin/rescues/${x.id}`} className="tap font-medium hover:underline">{x.ref}</Link>
                           <RescueStatusBadge value={x.st} />
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(x.at)}</p>

@@ -1,21 +1,28 @@
-import type { ExpressionSpecification, FilterSpecification, LayerSpecification, Map as MapLibre, SourceSpecification, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, LayerSpecification, Map as MapLibre, SourceSpecification, StyleSpecification, TransformStyleFunction } from "maplibre-gl";
 import { preferenceStorage } from "@/utils/cookie-consent";
+import { DEM, HEIGHT_TINT, labelled, SKY, style3d } from "./style-3d";
+import { goodFor3d, landScale } from "./view-3d";
 
 /**
  * Map types. All are free and need no API key: OpenFreeMap vector styles, Esri
  * World Imagery for satellite views, and the AWS open terrain tiles for relief
  * and 3D. "default" is the clean data map that follows light and dark mode.
  */
-export type BasemapId = "default" | "streets" | "satellite" | "hybrid" | "terrain" | "3d";
+export type BasemapId = "default" | "streets" | "satellite" | "hybrid" | "terrain";
 
 export const BASEMAPS: { id: BasemapId; label: string; hint: string }[] = [
   { id: "default", label: "Map", hint: "Clean map for seeing markers" },
-  { id: "streets", label: "Streets", hint: "Roads, buildings and places" },
   { id: "satellite", label: "Satellite", hint: "Aerial imagery" },
   { id: "hybrid", label: "Hybrid", hint: "Imagery with roads and names" },
+  { id: "streets", label: "Streets", hint: "Roads, buildings and places" },
   { id: "terrain", label: "Terrain", hint: "Mountains and valleys" },
-  { id: "3d", label: "3D", hint: "Tilted view with terrain and buildings" },
 ];
+
+/**
+ * How deep a map looks: "flat" from above; "tilted" at an angle, with buildings, for small maps; or
+ * "globe", with real mountains on a round earth. Every map type can be seen flat or on the globe.
+ */
+export type Look = { type: BasemapId; depth: "flat" | "tilted" | "globe" };
 
 export const STYLE_LIGHT = process.env.NEXT_PUBLIC_MAP_STYLE_LIGHT || "https://tiles.openfreemap.org/styles/positron";
 export const STYLE_DARK = process.env.NEXT_PUBLIC_MAP_STYLE_DARK || "https://tiles.openfreemap.org/styles/dark";
@@ -58,12 +65,10 @@ function imagery(withLabels: boolean): StyleSpecification {
   };
 }
 
-export function styleFor(id: BasemapId, dark: boolean): string | StyleSpecification {
-  if (id === "satellite") return imagery(false);
-  if (id === "hybrid") return imagery(true);
-  if (id === "default") return dark ? STYLE_DARK : STYLE_LIGHT;
-  // 3D follows light and dark mode too: by night, the dark map with buildings and a night sky (addRelief).
-  if (id === "3d") return dark ? STYLE_DARK : STYLE_STREETS;
+export function styleFor({ type, depth }: Look, dark: boolean): string | StyleSpecification {
+  if (type === "satellite") return imagery(false);
+  if (type === "hybrid") return depth === "flat" ? imagery(true) : labelled(imagery(false));
+  if (type === "default") return depth === "flat" ? (dark ? STYLE_DARK : STYLE_LIGHT) : style3d(dark);
   return STYLE_STREETS;
 }
 
@@ -174,104 +179,62 @@ export function keepDrawn(map: MapLibre, draw: () => void, erase?: () => void) {
   };
 }
 
-/** Identifies the style actually shown (the default map and 3D differ between light and dark). */
-export function styleKey(id: BasemapId, dark: boolean) {
-  return id === "default" || id === "3d" ? `${id}:${dark ? "dark" : "light"}` : id;
+/** Identifies the style actually shown (the default map and the 3D sky differ between light and dark). */
+export const styleKey = ({ type, depth }: Look, dark: boolean) => [type, depth, dark && (type === "default" || depth !== "flat") ? "dark" : "light"].join(":");
+
+/** Hill shading, with or without colors for the height, under the names so those stay crisp. */
+function withShading(style: StyleSpecification, tinted: boolean): StyleSpecification {
+  const names = style.layers.findIndex((l) => l.type === "symbol");
+  const shade: LayerSpecification = {
+    id: "shade", type: "hillshade", source: "dem",
+    paint: { "hillshade-exaggeration": 0.5, "hillshade-shadow-color": "#3b3833", "hillshade-highlight-color": "#ffffff" },
+  };
+  const layers = style.layers.toSpliced(names < 0 ? style.layers.length : names, 0, shade);
+  if (tinted) layers.splice(Math.max(0, layers.findIndex((l) => "source-layer" in l && /^water/.test(l["source-layer"] ?? ""))), 0, HEIGHT_TINT);
+  return { ...style, sources: { ...style.sources, dem: DEM }, layers };
 }
 
-const DEM: SourceSpecification = {
-  type: "raster-dem",
-  tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-  tileSize: 256,
-  maxzoom: 15,
-  encoding: "terrarium",
-  attribution: "Elevation: Mapzen Terrain Tiles (SRTM and others)",
+/** Puts a style on the globe, with real mountains under a sky. */
+const onGlobe = (style: StyleSpecification, dark: boolean): StyleSpecification => ({
+  ...style,
+  projection: { type: "globe" },
+  // The ground reads its own copy of the heights: sharing the shading's would coarsen the shading.
+  sources: { ...style.sources, ground: DEM },
+  terrain: { source: "ground", exaggeration: landScale(5) },
+  sky: SKY[dark ? "night" : "day"],
+});
+
+/** What every style passes through on its way to the map. */
+export const prepared = ({ type, depth }: Look, dark: boolean): TransformStyleFunction => (prev, next) => {
+  const style = tidyNames(repairStyle(next));
+  const shaded = type === "terrain" || (type === "streets" && depth === "globe") ? withShading(style, type === "terrain") : style;
+  return keepOwnLayers(prev, depth === "globe" ? onGlobe(shaded, dark) : shaded);
 };
 
-const SKY_DAY = {
-  "sky-color": "#9ec4e6",
-  "horizon-color": "#e5edf2",
-  "fog-color": "#f2f4f5",
-  "sky-horizon-blend": 0.6,
-  "horizon-fog-blend": 0.5,
-  "fog-ground-blend": 0.35,
-  "atmosphere-blend": 0.7,
-};
-const SKY_NIGHT = {
-  "sky-color": "#050c16",
-  "horizon-color": "#163a37",
-  "fog-color": "#0c1a17",
-  "sky-horizon-blend": 0.7,
-  "horizon-fog-blend": 0.6,
-  "fog-ground-blend": 0.4,
-  "atmosphere-blend": 0.5,
-};
+const KEY = "pawmap.map-view";
 
-/** Adds hill shading (and in 3D, real terrain, buildings and a sky) on top of the street or, by night, the dark style. */
-export function addRelief(map: MapLibre, id: "terrain" | "3d", dark = false) {
-  if (!map.getSource("dem")) map.addSource("dem", DEM);
-  if (!map.getLayer("hillshade")) {
-    // Under the labels, so names stay crisp.
-    const firstSymbol = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-    map.addLayer(
-      {
-        id: "hillshade",
-        type: "hillshade",
-        source: "dem",
-        paint: {
-          "hillshade-exaggeration": id === "3d" ? (dark ? 0.45 : 0.3) : 0.5,
-          "hillshade-shadow-color": dark ? "#000000" : "#3b3833",
-          "hillshade-highlight-color": dark ? "#2e403a" : "#ffffff",
-        },
-      },
-      firstSymbol,
-    );
-  }
-  if (id === "3d") {
-    // The terrain reads its own copy of the heights: sharing the shading's would coarsen the shading.
-    if (!map.getSource("dem-terrain")) map.addSource("dem-terrain", DEM);
-    map.setTerrain({ source: "dem-terrain", exaggeration: 1.4 });
-    // The street style raises its own buildings; the dark style only draws their outlines, so they're raised here.
-    const raised = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
-    if (!raised && map.getSource("openmaptiles")) {
-      map.addLayer(
-        {
-          id: "building-3d",
-          type: "fill-extrusion",
-          source: "openmaptiles",
-          "source-layer": "building",
-          minzoom: 14,
-          filter: ["!", ["has", "hide_3d"]],
-          paint: {
-            "fill-extrusion-base": ["get", "render_min_height"],
-            "fill-extrusion-height": ["get", "render_height"],
-            "fill-extrusion-color": "#2b3a35",
-            "fill-extrusion-opacity": 0.9,
-          },
-        },
-        map.getStyle().layers.find((l) => l.type === "symbol")?.id,
-      );
-    }
-    map.setSky(dark ? SKY_NIGHT : SKY_DAY);
-  }
-}
-
-const KEY = "pawmap.basemap";
-
-/** The viewer's last map type (a per-browser convenience; falls back to the default). Kept across visits only with cookie consent. */
-export function readSavedBasemap(): BasemapId {
+/** What was saved, as "type:depth". Empty without a choice so far, or where the browser blocks storage. */
+function savedLook() {
   try {
-    const v = preferenceStorage().getItem(KEY);
-    return BASEMAPS.some((b) => b.id === v) ? (v as BasemapId) : "default";
+    const [type = "", depth = ""] = preferenceStorage().getItem(KEY)?.split(":") ?? [];
+    return { type, depth };
   } catch {
-    return "default";
+    return { type: "", depth: "" };
   }
 }
 
-export function saveBasemap(id: BasemapId) {
+/** The viewer's last map type (a per-browser convenience). Kept across visits only with cookie consent. A map that may be in 3D starts so where the device is up to it. */
+export function readSavedLook(may3d: boolean): Look {
+  const saved = savedLook();
+  const type = BASEMAPS.find((b) => b.id === saved.type)?.id ?? "default";
+  return { type, depth: may3d && (saved.depth ? saved.depth === "globe" : goodFor3d()) ? "globe" : "flat" };
+}
+
+/** Remembers the look. A map that is always flat leaves the choice between flat and 3D as it was. */
+export function saveLook({ type, depth }: Look, may3d: boolean) {
   try {
-    preferenceStorage().setItem(KEY, id);
+    preferenceStorage().setItem(KEY, `${type}:${may3d ? depth : savedLook().depth}`);
   } catch {
-    // Private mode or blocked storage: the choice just isn't remembered.
+    // The choice just isn't remembered.
   }
 }

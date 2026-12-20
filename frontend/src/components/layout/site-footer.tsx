@@ -70,7 +70,7 @@ export async function SiteFooter() {
         {COLUMNS.map((col) => (
           <nav key={col.title} aria-label={col.title}>
             <h2 className="text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{col.title}</h2>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-4 space-y-2.5 pointer-coarse:space-y-4">
               {col.links.filter((l) => !l.needs || offers(user, l.needs)).map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className="link-grow text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">

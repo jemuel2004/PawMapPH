@@ -60,12 +60,14 @@ export default async function ShelterDashboard() {
                   {applications.map((a) => (
                     <li key={a.id}>
                       <Link href={`/shelter/applications/${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-surface-muted">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm"><span className="font-medium">{a.applicant}</span> <span className="text-muted-foreground">wants to adopt</span> <span className="font-medium">{a.animal}</span></p>
-                          <p className="text-xs text-subtle-foreground"><span className="font-mono">{a.reference_code}</span> · {formatRelative(a.created_at)}</p>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <div className="min-w-0 flex-1 basis-40">
+                            <p className="text-sm"><span className="font-medium">{a.applicant}</span> <span className="text-muted-foreground">wants to adopt</span> <span className="font-medium">{a.animal}</span></p>
+                            <p className="text-xs text-subtle-foreground"><span className="font-mono">{a.reference_code}</span> · {formatRelative(a.created_at)}</p>
+                          </div>
+                          <ApplicationStatusBadge value={a.status} />
                         </div>
-                        <ApplicationStatusBadge value={a.status} />
-                        <ChevronRight className="size-4 text-subtle-foreground" aria-hidden />
+                        <ChevronRight className="size-4 shrink-0 text-subtle-foreground" aria-hidden />
                       </Link>
                     </li>
                   ))}
@@ -81,11 +83,13 @@ export default async function ShelterDashboard() {
                     <li key={a.id}>
                       <Link href={`/shelter/animals/${a.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-surface-muted">
                         <AnimalPhoto photoId={a.photo} type={a.animal_type} alt={a.name} className="size-10 shrink-0 rounded-md" sizes="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium">{a.name}</p>
-                          <p className="text-xs text-muted-foreground">{labelOf(SHELTER_ANIMAL_TYPES, a.animal_type)} · {labelOf(INTAKE_TYPE_LABELS, a.intake_type)} · {formatDate(a.intake_date)}</p>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <div className="min-w-0 flex-1 basis-40">
+                            <p className="text-sm font-medium">{a.name}</p>
+                            <p className="text-xs text-muted-foreground">{labelOf(SHELTER_ANIMAL_TYPES, a.animal_type)} · {labelOf(INTAKE_TYPE_LABELS, a.intake_type)} · {formatDate(a.intake_date)}</p>
+                          </div>
+                          <AnimalStatusBadge value={a.status} />
                         </div>
-                        <AnimalStatusBadge value={a.status} />
                       </Link>
                     </li>
                   ))}

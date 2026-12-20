@@ -38,7 +38,7 @@ export function SiteNavLinks() {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-focus",
+              "relative whitespace-nowrap rounded-full px-2.5 py-2 xl:px-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-focus",
               active ? "text-primary" : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
             )}
           >
@@ -74,7 +74,8 @@ function Tab({ href, label, icon: Icon, active, onClick }: { href: string; label
 /**
  * Phones and tablets: a floating tab bar for the places people go most, with
  * reporting in the middle, and a Menu tab that slides the rest up from the bar.
- * It reserves --mobile-bottom-ui (globals.css) so toasts stay above it.
+ * It reserves --mobile-bottom-ui (globals.css) so toasts stay above it. On a phone held
+ * sideways it is a rail at the left instead (--side-rail).
  */
 export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boolean; canReport: boolean; hotline?: string }) {
   const pathname = usePathname();
@@ -92,7 +93,9 @@ export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boole
         className={
           "mobile-tab-bar on-nav no-print fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex h-16 max-w-md items-stretch gap-0.5 rounded-2xl px-1.5 py-1.5 ring-1 ring-white/10 backdrop-blur-xl lg:hidden " +
           "bg-[linear-gradient(100deg,color-mix(in_srgb,var(--nav-deep)_96%,transparent),color-mix(in_srgb,var(--nav)_94%,transparent)_60%)] " +
-          "shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_14px_32px_-10px_rgb(0_0_0/0.55)]"
+          "shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_14px_32px_-10px_rgb(0_0_0/0.55)] " +
+          "short:inset-x-auto short:bottom-0 short:left-0 short:top-[calc(var(--site-header)+env(safe-area-inset-top))] short:mx-0 short:h-auto short:w-[var(--side-rail)] short:flex-col " +
+          "short:rounded-none short:py-1 short:pl-[calc(0.375rem+env(safe-area-inset-left))] short:shadow-none short:ring-0"
         }
       >
         <Tab href="/" label="Home" icon={House} active={at("/")} onClick={close} />
@@ -102,7 +105,7 @@ export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boole
             href="/report"
             onClick={close}
             aria-label="Report an animal in need"
-            className="relative -top-4 mx-1 flex size-14 shrink-0 items-center justify-center self-center rounded-full bg-accent text-accent-foreground shadow-[0_8px_20px_-6px_rgb(0_0_0/0.55)] ring-4 ring-nav outline-none transition-[scale,background-color] duration-150 hover:bg-accent-hover focus-visible:ring-focus active:scale-95"
+            className="relative -top-4 mx-1 flex size-14 shrink-0 items-center justify-center self-center rounded-full bg-accent text-accent-foreground shadow-[0_8px_20px_-6px_rgb(0_0_0/0.55)] ring-4 ring-nav outline-none transition-[scale,background-color] duration-150 hover:bg-accent-hover focus-visible:ring-focus active:scale-95 short:top-0 short:my-0.5 short:size-11 short:shadow-none short:ring-0 short:focus-visible:ring-2"
           >
             <Siren className="size-6" />
           </Link>
@@ -132,16 +135,17 @@ export function MobileTabBar({ signedIn, canReport, hotline }: { signedIn: boole
           onOpenAutoFocus={(e) => e.preventDefault()}
           className={
             "on-nav fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-h-[min(70dvh,34rem)] max-w-md origin-bottom overflow-y-auto rounded-2xl bg-nav p-3 outline-none ring-1 ring-white/10 lg:hidden " +
-            "shadow-[0_24px_48px_-12px_rgb(0_0_0/0.6)] data-[state=open]:animate-fade-up data-[state=closed]:animate-fade-out"
+            "shadow-[0_24px_48px_-12px_rgb(0_0_0/0.6)] data-[state=open]:animate-fade-up data-[state=closed]:animate-fade-out " +
+            "short:inset-x-auto short:bottom-2 short:left-[calc(var(--side-rail)+0.5rem)] short:top-[calc(var(--site-header)+env(safe-area-inset-top)+0.5rem)] short:mx-0 short:max-h-none short:w-[calc(100vw-var(--side-rail)-1rem)] short:max-w-xl"
           }
         >
           <D.Title className="sr-only">Menu</D.Title>
           <D.Description className="sr-only">All sections of AniMap PH</D.Description>
-          <ul className="space-y-1">
+          <ul className="grid gap-1 short:grid-cols-2">
             {SITE_NAV.map((item) => {
               const active = isActive(pathname, item.href);
               return (
-                <li key={item.href}>
+                <li key={item.href} className="min-w-0">
                   <Link
                     href={item.href}
                     onClick={close}

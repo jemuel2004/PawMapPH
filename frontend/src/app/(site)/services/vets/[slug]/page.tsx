@@ -48,7 +48,7 @@ export default async function VetPage({ params }: { params: Promise<{ slug: stri
             {v.emergency_services && <Badge tone="danger">Emergency care</Badge>}
           </div>
         </div>
-        <CorrectionLink target="vet_service" id={v.id} label={v.name} />
+        <CorrectionLink target="vet_service" id={v.id} label={v.name} className="max-sm:-ml-3 max-sm:self-start" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -72,7 +72,7 @@ export default async function VetPage({ params }: { params: Promise<{ slug: stri
         </div>
         <div className="space-y-6">
           <Panel title="Contact">
-            <ul className="space-y-2.5 text-sm">
+            <ul className="tap-list space-y-2.5 text-sm pointer-coarse:space-y-4">
               <li><span className="text-muted-foreground">Hours: </span>{v.is_24_hours ? "Open 24 hours" : v.operating_hours ?? "Not listed"}</li>
               {v.phone && <li><a href={telHref(v.phone)} className="flex items-center gap-2 text-primary hover:underline"><Phone className="size-4" /> {v.phone}</a></li>}
               {v.email && <li><a href={`mailto:${v.email}`} className="flex items-center gap-2 text-primary hover:underline"><Mail className="size-4" /> {v.email}</a></li>}

@@ -64,7 +64,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
           {rows.length === 0 ? (
             <EmptyState icon={<Inbox />} title="No applications here" description={tab ? "Try another tab." : "New applications appear here and in your notifications."} />
           ) : (
-            <Table>
+            <Table fits="md">
               <THead>
                 <tr>
                   <TH>Applicant</TH>
@@ -79,7 +79,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                   <TR key={r.id}>
                     <TD>
                       <Link href={`/shelter/applications/${r.id}`} className="font-medium hover:underline">{r.applicant}</Link>
-                      <p className="font-mono text-xs text-subtle-foreground">{r.reference_code}</p>
+                      <p className="whitespace-nowrap font-mono text-xs text-subtle-foreground">{r.reference_code}</p>
                     </TD>
                     <TD>
                       <span className="flex items-center gap-2">

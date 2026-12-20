@@ -22,7 +22,7 @@ import { formatCoordinate, formatDate, formatNumber, formatRelative } from "@paw
 import { labelOf, streetViewUrl, telHref } from "@/utils";
 import { toast } from "@/utils/toast";
 import type { RouteTarget } from "./directions";
-import type { PlaceLayer } from "./explore-layers";
+import type { PlaceLayer } from "./layers";
 import { MapPanel } from "./map-panel";
 
 type Coords = [lng: number, lat: number];
@@ -68,7 +68,8 @@ export function placeTitle(layer: PlaceLayer, p: Record<string, unknown>) {
   return String(p.name);
 }
 
-function placeSummary(layer: PlaceLayer, p: Record<string, unknown>) {
+/** A line about a place, under its name. */
+export function placeSummary(layer: PlaceLayer, p: Record<string, unknown>) {
   if (layer === "rescues") return `${labelOf(RESCUE_ANIMAL_TYPES, String(p.animal))}, ${labelOf(RESCUE_SITUATIONS, String(p.situation)).toLowerCase()}`;
   if (layer === "lostfound") return `${labelOf(LF_KIND_LABELS, String(p.kind))} on ${formatDate(String(p.date))}`;
   return labelOf(layer === "shelters" ? ORG_TYPE_LABELS : SERVICE_TYPE_LABELS, String(p.type));

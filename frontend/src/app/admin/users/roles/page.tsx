@@ -47,7 +47,7 @@ function RoleRow({ role }: { role: AccessRole }) {
       badge={role.baseRole !== "staff" && !role.isDefault && ROLE_LABELS[role.baseRole]}
       description={role.description}
       details={summary(role) || "Nothing beyond signing in."}
-      people={role.people ? <Link href={`/admin/users?role=${roleValue(role.baseRole, role.id)}`} className="hover:text-foreground hover:underline">{pluralize(role.people, "person", "people")}</Link> : "No one yet"}
+      people={role.people ? <Link href={`/admin/users?role=${roleValue(role.baseRole, role.id)}`} className="tap hover:text-foreground hover:underline">{pluralize(role.people, "person", "people")}</Link> : "No one yet"}
       actions={
         <>
           <Link href={`/admin/users/roles/new?from=${role.id}`} className={buttonClass("ghost", "sm")} aria-label={`Copy ${role.name}`}>Copy</Link>
@@ -75,7 +75,7 @@ export default async function RolesPage() {
             <Row
               name={ROLE_LABELS.admin}
               description="Everything in this area, including settings, roles and other administrators. This can't be changed."
-              people={<Link href="/admin/users?role=admin" className="hover:text-foreground hover:underline">{pluralize(admins, "person", "people")}</Link>}
+              people={<Link href="/admin/users?role=admin" className="tap hover:text-foreground hover:underline">{pluralize(admins, "person", "people")}</Link>}
             />
             {roles.filter((r) => r.baseRole === "staff").map((r) => <RoleRow key={r.id} role={r} />)}
           </ul>

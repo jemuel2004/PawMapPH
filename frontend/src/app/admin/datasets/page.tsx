@@ -42,7 +42,7 @@ export default async function DatasetsPage() {
         {imports.length === 0 ? (
           <p className="px-5 py-6 text-sm text-muted-foreground">No imports yet.</p>
         ) : (
-          <Table>
+          <Table fits="xl">
             <THead>
               <tr>
                 <TH>File</TH>
@@ -59,7 +59,7 @@ export default async function DatasetsPage() {
             <tbody>
               {imports.map((i) => (
                 <TR key={i.id}>
-                  <TD className="max-w-64">
+                  <TD className="max-w-52">
                     <Link href={`/admin/datasets/imports/${i.id}`} className="block truncate font-medium hover:underline">{i.file_name}</Link>
                     <span className="text-xs text-muted-foreground">#{i.id} · {formatBytes(i.file_size)}{i.dry_run && " · "}</span>
                     {i.dry_run && <Badge tone="outline" className="ml-1 h-5">Validation only</Badge>}

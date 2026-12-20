@@ -20,7 +20,7 @@ export async function DashboardShell({ area, user, children }: { area: NavArea; 
   return (
     <div className="app-shell min-h-dvh">
       {/* The sections are menus on desktop, and a drawer on phones and tablets. */}
-      <HeaderFrame className="gap-2 lg:gap-4 xl:gap-6">
+      <HeaderFrame className="gap-2 lg:gap-2.5 xl:gap-6">
         <MobileNav area={area} permissions={user.permissions} counts={counts} logoUrl={logoUrl} />
         <DashboardBrand area={area} logoUrl={logoUrl} inBar />
         <span className="hidden h-7 w-px shrink-0 bg-border lg:block" aria-hidden />

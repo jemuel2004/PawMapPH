@@ -10,7 +10,7 @@ export const COOKIE_CHOICE = "pawmap_cookies";
 const YEAR = 31_536_000;
 
 /** Preferences kept in browser storage; anything else there (such as the one-off flash message) stays put. */
-const PREFERENCE_KEY = /^(pawmap\.basemap|pawmap-dismissed-\d+)$/;
+const PREFERENCE_KEY = /^(pawmap\.map-view|pawmap-dismissed-\d+)$/;
 
 const secure = () => (location.protocol === "https:" ? "; secure" : "");
 

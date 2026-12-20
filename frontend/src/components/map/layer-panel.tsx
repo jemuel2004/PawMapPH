@@ -10,8 +10,9 @@ import { Switch } from "@/components/ui/switch";
 import { IUCN_LABELS } from "@pawmap/shared/constants";
 import { formatNumber } from "@pawmap/shared/format";
 import { cn } from "@/utils";
-import { LAYER_KEYS, LAYER_LABELS, RESCUE_GROUPS, type LayerKey, type Show } from "./explore-layers";
 import { iconDataUrl, LAYER_COLORS, LEGEND_ICON } from "./icons";
+import { LAYER_KEYS, LAYER_LABELS, LAYER_SHORT, RESCUE_GROUPS, type LayerKey, type Show } from "./layers";
+import { ISLANDS } from "./view-3d";
 
 export type RecordFilters = { category: string; iucn: string; from: string; to: string; species: { id: number; label: string } | null };
 export const NO_FILTERS: RecordFilters = { category: "", iucn: "", from: "", to: "", species: null };
@@ -34,6 +35,7 @@ export function LayerPanel({
   onReset,
   live,
   precise,
+  onFly,
 }: {
   categories: { id: number; name: string }[];
   layers: Record<LayerKey, boolean>;
@@ -50,6 +52,8 @@ export function LayerPanel({
   live: LiveState;
   /** The viewer sees exact places. */
   precise: boolean;
+  /** Takes the map to a part of the country: [west, south, east, north]. */
+  onFly: (box: number[]) => void;
 }) {
   const years = useMemo(() => {
     const now = new Date().getFullYear();
@@ -57,7 +61,7 @@ export function LayerPanel({
   }, []);
   const hints: Partial<Record<LayerKey, string>> = precise
     ? { rescues: "Open cases" }
-    : { observations: "Sightings from open datasets", rescues: "Approximate places", lostfound: "Approximate places" };
+    : { rescues: "Approximate places", lostfound: "Approximate places" };
   const choices: Partial<Record<LayerKey, ReactNode>> = {
     // The management map has open cases only.
     rescues: RESCUE_GROUPS.filter((g) => !precise || g.id !== "closed").map((g) => (
@@ -87,15 +91,9 @@ export function LayerPanel({
           {LAYER_KEYS.map((key) => (
             <li key={key}>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-surface-muted">
-                {key === "observations" ? (
-                  <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
-                    <span className="size-3.5 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,.08)]" style={{ background: LAYER_COLORS.observations }} />
-                  </span>
-                ) : (
-                  <LegendIcon id={LEGEND_ICON[key]} />
-                )}
+                <LayerIcon layer={key} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm">{LAYER_LABELS[key]}</span>
+                  <span className="block text-sm font-medium">{LAYER_SHORT[key]}</span>
                   {hints[key] && <span className="block text-xs text-subtle-foreground">{hints[key]}</span>}
                 </span>
                 <span className="tabular text-xs text-muted-foreground">{counts[key] === undefined ? "…" : formatNumber(counts[key])}</span>
@@ -109,6 +107,11 @@ export function LayerPanel({
 
       <section>
         <Heading>Area</Heading>
+        <div className="mb-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Fly to">
+          {ISLANDS.map(({ name, box }) => (
+            <Button key={name} size="sm" variant="secondary" className="px-1" onClick={() => onFly(box)}>{name}</Button>
+          ))}
+        </div>
         <AreaSelect value={area} onChange={onArea} depth="province" compact />
       </section>
 
@@ -182,9 +185,18 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 const noSubscription = () => () => {};
 
-function LegendIcon({ id }: { id: string }) {
+/** What marks a layer on the map: its pin, or for wildlife records a dot. */
+export function LayerIcon({ layer, className }: { layer: LayerKey; className?: string }) {
   // Drawn on a canvas, so only in the browser; the server renders a placeholder.
-  const src = useSyncExternalStore(noSubscription, () => iconDataUrl(id), () => "");
-  // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt="" className="size-5 shrink-0" /> : <span className="size-5 shrink-0" />;
+  const src = useSyncExternalStore(noSubscription, () => iconDataUrl(LEGEND_ICON[layer] ?? ""), () => "");
+  return (
+    <span className={cn("flex h-7 w-5.5 shrink-0 items-center justify-center", className)} aria-hidden>
+      {layer === "observations" ? (
+        <span className="size-3.5 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,.08)]" style={{ background: LAYER_COLORS.observations }} />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        src && <img src={src} alt="" className="h-7 w-auto max-w-none" />
+      )}
+    </span>
+  );
 }

@@ -23,10 +23,11 @@ export function ChoiceCards<T extends string>({
   ariaLabel: string;
 }) {
   const id = useId();
-  const cols = { 2: "grid-cols-2", 3: "grid-cols-2 sm:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4", 6: "grid-cols-3 sm:grid-cols-6" }[columns];
+  // Counted by the width of the form, which is narrower than the screen next to a menu or inside a card.
+  const cols = { 2: "grid-cols-2", 3: "grid-cols-2 @md:grid-cols-3", 4: "grid-cols-2 @[42rem]:grid-cols-4", 6: "grid-cols-2 @[17rem]:grid-cols-3 @[38rem]:grid-cols-6" }[columns];
   return (
-    <div>
-      <div role="radiogroup" aria-label={ariaLabel} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} data-field={name} className={cn("grid gap-2.5", cols)}>
+    <div className="@container">
+      <div role="radiogroup" aria-label={ariaLabel} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} data-field={name} className={cn("grid", columns === 6 ? "gap-2 @[20rem]:gap-2.5" : "gap-2.5", cols)}>
         {options.map((o) => {
           const checked = value === o.value;
           return (
@@ -34,7 +35,8 @@ export function ChoiceCards<T extends string>({
               key={o.value}
               htmlFor={`${id}-${o.value}`}
               className={cn(
-                "relative flex cursor-pointer flex-col rounded-xl border bg-surface px-3.5 py-3 transition-[border-color,background-color,box-shadow,scale] duration-150 active:scale-[0.98]",
+                "relative flex cursor-pointer flex-col rounded-xl border bg-surface py-3 transition-[border-color,background-color,box-shadow,scale] duration-150 active:scale-[0.98]",
+                columns === 6 ? "px-2.5 @[20rem]:px-3.5" : "px-3.5",
                 "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
                 checked ? "border-primary bg-primary-soft shadow-[inset_0_0_0_1px_var(--primary)]" : "border-border-strong hover:border-subtle-foreground hover:shadow-sm",
                 error && !checked && "border-danger/60",

@@ -6,7 +6,7 @@ import type { ListingCard as Listing } from "@pawmap/shared/types";
 import { labelOf } from "@/utils";
 
 /** Card classes shared by every photo card on the public site. */
-export const photoCard = "card-hover block h-full overflow-hidden rounded-2xl border border-border bg-surface shadow-xs";
+export const photoCard = "card-hover flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xs";
 
 /** `heading`: the level of the name, one below whatever introduces the cards. */
 export function ListingCard({ listing, heading: Heading = "h3" }: { listing: Listing; heading?: "h2" | "h3" }) {
@@ -18,12 +18,12 @@ export function ListingCard({ listing, heading: Heading = "h3" }: { listing: Lis
           {formatPeso(listing.adoption_fee)}
         </span>
       </div>
-      <div className="p-3.5 sm:p-4">
-        <Heading className="truncate text-base font-semibold">{listing.name}</Heading>
-        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
+        <Heading className="line-clamp-2 text-base font-semibold">{listing.name}</Heading>
+        <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">
           {[listing.breed, labelOf(SEX_LABELS, listing.sex), labelOf(AGE_GROUP_LABELS, listing.age_group)].filter(Boolean).join(" · ")}
         </p>
-        <p className="mt-2.5 truncate text-xs text-subtle-foreground">
+        <p className="mt-auto line-clamp-2 pt-2.5 text-xs text-subtle-foreground">
           {listing.shelter_name}
           {listing.city_name ? `, ${listing.city_name}` : ""}
         </p>

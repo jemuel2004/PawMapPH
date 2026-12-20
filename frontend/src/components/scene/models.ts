@@ -24,7 +24,7 @@ import {
  * so a whole island draws with a single material.
  */
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** One colored piece of a model, moved into place. */
 export function piece(geo: BufferGeometry, color: string, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) {
@@ -64,9 +64,9 @@ export function placed(geo: BufferGeometry, x: number, y: number, z: number, tur
   return geo.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(size, size, size)));
 }
 
-const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
+export const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
 /** A cone whose base sits on the origin, pointing up. */
-const spike = (r: number, h: number, sides: number) => new ConeGeometry(r, h, sides).translate(0, h / 2, 0);
+export const spike = (r: number, h: number, sides: number) => new ConeGeometry(r, h, sides).translate(0, h / 2, 0);
 /** A gable roof (a triangular prism along x) whose eaves sit on the origin. */
 function gable(length: number, depth: number, color: string, at: V3, turn = 0) {
   const r = depth / 1.73;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LAYER_KEYS, type LayerKey } from "@/components/map/explore-layers";
+import { LAYER_KEYS, type LayerKey } from "@/components/map/layers";
 import { LazyExploreMap } from "@/components/map/lazy";
 import { getParam, type SearchParams } from "@pawmap/shared/list-params";
 import { offers } from "@pawmap/shared/permissions";

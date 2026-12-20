@@ -175,7 +175,6 @@ export default async function AdminDashboard() {
               description="Observations and specimens"
               data={categories}
               valueLabel="Records"
-              height={CHART_HEIGHT}
               labelWidth={140}
               className="min-w-0 xl:col-span-2"
             />

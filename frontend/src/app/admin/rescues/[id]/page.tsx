@@ -67,7 +67,7 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
           <ul className="mt-2 space-y-2">
             {duplicates.map((d) => (
               <li key={d.other_id} className="flex flex-wrap items-center gap-2 text-sm">
-                <Link href={`/admin/rescues/${d.other_id}`} className="font-medium underline">{d.other_ref}</Link>
+                <Link href={`/admin/rescues/${d.other_id}`} className="tap font-medium underline">{d.other_ref}</Link>
                 <RescueStatusBadge value={d.other_status} />
                 <span className="text-muted-foreground">{d.reasons.join(" · ")}</span>
                 {canDecide && d.other_created < r.created_at && <MergeButton reportId={r.id} originalId={d.other_id} originalRef={d.other_ref} />}
@@ -135,14 +135,14 @@ export default async function AdminRescueCase({ params }: { params: Promise<{ id
           <Panel title="Reporter">
             <p className="text-sm font-medium">{r.contact_name ?? r.reporter_name}</p>
             <p className="text-sm text-muted-foreground">{r.reporter_email}</p>
-            {r.contact_phone && <a href={telHref(r.contact_phone)} className="mt-2 inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><Phone className="size-4" /> {r.contact_phone}</a>}
+            {r.contact_phone && <a href={telHref(r.contact_phone)} className="tap mt-2 inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><Phone className="size-4" /> {r.contact_phone}</a>}
           </Panel>
           <Panel title="Rescuer">
             {r.rescuer_name ? (
               <div className="text-sm">
                 <p className="font-medium">{r.rescuer_name}</p>
                 {r.rescuer_org && <p className="text-muted-foreground">{r.rescuer_org}</p>}
-                {r.rescuer_phone && <a href={telHref(r.rescuer_phone)} className="mt-2 inline-flex items-center gap-1.5 text-primary hover:underline"><Phone className="size-4" /> {r.rescuer_phone}</a>}
+                {r.rescuer_phone && <a href={telHref(r.rescuer_phone)} className="tap mt-2 inline-flex items-center gap-1.5 text-primary hover:underline"><Phone className="size-4" /> {r.rescuer_phone}</a>}
                 <p className="mt-2 text-xs text-muted-foreground">Assigned {r.assigned_at ? formatRelative(r.assigned_at) : ""}</p>
               </div>
             ) : (

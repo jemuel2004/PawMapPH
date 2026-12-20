@@ -72,7 +72,7 @@ export default async function AdminRescues({ searchParams }: { searchParams: Pro
           {rows.length === 0 ? (
             <EmptyState icon={<Siren />} title="No reports match" description="Try another status or clear the filters." />
           ) : (
-            <Table>
+            <Table fits="xl">
               <THead>
                 <tr>
                   <TH>Report</TH>

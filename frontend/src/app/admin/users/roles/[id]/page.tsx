@@ -25,7 +25,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
         meta={
           <p className="text-sm text-muted-foreground">
             {role.baseRole !== "staff" && !role.isDefault && `${ROLE_LABELS[role.baseRole]} · `}
-            {role.people ? <Link href={`/admin/users?role=${roleValue(role.baseRole, role.id)}`} className="text-primary hover:underline">{pluralize(role.people, "person has", "people have")} this role</Link> : "No one has this role yet"}
+            {role.people ? <Link href={`/admin/users?role=${roleValue(role.baseRole, role.id)}`} className="tap text-primary hover:underline">{pluralize(role.people, "person has", "people have")} this role</Link> : "No one has this role yet"}
             {role.updatedBy && ` · Changed ${formatRelative(role.updatedAt)} by ${role.updatedBy}`}
           </p>
         }

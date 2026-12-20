@@ -53,7 +53,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   if (tab === "shelters") {
     const rows = q.shelters ?? [];
     body = rows.length === 0 ? <EmptyState icon={<BadgeCheck />} title="No shelters waiting" /> : (
-      <Table>
+      <Table fits="lg">
         <THead><tr><TH>Shelter</TH><TH>Location</TH><TH>Managers</TH><TH>Source</TH><TH>Registered</TH><TH className="text-right">Decision</TH></tr></THead>
         <tbody>
           {rows.map((s) => (
@@ -82,7 +82,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
         </div>
         <PendingRegion>
           {rows.length === 0 ? <EmptyState icon={<BadgeCheck />} title="No listings waiting" /> : (
-            <Table>
+            <Table fits="lg">
               <THead><tr><TH className="w-10"><BulkSelectAll formId="bulk-services" /></TH><TH>Listing</TH><TH>Location</TH><TH>Phone</TH><TH>Hours</TH><TH>Source</TH></tr></THead>
               <tbody>
                 {rows.map((v) => (
@@ -118,7 +118,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
                 <TR key={r.id}>
                   <TD><RowCheckbox formId="bulk-flagged" value={r.id} label={`Select record ${r.id}`} /></TD>
                   <TD data-names-row><Link href={`/admin/records/${r.id}`} className="font-medium hover:underline">#{r.id} {r.common_name ?? r.scientific_name}</Link></TD>
-                  <TD label="Observed" className="text-muted-foreground">{r.observed_on ? formatDate(r.observed_on) : "—"}</TD>
+                  <TD label="Observed" className="whitespace-nowrap text-muted-foreground">{r.observed_on ? formatDate(r.observed_on) : "—"}</TD>
                   <TD className="text-muted-foreground">{r.place || "—"}</TD>
                   <TD className="max-w-72 truncate">{r.note ?? "—"}</TD>
                 </TR>
@@ -141,7 +141,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
               <TD><Link href={`/admin/lost-found?status=pending&focus=${l.id}`} className="whitespace-nowrap font-medium hover:underline">{l.reference_code}</Link> <span className="text-xs text-muted-foreground">{labelOf(LF_KIND_LABELS, l.kind)}</span></TD>
               <TD>{l.pet_name ?? labelOf(PET_TYPES, l.animal_type)} · <span className="text-muted-foreground">{l.color}</span></TD>
               <TD label="By" className="text-muted-foreground">{l.reporter}</TD>
-              <TD label="Posted" className="text-muted-foreground">{formatRelative(l.created_at)}</TD>
+              <TD label="Posted" className="whitespace-nowrap text-muted-foreground">{formatRelative(l.created_at)}</TD>
             </TR>
           ))}
         </tbody>
@@ -158,7 +158,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
               <TD><Link href={`/admin/rescues/${r.id}`} className="whitespace-nowrap font-medium hover:underline">{r.reference_code}</Link> <span className="text-xs text-muted-foreground">{labelOf(RESCUE_ANIMAL_TYPES, r.animal_type)}</span></TD>
               <TD><UrgencyBadge value={r.urgency} /></TD>
               <TD className="text-muted-foreground">{r.place || "—"}</TD>
-              <TD label="Submitted" className="text-muted-foreground">{formatRelative(r.created_at)}</TD>
+              <TD label="Submitted" className="whitespace-nowrap text-muted-foreground">{formatRelative(r.created_at)}</TD>
             </TR>
           ))}
         </tbody>
